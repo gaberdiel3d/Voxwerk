@@ -13065,3 +13065,47 @@ Speicher: 576 · 8 B je Lager-Element (Fontblock 47 MB), in `speicher_bytes`.
 
 *Nicht gebaut:* gewichte @ m und Einsammeln in einem Kern (schätzungsweise 0,1 s je Iteration, braucht
 einen zweiten Kern für Stufe 2, weil die heute die Elemente der Stufe 1 liest).
+
+### Durchsicht nach dem Geschwindigkeitsblock (14.12.2026)
+
+Abschluss auf Nutzerwunsch („schließ das Tempo ab und mach mit dem Bolzenlager weiter“). Gebaut wurden
+zwei Stufen: der Vorkonditionierer in einfacher Genauigkeit (e4fe742) und der Randanteil der Grobmatrizen
+(32f9f44). Gemessen und nicht gebaut: gemeinsame Prüfhierarchie, Netgen/Geogram, Krylov-Recycling.
+
+**1. Analyse.**
+*Gemessen* (Fontblock 0,65 mm, Produkt-Voreinstellungen, Abschnitte oben):
+- je CG-Schritt 0,48 -> 0,42 s;
+- feste Kosten der Hierarchie je Iteration 0,95 -> 0,74 s;
+- Kragarm 1 mm gesamt 673 -> 618 s;
+- Fontblock-Schleife im selben Skript 1048,5 -> 1024,8 s, mit Weg und c gleich.
+
+Der Fontblock-Lauf mit Nachweis ist nicht kürzer geworden (22,8 -> 26,5 min): Der Optimierer nahm mit
+float32 einen anderen Weg, auf dem eine Strebe passte (+4,6 min Strebenrunde). Das bleibt beim Punkt
+„Streben selbst optimieren“.
+
+*Angenommen und offen:*
+- [A] Der Speicherbegrenzer ist nach float32 und Randanteil nicht neu geeicht. Die Hierarchie ist kleiner
+  geworden, der Randanteil (Fontblock 47 MB) ist in `speicher_bytes` gezählt. Die Schätzung sollte also
+  eher zu hoch liegen; gemessen ist das nicht.
+- [A] Die Ursache der schlechteren Nachgiebigkeit beim Recycling (Wegwechsel durch 0,1–0,3 % Unterschied
+  in u) ist vermutet.
+- Die 1,6–2x aus der Antigravity-Analyse sind nicht erreicht. Der verbleibende Hebel, die Hierarchie in der
+  Spätphase weiterzuverwenden, ändert den Optimierungsweg und ist nicht gebaut (Nutzer entscheidet).
+
+*Frühere Befunde, die nicht mehr unbesehen gelten:* „Ausgangslauf Fontblock“ (2 s fest + 0,48 s je
+CG-Schritt) gilt nur noch für den Stand vor e4fe742.
+
+**2. Aufräumen.** Die Spikes (Recycling, Aufschlüsselung, Galerkin-Zeiten) liegen nur im Scratchpad, nichts
+davon in `src/`. Im Code bleiben keine Schalter der verworfenen Versuche. `GROBZYKLEN` und
+`EINFACHER_ZYKLUS` sind gewollte Schalter.
+
+**3. Optimierung.** Die beiden Stufen oben, je mit Vorher-Nachher-Zahl. Keine weitere.
+
+**4. Richtigkeit.**
+- `ruff check` und `ruff format --check`: sauber (539 Dateien).
+- pytest voll: 6133 bestanden, 3 übersprungen, 1 Fehler (43 min). Der Fehler war
+  `test_dokumente`: 9f2c9fb hatte `FEHLT_NOCH` um die scharfe Kante ergänzt, das Zitat in
+  `docs/entwicklung.md` nicht. Nachgezogen; danach `test_dokumente` 16 bestanden.
+- Durchsicht gegen die Quelle: Die Deflation nach Saad u. a. (2000) ist nur im Spike umgesetzt.
+- Der Randanteil ist die gleiche Summe wie vorher. Geändert ist nur, wo s_e multipliziert wird; der Test
+  vergleicht beides auf 1e-13.

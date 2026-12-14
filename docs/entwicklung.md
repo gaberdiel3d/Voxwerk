@@ -53,7 +53,8 @@ am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
 > bei Zonen bis etwa 8 mm den Abfall der Lasteinleitung am Zonenrand; eine
 > Zone von 10 statt 6 mm senkt sie um 19 %. An einer Bohrung trifft die
 > ausgewertete Spitze die wirkliche auf -1 bis +5 %; zwischen zwei
-> Vernetzungen streut die Auslastung um 3 bis 10 %. Eine Abweichung zum
+> Vernetzungen streut die Auslastung um 3 bis 10 %, an einer scharfen Kante
+> um etwa ±15 %. Eine Abweichung zum
 > Voxelmodell ist damit noch kein Urteil über das Bauteil.
 
 Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
