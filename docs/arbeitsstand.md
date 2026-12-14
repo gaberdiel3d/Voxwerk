@@ -13109,3 +13109,38 @@ davon in `src/`. Im Code bleiben keine Schalter der verworfenen Versuche. `GROBZ
 - Durchsicht gegen die Quelle: Die Deflation nach Saad u. a. (2000) ist nur im Spike umgesetzt.
 - Der Randanteil ist die gleiche Summe wie vorher. Geändert ist nur, wo s_e multipliziert wird; der Test
   vergleicht beides auf 1e-13.
+
+## Bolzenlager, Weg B: Vorabmessung (14.12.2026)
+
+Frage: Wie viel ändert es, wenn der Bolzen nur dort hält, wo er auf die Wand drückt (Kontakt ohne Spiel
+und ohne Reibung), statt die Wand rundum radial zu halten (Weg A)? Spike `scratchpad/bolzen/kontakt.py`,
+nicht in `src/`. Verfahren: aktive Menge.
+- Lösen mit Weg A auf der aktuellen Kontaktmenge.
+- Knoten mit radialer Reaktion nach innen (Bolzen zieht) loslassen.
+- Losgelassene Knoten, deren Wand in den Bolzen wandert, wieder halten.
+- Wiederholen, bis sich nichts mehr ändert.
+- Axial bleibt gehalten.
+
+U-Halter 1,2 mm, drei Bohrungen radial + axial, 11.592 Wandknoten, je Lösung 30 s (voll) bzw. 44 s.
+
+| Entwurf | Lösungen bis stabil | c Weg A | c Kontakt | Änderung | Knoten im Kontakt |
+|---|---|---|---|---|---|
+| voller Bauraum | 7 | 614,66 N·mm | 664,65 N·mm | +8,1 % | 3.125 (27 %) |
+| mit Weg A optimiert (`bolzen12`) | 13 | 1579,13 N·mm | 1967,43 N·mm | +24,6 % | 3.142 (27 %) |
+
+- Weg A ließ die Wand an über der Hälfte der Knoten ziehen: am vollen Bauraum 4.306 N, am optimierten
+  Entwurf 6.617 N.
+- Der mit Weg A optimierte Entwurf nutzt diesen Zug. Mit Kontakt ist er um ein Viertel weicher als
+  berechnet.
+- Die Menge pendelt nicht, die Nachgiebigkeit steigt in jedem Schritt. Ab Schritt 5 (voll) bzw. 7
+  (optimiert) ändert sie sich um weniger als 0,01 %.
+
+*Angenommen und offen:*
+- [A] Der Bolzen ist starr, passt ohne Spiel und hat keine Reibung.
+- [A] Die Wandknoten sind ein Band von 9,1 bis 11,2 mm Radius bei 10 mm Bohrung: etwa zwei Voxellagen,
+  dieselbe Auswahl wie bei Weg A. Auch innere Knoten des Bands werden gehalten.
+- [A] Nur ein Lastfall gemessen.
+
+*Folgerung:* Weg A ist am U-Halter nicht nur an der Zugseite etwas steifer (bisheriger Konzepttext). Er
+lenkt die Optimierung auf einen Entwurf, der mit echtem Bolzen um ein Viertel weicher ist. Bauvorschlag
+an den Nutzer, Konzept unverändert bis zur Freigabe.
