@@ -13009,3 +13009,36 @@ mehr, weniger Speicher, Fälle ohne float32-Weg).
 *Angenommen und offen:* Der Speicherbegrenzer ist nicht neu geeicht; die Hierarchie ist jetzt kleiner, beim
 Aufbau liegt die float64-Fassung kurz daneben. Die 1,6–2x aus der Antigravity-Analyse (13.12.2026) sind
 hier nicht erreicht.
+
+### Gemeinsame Hierarchie in der Festigkeitsprüfung, anderer Vernetzer (14.12.2026)
+
+Zwei Punkte aus der Antigravity-Analyse, gemessen und nicht gebaut.
+
+- *Eine Mehrgitter-Hierarchie für alle drei Materialstufen der Prüfung:* Allein gemessen kostet der Aufbau
+  4,9 + 1,1 + 1,1 s, die Lösungen 63 + 43 + 39 s (Fontblock). Im Produktlauf dauert die ganze Prüfung 40 s
+  (3 % des Laufs); zu holen wären höchstens rund 2 s.
+- *Netgen oder Geogram statt fTetWild:* Netgen 6.2.2608 ist die neueste Fassung auf PyPI und genau die, die
+  an unseren STL-Häuten schon scheiterte (0 Tetraeder, oben). Das PyPI-Paket `geogram` 0.0.7 (BSD) enthält
+  nur Voronoi; Geogram vernetzt oberflächentreu nur mit TetGen (AGPL). Nichts installiert.
+
+### Krylov-Recycling im Optimierungslöser (14.12.2026): verworfen
+
+Deflationierter PCG (Saad, Yeung, Erhel, Guyomarc'h 2000) mit den k kleinsten Ritz-Vektoren von M K aus
+der vorigen Iteration; W wird nach jeder Lösung aus [W, Suchrichtungen] erneuert. Spikes im
+Scratchpad (`recycling/spektrum.py`, `recycle2.py`), Fontblock 0,65 mm.
+
+- Spektrum ab Iteration 36: kleinste Ritz-Werte von M K 0,002–0,005, dann 0,02–0,06, größte 0,999. Ein paar
+  einzelne kleine Eigenwerte, also im Prinzip ein Fall für Deflation.
+- W aus dem vollen ungestörten CG der vorigen Lösung: 39 -> 17–19 und 32 -> 16 Schritte am selben System.
+- Als Hauptweg, sechs Iterationen: ab 36 203 -> 150 CG (k=4), 154 (k=8); ab 52 193 -> 186 (k=4), 202 (k=8).
+  Rayleigh-Ritz im A-Skalarprodukt mit Fenster 12 oder 60 fand die kleinen Eigenwerte schlechter
+  (191 und 179 CG) und kostete je Lösung 2–3 s. Nur der Startvektor als Galerkin-Projektion auf die
+  letzten 1–6 Lösungen: 1–4 Schritte weniger, das Startresiduum sinkt kaum (0,6 -> 0,5).
+- **Ganzer Lauf, beide mit demselben Spike-Code:** ohne 119 Iterationen, 1889 CG, Schleife 1177 s,
+  c 56,86; mit k=4 113 Iterationen, 2055 CG, 1324 s, **c 60,24 (+6 %)**. Je Phase (Iteration 0–24 / 25–56
+  / ab 57): CG 199/934/756 gegen 205/961/889.
+
+Vermutlicher Grund [A]: Die Lösungen auf 1e-4 unterscheiden sich mit und ohne Deflation um 0,1–0,3 % in u (beide erfüllen
+das Residuum). Das kann reichen, damit der Optimierer einen anderen und hier schlechteren Weg nimmt. Und
+über den ganzen Lauf ändert sich der Entwurf zu schnell, als dass die alten Ritz-Vektoren tragen.
+Nicht gebaut.
