@@ -421,6 +421,69 @@ class Gitterstufe:
 
 
 @dataclass(frozen=True)
+class Randanteil:
+    """Die Feinelemente mit gesperrten (auch schräg gesperrten) Freiheitsgraden.
+
+    Ihr Beitrag zur ersten Grobstufe ist s_e T_c^T (D_e K_e D_e) T_c (bzw. mit Π_e statt D_e).
+    Alles außer s_e hängt nur an Gitter, Lagern und Werkstoff; `vorlage` hält es einmal je
+    Aufgabe (14.12.2026: am Fontblock 0,65 mm 247 von 614 ms je Iteration, die dasselbe neu
+    rechneten).
+    """
+
+    elemente: np.ndarray
+    """Nummern der Feinelemente, aufsteigend, int64."""
+    vorlage: np.ndarray
+    """T_c^T (D_e K_e D_e) T_c je Element, Form (b, 24, 24)."""
+
+    def speicher_bytes(self) -> int:
+        return int(self.elemente.nbytes + self.vorlage.nbytes)
+
+
+def randanteil(
+    edofs: np.ndarray,
+    gesperrt: np.ndarray,
+    elementmatrix: np.ndarray,
+    lage: np.ndarray,
+    aktiv: np.ndarray | None,
+    schraeg: tuple[np.ndarray, np.ndarray] | None,
+) -> Randanteil:
+    """Die Lager-Elemente und ihre festen Beiträge (`Randanteil`), die einzige Herleitung.
+
+    `lage` ist die Lage c jedes Feinelements in seinem Grobelement (`Gitterstufe.lage` der
+    ersten Stufe). Leere Elemente zählen nicht: Sie haben Gewicht null.
+    """
+    frei_e = ~gesperrt[edofs]  # (nel, 24)
+    unfrei = ~frei_e.all(axis=1)
+    sperrknoten = None
+    if schraeg is not None and np.asarray(schraeg[0]).size:
+        # Elemente an schräg gesperrten Knoten rechnen mit Π_e K_e Π_e (`fem/schraeg.py`).
+        sperrknoten = np.full(gesperrt.size // 3, -1, dtype=np.int64)
+        sperrknoten[schraeg[0]] = np.arange(schraeg[0].size)
+        unfrei |= (sperrknoten[edofs[:, 0::3] // 3] >= 0).any(axis=1)
+    if aktiv is not None:
+        unfrei &= aktiv
+    elemente = np.flatnonzero(unfrei)
+    if not elemente.size:
+        return Randanteil(elemente, np.zeros((0, 24, 24)))
+    d = frei_e[elemente].astype(np.float64)
+    if sperrknoten is None:
+        kd = d[:, :, None] * elementmatrix * d[:, None, :]
+    else:
+        pe = np.zeros((elemente.size, 24, 24))
+        pe[:, np.arange(24), np.arange(24)] = d
+        lagen = sperrknoten[edofs[elemente][:, 0::3] // 3]  # (b, 8)
+        pi = np.eye(3)[None] - schraeg[1]
+        for lokal in range(8):
+            hat = np.flatnonzero(lagen[:, lokal] >= 0)
+            sl = slice(3 * lokal, 3 * lokal + 3)
+            pe[hat, sl, sl] = pi[lagen[hat, lokal]]
+        kd = pe @ elementmatrix @ pe
+    tc = kinduebertragung()[lage[elemente]]
+    vorlage = np.matmul(np.matmul(tc.transpose(0, 2, 1), kd), tc)
+    return Randanteil(elemente, np.ascontiguousarray(vorlage))
+
+
+@dataclass(frozen=True)
 class MehrgitterStruktur:
     """Das Feste der Hierarchie: einmal je Aufgabe (Gitter, Lager, Werkstoff).
 
@@ -454,6 +517,9 @@ class MehrgitterStruktur:
     schraeg: tuple[np.ndarray, np.ndarray] | None = None
     """Schräge Sperren des feinen Gitters (`fem/schraeg.py`) oder None. Die feinste Prolongation
     ist dann Π P, und Elemente an Sperrknoten rechnen mit Π_e K_e Π_e."""
+    rand: Randanteil | None = None
+    """Die Feinelemente an Lagern und ihre festen Beiträge zur ersten Grobstufe (`randanteil`),
+    oder None; dann rechnet `galerkin_grobmatrizen` sie je Aufruf selbst."""
 
     @property
     def ndof(self) -> int:
@@ -467,6 +533,8 @@ class MehrgitterStruktur:
 
     def speicher_bytes(self) -> int:
         summe = 0
+        if self.rand is not None:
+            summe += self.rand.speicher_bytes()
         if self.aktiv is not None:
             summe += int(self.aktiv.nbytes)
         for d in self.feder_stufen + self.prolongationen + self.restriktionen:
@@ -612,6 +680,7 @@ def baue_struktur(
         for p in prolongationen:
             aktuell = (p.T @ aktuell @ p).tocsr()
             feder_stufen.append(aktuell)
+    rand = randanteil(edofs, gesperrt, ke, stufen[0].lage, aktiv, schraeg) if stufen else None
     return MehrgitterStruktur(
         abm,
         edofs,
@@ -624,6 +693,7 @@ def baue_struktur(
         diagonalplaetze,
         aktiv,
         schraeg,
+        rand,
     )
 
 
@@ -716,42 +786,25 @@ def galerkin_grobmatrizen(
     elemente: np.ndarray | None = None
     for nummer, stufe in enumerate(struktur.stufen):
         if nummer == 0:
-            frei_e = ~struktur.gesperrt[struktur.edofs]  # (nel, 24)
-            unfrei = ~frei_e.all(axis=1)
-            sperrknoten = None
-            if struktur.schraeg is not None and np.asarray(struktur.schraeg[0]).size:
-                # Elemente an schräg gesperrten Knoten rechnen mit Π_e K_e Π_e (`fem/schraeg.py`).
-                sperrknoten = np.full(struktur.ndof // 3, -1, dtype=np.int64)
-                sperrknoten[struktur.schraeg[0]] = np.arange(struktur.schraeg[0].size)
-                unfrei |= (sperrknoten[struktur.edofs[:, 0::3] // 3] >= 0).any(axis=1)
-            if struktur.aktiv is not None:
-                unfrei &= struktur.aktiv  # leere Elemente haben Gewicht null
-            betroffen = np.flatnonzero(unfrei)
+            rand = struktur.rand
+            if rand is None:
+                rand = randanteil(
+                    struktur.edofs,
+                    struktur.gesperrt,
+                    ke,
+                    stufe.lage,
+                    struktur.aktiv,
+                    struktur.schraeg,
+                )
+            betroffen = rand.elemente
             m = np.einsum("cia,ij,cjb->cab", t, ke, t).reshape(8, 576)
             gewichte = np.zeros((stufe.nel, 8))
             gewichte[stufe.eltern, stufe.lage] = skalierung
             gewichte[stufe.eltern[betroffen], stufe.lage[betroffen]] = 0.0
             neu = (gewichte @ m).reshape(-1, 24, 24)
             if betroffen.size:
-                d = frei_e[betroffen].astype(np.float64)
-                if sperrknoten is None:
-                    kd = skalierung[betroffen, None, None] * (d[:, :, None] * ke * d[:, None, :])
-                else:
-                    pe = np.zeros((betroffen.size, 24, 24))
-                    pe[:, np.arange(24), np.arange(24)] = d
-                    lagen = sperrknoten[struktur.edofs[betroffen][:, 0::3] // 3]  # (b, 8)
-                    pi = np.eye(3)[None] - struktur.schraeg[1]
-                    for lokal in range(8):
-                        hat = np.flatnonzero(lagen[:, lokal] >= 0)
-                        sl = slice(3 * lokal, 3 * lokal + 3)
-                        pe[hat, sl, sl] = pi[lagen[hat, lokal]]
-                    kd = skalierung[betroffen, None, None] * (pe @ ke @ pe)
-                tc = t[stufe.lage[betroffen]]
-                # Stapelprodukt statt `einsum` ohne `optimize`: Das lief als naive Schleife
-                # ueber e * 24^4 und war der Hauptposten (gemessen 244 von 331 ms bei 2 mm,
-                # 3 ms mit Stapelprodukt). Die Summationsreihenfolge aendert sich, das
-                # Ergebnis um Rundung (<= 2e-16 relativ).
-                beitrag = np.matmul(np.matmul(tc.transpose(0, 2, 1), kd), tc)
+                # s_e T_c^T (D K D) T_c: die Vorlage ist fest, je Iteration nur die Skalierung.
+                beitrag = skalierung[betroffen, None, None] * rand.vorlage
                 np.add.at(neu, stufe.eltern[betroffen], beitrag)
         else:
             # Tote Freiheitsgrade der feineren Stufe haben in `elemente` schon

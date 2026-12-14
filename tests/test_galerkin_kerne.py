@@ -93,3 +93,83 @@ def test_grobmatrizen_gleich_der_numpy_fassung(abm, monkeypatch):
         assert np.array_equal(a.indptr, b.indptr)
         assert np.array_equal(a.indices, b.indices)
         assert np.allclose(a.data, b.data, rtol=1e-12, atol=1e-12 * np.abs(b.data).max())
+
+
+def _rand_wie_vorher(struktur, s):
+    """Die Rechnung vor dem 14.12.2026, je Iteration: T_c^T (s_e D K D) T_c der Lager-Elemente."""
+    stufe, ke = struktur.stufen[0], struktur.elementmatrix
+    frei_e = ~struktur.gesperrt[struktur.edofs]
+    unfrei = ~frei_e.all(axis=1)
+    sperrknoten = None
+    if struktur.schraeg is not None and np.asarray(struktur.schraeg[0]).size:
+        sperrknoten = np.full(struktur.ndof // 3, -1, dtype=np.int64)
+        sperrknoten[struktur.schraeg[0]] = np.arange(struktur.schraeg[0].size)
+        unfrei |= (sperrknoten[struktur.edofs[:, 0::3] // 3] >= 0).any(axis=1)
+    if struktur.aktiv is not None:
+        unfrei &= struktur.aktiv
+    betroffen = np.flatnonzero(unfrei)
+    d = frei_e[betroffen].astype(np.float64)
+    if sperrknoten is None:
+        kd = s[betroffen, None, None] * (d[:, :, None] * ke * d[:, None, :])
+    else:
+        pe = np.zeros((betroffen.size, 24, 24))
+        pe[:, np.arange(24), np.arange(24)] = d
+        lagen = sperrknoten[struktur.edofs[betroffen][:, 0::3] // 3]
+        pi = np.eye(3)[None] - struktur.schraeg[1]
+        for lokal in range(8):
+            hat = np.flatnonzero(lagen[:, lokal] >= 0)
+            sl = slice(3 * lokal, 3 * lokal + 3)
+            pe[hat, sl, sl] = pi[lagen[hat, lokal]]
+        kd = s[betroffen, None, None] * (pe @ ke @ pe)
+    tc = mg.kinduebertragung()[stufe.lage[betroffen]]
+    return betroffen, np.matmul(np.matmul(tc.transpose(0, 2, 1), kd), tc)
+
+
+def _fall(art):
+    if art == "schraeg":
+        from test_schraeg import C, Z, _lochplatte
+
+        from voxwerk.fem.schraeg import bolzenprojektoren
+
+        g, aktiv, mitte, wand, xyz = _lochplatte(n=20, dicke=4, radius=4.0)
+        q = bolzenprojektoren(xyz[wand], mitte, Z, ("radial", "axial"), 4.0)
+        kante = np.array([int(g.knotennummer(g.nelx, g.nely // 2, 0))])
+        return g, FEOperator(g, C, 3 * kante + 1, schraeg=(wand, q), aktiv=aktiv)
+    g = Gitter(12, 10, 9, h_mm=1.0)
+    gesperrt = g.freiheitsgrade(np.flatnonzero(g.knotenkoordinaten()[:, 0] < 1e-9))
+    aktiv = None
+    if art == "maske":
+        aktiv = np.random.default_rng(5).uniform(size=g.nel) > 0.3
+    return g, FEOperator(g, steifigkeit(KENNWERTE), gesperrt, aktiv=aktiv)
+
+
+@pytest.mark.parametrize("art", ["lager", "maske", "schraeg"])
+def test_randanteil_gleich_der_rechnung_je_iteration(art, monkeypatch):
+    """Die feste Vorlage mal s_e ist der frühere Beitrag je Iteration, bis auf Rundung."""
+    monkeypatch.setattr(mg, "GROBSTE_NDOF", 300)  # Grobstufen auch am kleinen Gitter
+    g, op = _fall(art)
+    struktur = op.mehrgitterstruktur()
+    assert struktur.rand is not None and struktur.rand.elemente.size > 0
+    s = np.random.default_rng(6).uniform(0.1, 1.0, g.nel)
+    betroffen, erwartet = _rand_wie_vorher(struktur, s)
+    assert np.array_equal(struktur.rand.elemente, betroffen)
+    jetzt = s[betroffen, None, None] * struktur.rand.vorlage
+    assert np.allclose(jetzt, erwartet, rtol=1e-13, atol=1e-13 * np.abs(erwartet).max())
+    # Die fertige erste Grobstufe ebenso (der Rest der Rechnung ist unverändert).
+    k = op.matrix_zum_loesen(s, "mehrgitter")
+    neu, _ = mg.galerkin_grobmatrizen(struktur, k, s)
+    stufe, t = struktur.stufen[0], mg.kinduebertragung()
+    ke = struktur.elementmatrix
+    sk = s if struktur.aktiv is None else np.where(struktur.aktiv, s, 0.0)
+    m = np.einsum("cia,ij,cjb->cab", t, ke, t).reshape(8, 576)
+    gew = np.zeros((stufe.nel, 8))
+    gew[stufe.eltern, stufe.lage] = sk
+    gew[stufe.eltern[betroffen], stufe.lage[betroffen]] = 0.0
+    el = (gew @ m).reshape(-1, 24, 24)
+    np.add.at(el, stufe.eltern[betroffen], _rand_wie_vorher(struktur, sk)[1])
+    alt = stufe.muster.matrix(el)
+    alt.data[stufe.muster.diagonale[alt.data[stufe.muster.diagonale] == 0.0]] = 1.0
+    alt.eliminate_zeros()
+    a = neu[1]
+    assert np.array_equal(a.indptr, alt.indptr) and np.array_equal(a.indices, alt.indices)
+    assert np.allclose(a.data, alt.data, rtol=1e-12, atol=1e-12 * np.abs(alt.data).max())

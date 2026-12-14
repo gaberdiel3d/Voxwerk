@@ -13042,3 +13042,26 @@ Vermutlicher Grund [A]: Die Lösungen auf 1e-4 unterscheiden sich mit und ohne D
 das Residuum). Das kann reichen, damit der Optimierer einen anderen und hier schlechteren Weg nimmt. Und
 über den ganzen Lauf ändert sich der Entwurf zu schnell, als dass die alten Ritz-Vektoren tragen.
 Nicht gebaut.
+
+### Feste Kosten je Iteration und Randanteil der Grobmatrizen (14.12.2026)
+
+*Aufschlüsselung* (Fontblock 0,65 mm, 8 Iterationen ab 90, ungestört und mit cProfile gleich: 70,0 /
+71,0 s, 105 CG): Eine späte Iteration kostet rund 2,3 s fest + 0,4 s je CG-Schritt. Fest: Hierarchie 0,95 s
+(Galerkin 0,61, Lanczos der Grobstufen 0,25, float32-Fassung 0,14), Entwurfskette 0,5 s, CG-Verwaltung
+0,25 s, MMA 0,2 s, Umschaltprüfung (robust) 0,2 s, Nachgiebigkeit und Ableitung 0,2 s.
+
+*Galerkin zeilenweise* (614 ms): Lager-Elemente bestimmen 101 ms, ihre Beiträge 146 ms (10.318 Elemente),
+gewichte @ m 99 ms, Einsammeln Stufe 1 68 ms, Kopien + `eliminate_zeros` 65 ms, Stufe 2 94 ms, Rest klein.
+Die ersten beiden hängen nur an Gitter, Lagern und Werkstoff.
+
+*Geändert:* `Randanteil` in der Struktur (`randanteil`, einzige Herleitung): die Lager-Elemente und
+T_c^T (D K D) T_c bzw. mit Π, einmal je Aufgabe; je Iteration nur s_e mal Vorlage. Rundung ändert sich
+(s außen statt innen), Test `test_randanteil_gleich_der_rechnung_je_iteration` (Lager, Leermaske, schräg).
+Speicher: 576 · 8 B je Lager-Element (Fontblock 47 MB), in `speicher_bytes`.
+
+*Gemessen:* Galerkin 0,61 -> 0,41 s, Hierarchie 0,95 -> 0,74 s. Ganzer Lauf, beide im selben Skript
+(`cgmitte/bench.py`, ohne Randanteil per Hülle `galerkin/ohne_rand.py`): Schleife 1048,5 -> 1024,8 s
+(−2,3 %), 119 Iterationen, 1889 CG, c 56,86048 beide gleich.
+
+*Nicht gebaut:* gewichte @ m und Einsammeln in einem Kern (schätzungsweise 0,1 s je Iteration, braucht
+einen zweiten Kern für Stufe 2, weil die heute die Elemente der Stufe 1 liest).
