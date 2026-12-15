@@ -661,13 +661,33 @@ def baue_struktur(
                 f"Die Diagonalplätze müssen die Form ({ndof},) haben, angegeben ist "
                 f"{diagonalplaetze.shape}."
             )
+    roh = MehrgitterStruktur(abm, edofs, gesperrt, ke, tuple(stufen), aktiv=aktiv)
+    return replace(
+        _mit_lagerteil(roh, tuple(stufen), feder_diagonale, schraeg),
+        stufen=tuple(replace(stufe, p=None) for stufe in stufen),
+        diagonalplaetze=diagonalplaetze,
+    )
+
+
+def _mit_lagerteil(
+    struktur: MehrgitterStruktur,
+    stufen_mit_p: tuple[Gitterstufe, ...],
+    feder_diagonale: np.ndarray | None,
+    schraeg: tuple[np.ndarray, np.ndarray] | None,
+) -> MehrgitterStruktur:
+    """Das, was an den schrägen Sperren und Federn hängt, neu: gemaskte Prolongationen,
+    Restriktionen, Federanteil je Stufe und Randanteil. Die einzige Herleitung dafür.
+
+    Gitterstufen und ihre Muster (der teure Teil, `Muster`) hängen nur am Gitter und bleiben.
+    `stufen_mit_p` sind dieselben Stufen mit ihren ungemaskten Prolongationen.
+    """
+    gesperrt = struktur.gesperrt
+    ndof = gesperrt.size
     if schraeg is not None:
         knoten = np.asarray(schraeg[0], dtype=np.int64)
         if np.any(gesperrt.reshape(-1, 3)[knoten]):
             raise ValueError("Ein schräg gesperrter Knoten hat einen gesperrten Freiheitsgrad.")
-    prolongationen = gemaskte_prolongationen(gesperrt, tuple(stufen), schraeg)
-    # Die ungemaskten werden danach nicht mehr gebraucht (bei 1 mm rund 0,17 GB je Mio. Elemente).
-    stufen = [replace(stufe, p=None) for stufe in stufen]
+    prolongationen = gemaskte_prolongationen(gesperrt, stufen_mit_p, schraeg)
     restriktionen = tuple(p.T.tocsr() for p in prolongationen)
     feder_stufen: list[sp.csr_matrix] = []
     if feder_diagonale is not None:
@@ -680,20 +700,67 @@ def baue_struktur(
         for p in prolongationen:
             aktuell = (p.T @ aktuell @ p).tocsr()
             feder_stufen.append(aktuell)
-    rand = randanteil(edofs, gesperrt, ke, stufen[0].lage, aktiv, schraeg) if stufen else None
-    return MehrgitterStruktur(
-        abm,
-        edofs,
-        gesperrt,
-        ke,
-        tuple(stufen),
-        tuple(feder_stufen),
-        prolongationen,
-        restriktionen,
-        diagonalplaetze,
-        aktiv,
-        schraeg,
-        rand,
+    rand = (
+        randanteil(
+            struktur.edofs,
+            gesperrt,
+            struktur.elementmatrix,
+            stufen_mit_p[0].lage,
+            struktur.aktiv,
+            schraeg,
+        )
+        if stufen_mit_p
+        else None
+    )
+    return replace(
+        struktur,
+        feder_stufen=tuple(feder_stufen),
+        prolongationen=prolongationen,
+        restriktionen=restriktionen,
+        schraeg=schraeg,
+        rand=rand,
+    )
+
+
+def mit_sperren(
+    struktur: MehrgitterStruktur,
+    schraeg: tuple[np.ndarray, np.ndarray] | None,
+    feder_diagonale: np.ndarray | None = None,
+) -> MehrgitterStruktur:
+    """Dieselbe Struktur mit anderen schrägen Sperren (Kontaktmenge, `fem/kontakt.py`).
+
+    Bitgleich zu `baue_struktur` mit diesen Sperren, aber die Gitterstufen samt Mustern werden
+    geteilt statt neu gebaut. Gemessen am U-Halter 1,2 mm (15.12.2026): `baue_struktur` 14,1 s,
+    davon 12,1 s die Muster der Grobstufen.
+
+    Args:
+        feder_diagonale: Wie bei `baue_struktur`; die Struktur hält sie nicht selbst.
+    """
+    stufen_mit_p: list[Gitterstufe] = []
+    fein = struktur.abmessungen
+    for stufe in struktur.stufen:
+        stufen_mit_p.append(replace(stufe, p=prolongation(*fein)))
+        fein = stufe.abmessungen
+    return _mit_lagerteil(struktur, tuple(stufen_mit_p), feder_diagonale, schraeg)
+
+
+def mit_elementmatrix(
+    struktur: MehrgitterStruktur, elementmatrix: np.ndarray
+) -> MehrgitterStruktur:
+    """Dieselbe Struktur mit anderer Elementmatrix (Werkstoff); der Randanteil hängt an ihr."""
+    neu = replace(struktur, elementmatrix=np.asarray(elementmatrix, dtype=np.float64))
+    if struktur.rand is None or not struktur.stufen:
+        return neu
+    return replace(
+        neu,
+        rand=randanteil(
+            neu.edofs,
+            neu.gesperrt,
+            neu.elementmatrix,
+            neu.stufen[0].lage,
+            neu.aktiv,
+            neu.schraeg,
+        ),
     )
 
 

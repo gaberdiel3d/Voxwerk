@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Sequence
-from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -327,6 +326,9 @@ class FEOperator:
         # Es haengt nur an Gitter, Lagern und Werkstoff -- wie dieser Operator
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
+        # Ein Teiloperator aus `mit_sperren` leitet seine Struktur von der dieses Operators ab
+        # (`fem/mehrgitter.mit_sperren`): Gitterstufen und Muster sind geteilt.
+        self._mehrgitter_vorlage: FEOperator | None = None
         self._freimaske: np.ndarray | None = None
 
     def _maske_wirksam(
@@ -464,6 +466,7 @@ class FEOperator:
         neu = copy.copy(self)
         neu._schraeg = sperren
         neu._mehrgitter = None
+        neu._mehrgitter_vorlage = self._mehrgitter_vorlage or self
         neu._kontakt = None
         return neu
 
@@ -486,7 +489,9 @@ class FEOperator:
         if self._ohne_lager is not None:
             neu._ohne_lager = self._ohne_lager.mit_elementmatrix(neu.elementmatrix)
         if self._mehrgitter is not None:
-            neu._mehrgitter = replace(self._mehrgitter, elementmatrix=neu.elementmatrix)
+            from voxwerk.fem.mehrgitter import mit_elementmatrix  # noqa: PLC0415
+
+            neu._mehrgitter = mit_elementmatrix(self._mehrgitter, neu.elementmatrix)
         return neu
 
     @property
@@ -670,6 +675,13 @@ class FEOperator:
 
     def mehrgitterstruktur(self):
         """Das Feste des geometrischen Mehrgitters, einmal je Operator gebaut."""
+        if self._mehrgitter is None and self._mehrgitter_vorlage is not None:
+            from voxwerk.fem.mehrgitter import mit_elementmatrix, mit_sperren  # noqa: PLC0415
+
+            vorlage = self._mehrgitter_vorlage.mehrgitterstruktur()
+            if not np.array_equal(vorlage.elementmatrix, self.elementmatrix):
+                vorlage = mit_elementmatrix(vorlage, self.elementmatrix)
+            self._mehrgitter = mit_sperren(vorlage, self.schraeg, self._feder_diagonale())
         if self._mehrgitter is None:
             from voxwerk.fem.mehrgitter import (  # noqa: PLC0415
                 GROBSTE_NDOF,
@@ -679,17 +691,13 @@ class FEOperator:
             gesperrt = np.zeros(self.ndof, dtype=bool)
             gesperrt[self.gesperrte_dofs] = True
             gesperrt[self.tote_dofs] = True  # Knoten ohne aktives Element (Testliste S4)
-            feder = None
-            if self._feder_dofs.size:
-                feder = np.zeros(self.ndof)
-                feder[self._feder_dofs] = self._feder_k
             self._mehrgitter = baue_struktur(
                 (self.gitter.nelx, self.gitter.nely, self.gitter.nelz),
                 self._dofzuordnung,
                 gesperrt,
                 self.elementmatrix,
                 grobste_ndof=GROBSTE_NDOF,
-                feder_diagonale=feder,
+                feder_diagonale=self._feder_diagonale(),
                 schraeg=self.schraeg,
                 # Die festen Diagonalplaetze dienen nur der CSR-Matrix. Mit Numba rechnet das
                 # Mehrgitter matrixfrei (`matrix_zum_loesen`); sie wuerden dort das ganze feine
@@ -702,6 +710,14 @@ class FEOperator:
                 aktiv=self.aktiv,
             )
         return self._mehrgitter
+
+    def _feder_diagonale(self) -> np.ndarray | None:
+        """Die Federsteifigkeit je Freiheitsgrad (null ohne Feder) oder None ohne Federn."""
+        if not self._feder_dofs.size:
+            return None
+        feder = np.zeros(self.ndof)
+        feder[self._feder_dofs] = self._feder_k
+        return feder
 
     def elementenergie(self, u: np.ndarray, zweite: np.ndarray | None = None) -> np.ndarray:
         """`u_e^T K_e,0 v_e` je Element, Form (nel,). Ohne `zweite` ist `v = u`.

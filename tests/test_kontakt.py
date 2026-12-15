@@ -243,6 +243,35 @@ class TestAmNetz:
         )
         assert ergebnis.nachgiebigkeit > weg_a.nachgiebigkeit
 
+    def test_iterativ_mit_startvektor_gleich_direkt(self):
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder_kontakt
+
+        basis, kontakt, gesperrt, f = self._aufbau()
+        direkt = loese_tetraeder_kontakt(basis, C, gesperrt, [f], kontakt, "superlu")[0]
+        ((ergebnis, zahl, zug),) = loese_tetraeder_kontakt(
+            basis, C, gesperrt, [f], kontakt, "iterativ"
+        )
+        assert zahl == direkt[1] >= 2 and zug == 0.0
+        u, v = ergebnis.verschiebung, direkt[0].verschiebung
+        assert np.abs(u - v).max() <= 1e-6 * np.abs(v).max()
+
+    def test_startvektor(self):
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder_mehrere
+
+        basis, kontakt, gesperrt, f = self._aufbau()
+        sperren = (kontakt.knoten, kontakt.voll)
+        ohne = loese_tetraeder_mehrere(basis, C, gesperrt, [f], "iterativ", schraeg=sperren)[0]
+        mit_start = loese_tetraeder_mehrere(
+            basis, C, gesperrt, [f], "iterativ", schraeg=sperren, starts=[ohne.verschiebung]
+        )[0]
+        assert mit_start.iterationen < ohne.iterationen
+        assert (
+            np.abs(mit_start.verschiebung - ohne.verschiebung).max()
+            <= 1e-6 * np.abs(ohne.verschiebung).max()
+        )
+        with pytest.raises(ValueError, match="Startvektor"):
+            loese_tetraeder_mehrere(basis, C, gesperrt, [f], "iterativ", starts=[None, None])
+
 
 def test_bleibt_zug_haengen_steht_er_im_ergebnis():
     """Hält nur ein ziehender Knoten das Bauteil, bleibt er anliegend und sein Zug wird genannt."""

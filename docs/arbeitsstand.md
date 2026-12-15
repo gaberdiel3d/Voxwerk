@@ -13248,3 +13248,78 @@ nur mit `$env:VOXWERK_EICHSATZ = "1"` (vor jedem Release), die Resultierenden im
 - `spikes/nachweis_calculix_gegenprobe.py` nutzt jetzt den gemeinsamen Schreiber statt eigener Kopien
   von C3D10-Zuordnung, Spannungsreihenfolge und Eingabedatei.
 - `calculix.schreibe_inp` ist auf `schreibe_modell` umgestellt.
+
+### Tempo Weg B: Mehrgitter je Kontaktmenge teilen, Startvektor am Netz (15.12.2026)
+
+**Was sich ändert.**
+- Optimierung: Eine neue Kontaktmenge baute bisher die ganze Mehrgitterstruktur neu (`baue_struktur`,
+  14,1 s, davon 12,1 s die Muster der Stufen). Jetzt übernimmt `FEOperator.mit_sperren` die Stufen der Vorlage.
+  Neu berechnet werden nur die mengenabhängigen Teile: Prolongationen, Restriktionen, Federstufen, Randanteil
+  (`mehrgitter.mit_sperren`, eine Herleitung in `_mit_lagerteil`). Bitgleich zum frischen Aufbau
+  (`tests/test_mehrgitter_sperren.py`).
+- Nachweis am Netz: Jede weitere Kontaktlösung beginnt bei der vorigen (`loese_tetraeder_mehrere(starts=...)`,
+  nur der iterative Löser). Die Toleranz bleibt.
+- Nebenbei behoben: `FEOperator.mit_werkstoff` behielt den Randanteil des alten Werkstoffs (im Test 98 %
+  daneben). Das traf nur den Vorkonditionierer, nicht die Ergebnisse. Jetzt `mehrgitter.mit_elementmatrix`.
+
+**Gemessen** (U-Halter 1,2 mm, Weg B, Produkt-Voreinstellungen, Knopfdruck bis Ergebnis; Logs im Scratchpad):
+
+| Phase | vorher | nachher |
+|---|---|---|
+| Optimierung | 3848 s | 2649 s |
+| Nachbearbeitung und Streben (2 Runden) | 800 s | 630 s |
+| Festigkeit | 530 s | 344 s |
+| Nachweis am Netz | 1694 s | 1487 s |
+| **gesamt** | **6886 s (114,8 min)** | **5122 s (85,4 min)** |
+
+- Ergebnisse gleich:
+  - Masse 337,149 g und Nachgiebigkeit 1680,8815 N*mm;
+  - Strebenrunden 1691,2225 und 1692,7918 N*mm;
+  - Festigkeit 0,756.
+- Nachweis-Auslastung 0,9705 gegen 0,9654:
+  - Das sind verschiedene fTetWild-Netze (434.205 gegen 427.335 Tetraeder).
+  - Auf demselben gespeicherten Netz (442.550 Tetraeder) gleich bis 2e-11: 1,0946468681290 gegen 1,0946468681104.
+- Speicherspitzen nachher:
+  - Optimierung 4,95 GB (vorher 6,40);
+  - Nachweis 9,21 GB (vorher 8,87; anderes Netz).
+- Je Iteration (6 Iterationen, cProfile): 25,0 auf 12,7 s; c in allen Stellen gleich. Weg A zum Vergleich: etwa 9,2 s.
+
+Nachweis auf demselben Netz, 10 Kontaktlösungen:
+
+| Fassung | Lösen | Spitze |
+|---|---|---|
+| ohne Start | 1701 s | 8,2 GB |
+| mit Start | 1467 s | 8,3 GB |
+| mit Start und einer gemeinsamen Matrix für alle Mengen | 1235 s | 10,1 GB |
+
+- Die gemeinsame Matrix ist **verworfen**. Sie läge neben dem AMG-Aufbau, den `_loese_iterativ` absichtlich
+  ohne sie hält (12.12.: 33,3 auf 27,5 GB beim großen U-Halter).
+
+**Angenommen und offen.**
+- Das Teilen der Stufen ist nur an diesem Bauteil im Produktlauf gemessen (Tests: bitgleich auf kleinen Gittern).
+- Je Kontaktlösung am Netz kostet der AMG-Aufbau weiter etwa 49 s. Wiederverwendung über die Mengen ist ungemessen.
+
+**Durchsicht.**
+1. *Analyse:* siehe oben. Der Befund "Weg B 114,8 min" gilt nicht mehr.
+2. *Aufräumen:*
+   - Die gemeinsame Matrix ist wieder aus dem Code; der Docstring von `loese_tetraeder_kontakt` nennt die Messung.
+   - `spikes/mtop.py` (15.12., nicht von dieser Arbeit) ist versehentlich in Commit 63f56b6 mitgekommen. Er bleibt als Spike.
+3. *Optimierung:* gemessen, siehe Tabellen.
+4. *Richtigkeit:*
+   - pytest 6172 bestanden, 26 übersprungen. Zwei Übersetzungstests schlugen fehl und sind behoben:
+     - die englische Vorlage für die neue Startvektor-Meldung fehlte;
+     - die Zug-Meldung am Bolzenlager sagte "support" statt "fixture" (seit 63f56b6).
+   - ruff check und format sauber.
+   - Gegen das Konzept: keine Formel geändert. Die Kontaktmenge wird wie zuvor bis zum Stillstand nachgeführt.
+
+**Nächste Messungen** (Prüfung einer externen Analyse am Code, je mit Vorher-Nachher-Zahl):
+- einfach genauer Vorkonditionierer auch mit Bolzenlager (`MatrixfreieMatrix.einfach` gibt dann None);
+- Lanczos auf der feinsten Stufe mit Bolzenlager;
+- AMG über die Kontaktmengen am Netz wiederverwenden;
+- `lambda_max` im `ParallelerAmgLoeser` auf der parallelen Matrix;
+- `np.add.at` in `strength/sensitivitaet.py`.
+
+Grobe Toleranz für Zwischenmengen nur mit Freigabe. Für den Voxel-Löser vorgemerkt:
+- Tschebyschow-Grad je Stufe;
+- Puffer im V-Zyklus;
+- matrixfreies P/R.

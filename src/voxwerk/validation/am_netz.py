@@ -1119,7 +1119,7 @@ def nachweis_am_netz(
                 schraeg=None if bolzen is None else bolzen[:2],
             )
         else:
-            # Bolzenkontakt: je Lastfall die eigene Kontaktmenge, jede Lösung eine volle Rechnung.
+            # Bolzenkontakt: je Lastfall die eigene Kontaktmenge (`loese_tetraeder_kontakt`).
             mit_zahl = loese_tetraeder_kontakt(
                 basis,
                 c,

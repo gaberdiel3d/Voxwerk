@@ -3684,6 +3684,9 @@ VORLAGEN: dict[str, str] = {
     "Der Startvektor muss die Form {0} haben, angegeben ist {1}.": (
         "The starting vector must have the shape {0} (received {1})."
     ),
+    "Es braucht je Lastfall einen Startvektor oder None: {0} Lastfälle, {1} Startvektoren.": (
+        "Each load case needs a starting vector or None: {0} load cases, {1} starting vectors."
+    ),
     (
         "Der AMG-Löser hat nach {0} Iterationen ein Residuum von {1} statt der "
         "geforderten {2} (Abbruch: {3}). Die Lösung ist unbrauchbar und wird "
@@ -4688,7 +4691,7 @@ VORLAGEN: dict[str, str] = {
         "Lagerung hängt an einem Bolzen, der zieht; bitte die Lager prüfen."
     ): (
         "{0} N of tension remain at the pin fixture: without them the part could move freely."
-        " The support relies on a pin that pulls; please check the fixtures."
+        " The fixture relies on a pin that pulls; please check the fixtures."
     ),
     (
         "Mit einem Operator je Lastfall gehört auch je Lastfall ein Löser dazu: {0} Lastfälle, "

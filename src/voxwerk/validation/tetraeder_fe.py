@@ -732,6 +732,7 @@ def loese_tetraeder_mehrere(
     federn: Any | None = None,
     schraeg: tuple[np.ndarray, np.ndarray] | None = None,
     reaktionspunkte: np.ndarray | None = None,
+    starts: Sequence[np.ndarray | None] | None = None,
 ) -> list[TetErgebnis]:
     """Loest das Gleichgewicht fuer mehrere Lastfaelle mit **einer** Matrix und **einer** Zerlegung.
 
@@ -753,6 +754,9 @@ def loese_tetraeder_mehrere(
             eigenes System gedreht und dort gesperrt (`drehung_der_sperren`).
         reaktionspunkte: Punkte (Knotennummern), an denen `TetErgebnis.reaktion` die Kraft der
             Lager angibt. Dafür werden nur ihre Zeilen der Matrix behalten, nicht die ganze.
+        starts: Je Lastfall ein Startvektor über alle Freiheitsgrade (in xyz) oder None, nur für
+            den iterativen Löser; die direkten brauchen keinen. Er ändert die Zahl der Schritte,
+            nicht die Toleranz. Gelagerte Anteile fallen beim Verkleinern weg.
 
     **Der iterative Loeser** ist CG mit algebraischem Mehrgitter
     (`fem.loeser.AmgLoeser`, pyamg smoothed aggregation mit dessen
@@ -805,6 +809,11 @@ def loese_tetraeder_mehrere(
                 ) from fehler
         verfahren = "iterativ" if pardiso is None else "pardiso"
 
+    if starts is not None and len(starts) != len(fs):
+        raise ValueError(
+            f"Es braucht je Lastfall einen Startvektor oder None: {len(fs)} Lastfälle, "
+            f"{len(starts)} Startvektoren."
+        )
     k = steifigkeitsmatrix(basis, c_matrix)
     gestuetzt = gesperrt
     if federn is not None:
@@ -845,7 +854,17 @@ def loese_tetraeder_mehrere(
         # Die Matrix geht an den Löser über, der sie nach dem Verkleinern freigibt.
         uebergabe = [k]
         del k
-        einzeln = _loese_iterativ(basis, uebergabe, fs, gesperrt, gestuetzt, drehung)
+        anfaenge = None
+        if starts is not None:
+            anfaenge = [
+                None
+                if start is None
+                else np.asarray(start, dtype=np.float64)
+                if drehung is None
+                else drehung.T @ np.asarray(start, dtype=np.float64)
+                for start in starts
+            ]
+        einzeln = _loese_iterativ(basis, uebergabe, fs, gesperrt, gestuetzt, drehung, anfaenge)
         loesungen = [e[0] for e in einzeln]
         iterationen = [e[1] for e in einzeln]
         residuen = [e[2] for e in einzeln]
@@ -936,6 +955,7 @@ def _loese_iterativ(
     gesperrt: np.ndarray,
     gestuetzt: np.ndarray | None = None,
     drehung: Any | None = None,
+    starts: Sequence[np.ndarray | None] | None = None,
 ) -> list[tuple[np.ndarray, int, float]]:
     """CG mit AMG auf der kondensierten Matrix; siehe `loese_tetraeder`.
 
@@ -973,13 +993,14 @@ def _loese_iterativ(
     del zeilen
     amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
     ergebnisse: list[tuple[np.ndarray, int, float]] = []
-    for f in fs:
+    for nummer, f in enumerate(fs):
         u = np.zeros(basis.N)
         if not np.any(f[frei]):
             ergebnisse.append((u, 0, 0.0))
             continue
+        start = None if starts is None else starts[nummer]
         try:
-            u[frei] = amg.solve(f[frei])
+            u[frei] = amg.solve(f[frei], start=None if start is None else start[frei])
         except RuntimeError as fehler:
             raise _iterativ_fehler(amg, a, anker) from fehler
         assert amg.iterationen is not None and amg.residuum is not None
@@ -1592,8 +1613,14 @@ def loese_tetraeder_kontakt(
     """Wie `loese_tetraeder_mehrere`, aber der Bolzen hält radial nur auf Druck (Weg B).
 
     Je Lastfall wird die Kontaktmenge nachgeführt, bis sie stillsteht (`fem/kontakt.gleiche_aus`);
-    jede Lösung ist eine volle Rechnung mit den Sperren der Menge. Die Reaktion an den
-    Bolzenpunkten kommt aus ihren Zeilen der Matrix (`reaktionspunkte`).
+    jede Lösung ist eine volle Rechnung mit den Sperren der Menge. Jede weitere Lösung beginnt
+    bei der vorigen (nur der iterative Löser nutzt das; es spart CG-Schritte und ändert die
+    Toleranz nicht). Die Steifigkeit wird je Lösung neu gebaut und nicht über die Mengen
+    behalten: Sie läge sonst neben dem Aufbau des Mehrgitters, den `_loese_iterativ` gerade
+    ohne sie hält. Gemessen am U-Halter 1,2 mm (442.550 Tetraeder, 10 Lösungen, 15.12.2026):
+    ohne Start 1701 s und 8,2 GB Spitze, mit Start 1467 s und 8,3 GB, mit Start und einer
+    gemeinsamen Matrix 1235 s, aber 10,1 GB. Die Reaktion an den Bolzenpunkten kommt aus
+    ihren Zeilen der Matrix (`reaktionspunkte`).
 
     Args:
         kontakt: Der `fem/kontakt.Bolzenkontakt` auf den Punkten des Netzes.
@@ -1621,7 +1648,7 @@ def loese_tetraeder_kontakt(
     for nummer, kraft in enumerate(kraefte):
         zuletzt: dict[str, TetErgebnis] = {}
 
-        def loese(anliegend, _start, kraft=kraft, zuletzt=zuletzt):
+        def loese(anliegend, start, kraft=kraft, zuletzt=zuletzt):
             ergebnis = loese_tetraeder_mehrere(
                 basis,
                 c_matrix,
@@ -1631,6 +1658,7 @@ def loese_tetraeder_kontakt(
                 federn=federn,
                 schraeg=kontakt.sperren(anliegend),
                 reaktionspunkte=kontakt.knoten,
+                starts=[start],
             )[0]
             zuletzt["ergebnis"] = ergebnis
             an_punkten = ergebnis.verschiebung.reshape(-1, 3)[kontakt.knoten]
