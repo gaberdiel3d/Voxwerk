@@ -552,7 +552,7 @@ class ParallelerAmgLoeser:
         )
         self._grob = grob.aspreconditioner(cycle="V")
         self._dinv = 1.0 / self._matrix.diagonal()
-        self._lmax = lambda_max(self._matrix, self._dinv, np.random.default_rng(LOESER_KEIM))
+        self._lmax = lambda_max(self._a, self._dinv, np.random.default_rng(LOESER_KEIM))
 
     def vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
         """Ein V-Zyklus z = M r: glätten, grob korrigieren, glätten."""

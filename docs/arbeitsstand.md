@@ -13434,3 +13434,25 @@ Voller Produktlauf Weg B, Knopfdruck bis Ergebnis:
      bitgleich", "Numba und NumPy gleich" (ersetzt den bitgleichen Vergleich).
    - Gegen scikit-fem: wie bisher 1e-12 (P1, P2, gerade, verzerrt, orthotrop, isotrop).
    - Volle Suite: mit dem nächsten Paket.
+
+### AMG am Netz über die Kontaktmengen: verworfen; lambda_max parallel (15.12.2026)
+
+**Versucht: den Grobteil des ersten AMG für alle Kontaktmengen übernehmen.**
+- Damit jede kondensierte Matrix ein Ausschnitt derselben T^T K T ist, bekam jeder Bolzenknoten ein
+  festes Drehsystem (radial, übrige gesperrte, freie).
+- Geglättet wurde mit der Matrix der Menge, grob korrigiert mit P und der Hierarchie der ersten Menge,
+  mit P auf die neuen Zeilen umgestellt.
+- Messung (U-Halter 1,2 mm, gespeichertes Netz, 10 Lösungen):
+  - AMG-Aufbau 496 auf 74 s;
+  - CG-Schritte je Lösung 171 bis 257 statt 82 bis 171, CG 600 auf 1080 s;
+  - Lösen gesamt 1249 auf **1307 s**, also langsamer.
+- Ergebnis gleich (Auslastung 1,0946468681397).
+- Ursache: Die Grobhierarchie passt am Bolzen schlecht, genau dort, wo sich die Sperren zwischen
+  den Mengen ändern.
+- Code wieder entfernt. Der Patch liegt nur im Scratchpad und geht verloren; die Zahlen stehen hier.
+
+**Behalten: `lambda_max` im `ParallelerAmgLoeser` auf der parallelen Matrix** statt der seriellen.
+- Bitgleich, gemessen an der kondensierten Matrix des U-Halters: 2,7 auf 1,7 s je AMG-Aufbau.
+- Der Punkt stammt aus der externen Analyse.
+
+**Durchsicht.** Analyse und Optimierung siehe oben. Aufräumen: nichts übrig. Richtigkeit: Tests am Netz und AMG grün.
