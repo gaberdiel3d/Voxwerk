@@ -426,18 +426,53 @@ class TestSpeicherarmerZusammenbau:
         assert np.abs(k @ moden).max() < 1e-9 * abs(k).max() * np.abs(moden).max()
         assert abs(k - k.T).max() < 1e-12 * abs(k).max()
 
-    def test_numba_und_numpy_addieren_bitgleich(self, monkeypatch):
+    def test_numba_und_numpy_gleich(self, monkeypatch):
+        """Der Numba-Kern rechnet die Elementmatrizen in anderer Reihenfolge: gleich bis Rundung."""
         from voxwerk.validation import tetraeder_fe
         from voxwerk.validation.tetraeder_fe import steifigkeitsmatrix
 
         if not tetraeder_fe._NUMBA_DA:
             pytest.skip("Numba fehlt")
         knoten, tets = _verzerrtes_netz()
-        basis = baue_basis(knoten, tets, ordnung=2)
         c = steifigkeit(PLA)
-        mit = steifigkeitsmatrix(basis, c)
-        monkeypatch.setattr(tetraeder_fe, "_NUMBA_DA", False)
-        ohne = steifigkeitsmatrix(basis, c)
-        assert np.array_equal(mit.indptr, ohne.indptr)
-        assert np.array_equal(mit.indices, ohne.indices)
-        assert np.array_equal(mit.data, ohne.data)
+        for ordnung in (1, 2):
+            mit = steifigkeitsmatrix(baue_basis(knoten, tets, ordnung=ordnung), c)
+            monkeypatch.setattr(tetraeder_fe, "_NUMBA_DA", False)
+            ohne = steifigkeitsmatrix(baue_basis(knoten, tets, ordnung=ordnung), c)
+            monkeypatch.setattr(tetraeder_fe, "_NUMBA_DA", True)
+            # Der Kern trifft mathematische Nullen öfter exakt; sie fallen aus dem Muster.
+            assert mit.nnz <= ohne.nnz
+            assert abs(mit - ohne).max() < 1e-13 * abs(ohne).max()
+
+    def test_muster_mit_und_ohne_numba_gleich(self, monkeypatch):
+        from voxwerk.validation import tetraeder_fe
+        from voxwerk.validation.tetraeder_fe import _steifigkeitsmuster
+
+        if not tetraeder_fe._NUMBA_DA:
+            pytest.skip("Numba fehlt")
+        knoten, tets = _verzerrtes_netz()
+        for ordnung in (1, 2):
+            basis = baue_basis(knoten, tets, ordnung=ordnung)
+            mit = _steifigkeitsmuster(basis, basis.N // 3)
+            monkeypatch.setattr(tetraeder_fe, "_NUMBA_DA", False)
+            ohne = _steifigkeitsmuster(basis, basis.N // 3)
+            monkeypatch.setattr(tetraeder_fe, "_NUMBA_DA", True)
+            for name in ("schluessel", "grad", "nachbaranfang", "zeilenanfang", "spalten"):
+                assert np.array_equal(getattr(mit, name), getattr(ohne, name)), name
+
+    def test_addieren_mit_und_ohne_numba_bitgleich(self):
+        from voxwerk.validation import tetraeder_fe
+        from voxwerk.validation.tetraeder_fe import _steifigkeitsmuster
+
+        if not tetraeder_fe._NUMBA_DA:
+            pytest.skip("Numba fehlt")
+        knoten, tets = _verzerrtes_netz()
+        basis = baue_basis(knoten, tets, ordnung=2)
+        muster = _steifigkeitsmuster(basis, basis.N // 3)
+        dofs = np.asarray(basis.dofs.element_dofs).T
+        matrizen = np.random.default_rng(3).standard_normal((dofs.shape[0], 30, 30))
+        mit = np.zeros(muster.anzahl)
+        muster.addiere(mit, dofs, 10, matrizen)
+        ohne = np.zeros(muster.anzahl)
+        np.add.at(ohne, muster.stellen(dofs, 10), matrizen)
+        assert np.array_equal(mit, ohne)

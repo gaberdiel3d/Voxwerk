@@ -392,7 +392,7 @@ def flaechenlast(
 
 
 try:
-    from numba import njit
+    from numba import njit, prange
 
     _NUMBA_DA = True
 except ImportError:  # pragma: no cover - hängt von der Umgebung ab
@@ -400,34 +400,194 @@ except ImportError:  # pragma: no cover - hängt von der Umgebung ab
 
 if _NUMBA_DA:
 
-    @njit(cache=True)
-    def _addiere_elemente(
-        werte, freiheitsgrade, matrizen, schluessel, nachbaranfang, grad, npunkte
-    ):  # pragma: no cover - Numba
-        """Je Element, Zeile, Spalte: Stelle im Muster suchen und addieren (wie `stellen`)."""
-        nb, n = freiheitsgrade.shape
-        for e in range(nb):
+    @njit(parallel=True, cache=True)
+    def _elementmatrizen_kern(punkte, tets, gref, gewichte, c, aus):  # pragma: no cover - Numba
+        """K_e = Summe_q w_q |det A| B^T C B je Tetraeder, parallel über die Tetraeder.
+
+        Wie scikit-fem (`MappingAffine`, `ElementVector`): A[:, j] = p_(j+1) - p_0, der Gradient
+        im Raum ist invA^T mal dem Referenzgradienten, lokal ist Freiheitsgrad 3 s + Richtung.
+        """
+        nb = tets.shape[0]
+        nq, ns, _ = gref.shape
+        n = 3 * ns
+        for e in prange(nb):
+            a = np.empty((3, 3))
+            for i in range(3):
+                for j in range(3):
+                    a[i, j] = punkte[tets[e, j + 1], i] - punkte[tets[e, 0], i]
+            det = (
+                a[0, 0] * (a[1, 1] * a[2, 2] - a[1, 2] * a[2, 1])
+                - a[0, 1] * (a[1, 0] * a[2, 2] - a[1, 2] * a[2, 0])
+                + a[0, 2] * (a[1, 0] * a[2, 1] - a[1, 1] * a[2, 0])
+            )
+            inv = np.empty((3, 3))
+            inv[0, 0] = (a[1, 1] * a[2, 2] - a[1, 2] * a[2, 1]) / det
+            inv[1, 0] = (a[1, 2] * a[2, 0] - a[1, 0] * a[2, 2]) / det
+            inv[2, 0] = (a[1, 0] * a[2, 1] - a[1, 1] * a[2, 0]) / det
+            inv[0, 1] = (a[0, 2] * a[2, 1] - a[0, 1] * a[2, 2]) / det
+            inv[1, 1] = (a[0, 0] * a[2, 2] - a[0, 2] * a[2, 0]) / det
+            inv[2, 1] = (a[0, 1] * a[2, 0] - a[0, 0] * a[2, 1]) / det
+            inv[0, 2] = (a[0, 1] * a[1, 2] - a[0, 2] * a[1, 1]) / det
+            inv[1, 2] = (a[0, 2] * a[1, 0] - a[0, 0] * a[1, 2]) / det
+            inv[2, 2] = (a[0, 0] * a[1, 1] - a[0, 1] * a[1, 0]) / det
+            betrag = abs(det)
+            k = aus[e]
             for i in range(n):
-                zeile = freiheitsgrade[e, i]
-                p = zeile // 3
-                a = zeile - 3 * p
-                anfang = nachbaranfang[p]
                 for j in range(n):
-                    spalte = freiheitsgrade[e, j]
-                    q = spalte // 3
-                    b = spalte - 3 * q
-                    # binäre Suche des Schlüssels p * npunkte + q in den Nachbarn von p
-                    gesucht = p * npunkte + q
-                    lo = anfang
-                    hi = anfang + grad[p]
-                    while lo < hi:
-                        mitte = (lo + hi) // 2
-                        if schluessel[mitte] < gesucht:
-                            lo = mitte + 1
-                        else:
-                            hi = mitte
-                    stelle = 9 * anfang + 3 * a * grad[p] + 3 * (lo - anfang) + b
-                    werte[stelle] += matrizen[e, i, j]
+                    k[i, j] = 0.0
+            bm = np.zeros((6, n))
+            cb = np.empty((6, n))
+            for q in range(nq):
+                for s in range(ns):
+                    gx = (
+                        gref[q, s, 0] * inv[0, 0]
+                        + gref[q, s, 1] * inv[1, 0]
+                        + gref[q, s, 2] * inv[2, 0]
+                    )
+                    gy = (
+                        gref[q, s, 0] * inv[0, 1]
+                        + gref[q, s, 1] * inv[1, 1]
+                        + gref[q, s, 2] * inv[2, 1]
+                    )
+                    gz = (
+                        gref[q, s, 0] * inv[0, 2]
+                        + gref[q, s, 1] * inv[1, 2]
+                        + gref[q, s, 2] * inv[2, 2]
+                    )
+                    # Voigt (xx, yy, zz, yz, xz, xy), Schub als Ingenieurs-Scherung
+                    x, y, z = 3 * s, 3 * s + 1, 3 * s + 2
+                    bm[0, x] = gx
+                    bm[4, x] = gz
+                    bm[5, x] = gy
+                    bm[1, y] = gy
+                    bm[3, y] = gz
+                    bm[5, y] = gx
+                    bm[2, z] = gz
+                    bm[3, z] = gy
+                    bm[4, z] = gx
+                for m in range(6):
+                    for j in range(n):
+                        summe = 0.0
+                        for r in range(6):
+                            summe += c[m, r] * bm[r, j]
+                        cb[m, j] = summe
+                w = gewichte[q] * betrag
+                for i in range(n):
+                    for j in range(n):
+                        summe = 0.0
+                        for m in range(6):
+                            summe += bm[m, i] * cb[m, j]
+                        k[i, j] += w * summe
+
+    @njit(cache=True)
+    def _punkt_elemente(pe, npunkte):  # pragma: no cover - Numba
+        """Je Punkt die Tetraeder, die ihn haben (aufsteigend), und seine lokale Stelle darin."""
+        nel, m = pe.shape
+        anfang = np.zeros(npunkte + 1, dtype=np.int64)
+        for e in range(nel):
+            for s in range(m):
+                anfang[pe[e, s] + 1] += 1
+        for p in range(npunkte):
+            anfang[p + 1] += anfang[p]
+        stand = anfang[:-1].copy()
+        elemente = np.empty(nel * m, dtype=np.int64)
+        lokal = np.empty(nel * m, dtype=np.int64)
+        for e in range(nel):
+            for s in range(m):
+                p = pe[e, s]
+                elemente[stand[p]] = e
+                lokal[stand[p]] = s
+                stand[p] += 1
+        return anfang, elemente, lokal
+
+    @njit(parallel=True, cache=True)
+    def _nachbarn_je_punkt(
+        pe, anfang, elemente, npunkte, grad, schluessel, nachbaranfang
+    ):  # pragma: no cover - Numba
+        """Je Punkt die Nachbarpunkte sortiert und eindeutig: zuerst ihre Zahl (`schluessel` leer),
+        dann die Schlüssel p * npunkte + q an ihren Stellen."""
+        m = pe.shape[1]
+        zaehlen = schluessel.size == 0
+        for p in prange(npunkte):
+            von, bis = anfang[p], anfang[p + 1]
+            q = np.empty((bis - von) * m, dtype=np.int64)
+            k = 0
+            for t in range(von, bis):
+                e = elemente[t]
+                for s in range(m):
+                    q[k] = pe[e, s]
+                    k += 1
+            q.sort()
+            zahl = 0
+            for i in range(k):
+                if i == 0 or q[i] != q[i - 1]:
+                    if not zaehlen:
+                        schluessel[nachbaranfang[p] + zahl] = p * npunkte + q[i]
+                    zahl += 1
+            if zaehlen:
+                grad[p] = zahl
+
+    @njit(parallel=True, cache=True)
+    def _spalten_fuellen(
+        spalten, schluessel, nachbaranfang, grad, npunkte
+    ):  # pragma: no cover - Numba
+        """Zeile 3p + a: die Spalten 3q + b aller Nachbarn q (wie `_Muster.__init__`)."""
+        for p in prange(npunkte):
+            g = grad[p]
+            basis = 9 * nachbaranfang[p]
+            for a in range(3):
+                start = basis + 3 * a * g
+                for k in range(g):
+                    q = schluessel[nachbaranfang[p] + k] - p * npunkte
+                    for b in range(3):
+                        spalten[start + 3 * k + b] = 3 * q + b
+
+    @njit(parallel=True, cache=True)
+    def _addiere_parallel(
+        werte,
+        freiheitsgrade,
+        matrizen,
+        schluessel,
+        nachbaranfang,
+        grad,
+        npunkte,
+        punkte,
+        anfang,
+        elemente,
+        lokal,
+    ):  # pragma: no cover - Numba
+        """Addiert die Elementmatrizen ins Muster, je Punkt (seine drei Zeilen) ein Faden.
+
+        Die Stelle im Muster kommt aus einer binären Suche des Schlüssels p * npunkte + q unter
+        den Nachbarn von p. Die Tetraeder eines Punkts kommen aufsteigend; jeder Eintrag bekommt
+        seine Beiträge also in derselben Reihenfolge wie bei `np.add.at` über `stellen`
+        (Element, Zeile, Spalte): bitgleich, ohne dass zwei Fäden dieselbe Stelle schreiben."""
+        n = freiheitsgrade.shape[1]
+        for u in prange(punkte.size):
+            p = punkte[u]
+            beginn = nachbaranfang[p]
+            for t in range(anfang[p], anfang[p + 1]):
+                e = elemente[t]
+                s = lokal[t]
+                for a in range(3):
+                    i = 3 * s + a
+                    zeile = freiheitsgrade[e, i]
+                    aa = zeile - 3 * p
+                    for j in range(n):
+                        spalte = freiheitsgrade[e, j]
+                        q = spalte // 3
+                        b = spalte - 3 * q
+                        gesucht = p * npunkte + q
+                        lo = beginn
+                        hi = beginn + grad[p]
+                        while lo < hi:
+                            mitte = (lo + hi) // 2
+                            if schluessel[mitte] < gesucht:
+                                lo = mitte + 1
+                            else:
+                                hi = mitte
+                        stelle = 9 * beginn + 3 * aa * grad[p] + 3 * (lo - beginn) + b
+                        werte[stelle] += matrizen[e, i, j]
 
 
 MUSTER_BLOCK = 200_000
@@ -480,6 +640,34 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     npunkte = int(basis.N) // 3
     muster = _steifigkeitsmuster(basis, npunkte)
     werte = np.zeros(muster.anzahl, dtype=np.float64)
+    if _NUMBA_DA:
+        # Elementmatrizen im parallelen Kern direkt aus den Knoten (15.12.2026): ohne die
+        # Blockbasis von scikit-fem und ohne einfädiges matmul. Gemessen am U-Halter 1,2 mm
+        # (442.550 Tetraeder, P2): siehe `docs/arbeitsstand.md`, "Matrix am Netz".
+        punkte_xyz = np.ascontiguousarray(basis.mesh.p.T, dtype=np.float64)
+        alle_tets = np.asarray(basis.mesh.t.T, dtype=np.int64)
+        alle_dofs = np.asarray(basis.dofs.element_dofs)
+        gref = _referenzgradienten(basis)
+        gewichte = np.ascontiguousarray(basis.quadrature[1], dtype=np.float64)
+        anzahl = alle_tets.shape[0]
+        for anfang in range(0, anzahl, ZUSAMMENBAU_BLOCK):
+            ende = min(anfang + ZUSAMMENBAU_BLOCK, anzahl)
+            matrizen = np.empty((ende - anfang, n, n), dtype=np.float64)
+            _elementmatrizen_kern(
+                punkte_xyz,
+                np.ascontiguousarray(alle_tets[anfang:ende]),
+                gref,
+                gewichte,
+                c,
+                matrizen,
+            )
+            muster.addiere(werte, alle_dofs[:, anfang:ende].T, punkte_je_element, matrizen)
+            del matrizen
+        ganz = sp.csr_matrix(
+            (werte, muster.spalten, muster.zeilenanfang), shape=(basis.N, basis.N), copy=False
+        )
+        ganz.eliminate_zeros()
+        return ganz
     for _teil, block in basisbloecke(basis, ZUSAMMENBAU_BLOCK):
         nb = int(block.nelems)
         punkte = [block.basis[i][0].grad for i in range(n)]  # je (3, 3, Tetraeder, Punkte)
@@ -503,6 +691,17 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     )
     ganz.eliminate_zeros()  # wie scikit-fem: keine gespeicherten Nullen
     return ganz
+
+
+def _referenzgradienten(basis: Basis) -> np.ndarray:
+    """Die Gradienten der skalaren Ansatzfunktionen auf dem Referenztetraeder an den Punkten der
+    Punktregel, Form (Punkte, Ansatzfunktionen, 3), in der Reihenfolge von scikit-fem."""
+    skalar = basis.elem.elem
+    x = np.asarray(basis.quadrature[0], dtype=np.float64)
+    g = np.stack(
+        [np.asarray(skalar.lbasis(x, i)[1], dtype=np.float64) for i in range(basis.Nbfun // 3)]
+    )
+    return np.ascontiguousarray(g.transpose(2, 0, 1))
 
 
 class _Muster:
@@ -529,6 +728,9 @@ class _Muster:
         # Spalten: je Punkt p dreimal (a = 0, 1, 2) die Folge 3q + b seiner Nachbarn;
         # in Teilen über die Punkte, damit kein Hilfsfeld der vollen Länge entsteht.
         self.spalten = np.empty(self.anzahl, dtype=typ)
+        if _NUMBA_DA:
+            _spalten_fuellen(self.spalten, schluessel, self.nachbaranfang, self.grad, npunkte)
+            return
         nachbar = schluessel % npunkte
         schritt = 200_000
         for von in range(0, npunkte, schritt):
@@ -549,19 +751,27 @@ class _Muster:
     ) -> None:
         """Addiert die Elementmatrizen (nb, 3m, 3m) an ihre Stellen in `werte`.
 
-        Mit Numba in einer Schleife über die Elemente, sonst `np.add.at` über `stellen`; beide
+        Mit Numba parallel je Punkt (`_addiere_parallel`), sonst `np.add.at` über `stellen`; beide
         addieren in derselben Reihenfolge (Element, Zeile, Spalte), das Ergebnis ist bitgleich
         (Test). Gemessen (12.12.2026, 192.000 Tetraeder): `stellen` und `np.add.at` 4,8 s.
         """
         if _NUMBA_DA:
-            _addiere_elemente(
+            dofs = np.ascontiguousarray(freiheitsgrade, dtype=np.int64)
+            pe = np.ascontiguousarray(dofs[:, 0::3] // 3)
+            anfang, elemente, lokal = _punkt_elemente(pe, self.npunkte)
+            punkte = np.flatnonzero(np.diff(anfang)).astype(np.int64)
+            _addiere_parallel(
                 werte,
-                np.ascontiguousarray(freiheitsgrade, dtype=np.int64),
+                dofs,
                 np.ascontiguousarray(matrizen, dtype=np.float64),
                 self.schluessel,
                 self.nachbaranfang,
                 self.grad,
                 self.npunkte,
+                punkte,
+                anfang,
+                elemente,
+                lokal,
             )
             return
         np.add.at(werte, self.stellen(freiheitsgrade, m), matrizen)
@@ -586,8 +796,25 @@ class _Muster:
 
 def _steifigkeitsmuster(basis: Basis, npunkte: int) -> _Muster:
     """Die Punktpaare, die ein Tetraeder teilen, aus der Nummerierung (blockweise eindeutig)."""
-    teile = []
     anzahl = int(basis.mesh.t.shape[1])
+    if _NUMBA_DA:
+        alle = np.asarray(basis.dofs.element_dofs).T
+        if np.any(alle % 3 != np.arange(alle.shape[1]) % 3):
+            raise ValueError(
+                "Unerwartete Nummerierung der Freiheitsgrade: je Punkt x, y, z hintereinander "
+                "erwartet."
+            )
+        pe = np.ascontiguousarray(alle[:, 0::3].astype(np.int64) // 3)
+        del alle
+        anfang, elemente, _lokal = _punkt_elemente(pe, npunkte)
+        grad = np.zeros(npunkte, dtype=np.int64)
+        leer = np.empty(0, dtype=np.int64)
+        _nachbarn_je_punkt(pe, anfang, elemente, npunkte, grad, leer, leer)
+        nachbaranfang = np.concatenate([[0], np.cumsum(grad)])
+        schluessel = np.empty(int(nachbaranfang[-1]), dtype=np.int64)
+        _nachbarn_je_punkt(pe, anfang, elemente, npunkte, grad, schluessel, nachbaranfang)
+        return _Muster(schluessel, npunkte)
+    teile = []
     for _teil, block in _nur_nummern(basis, anzahl):
         freiheitsgrade = block
         if np.any(freiheitsgrade % 3 != np.arange(freiheitsgrade.shape[1]) % 3):

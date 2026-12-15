@@ -13388,3 +13388,49 @@ Voller Produktlauf Weg B, Knopfdruck bis Ergebnis:
      "Freimaske geteilt" in `test_mehrgitter_sperren.py`.
    - pytest 6182 bestanden, 26 übersprungen; ruff check und format sauber.
    - Gegen das Konzept: keine Formel geändert; nur Glätterintervall und Vorkonditioniergenauigkeit.
+
+### Matrix am Netz: Elementmatrizen, Muster und Einsortieren parallel (15.12.2026)
+
+**Was sich ändert** (`validation/tetraeder_fe.steifigkeitsmatrix`, nur mit Numba):
+- **Elementmatrizen:** `_elementmatrizen_kern` rechnet K_e = Summe w |det A| B^T C B je Tetraeder
+  parallel, direkt aus den Knoten. Abbildung und Reihenfolge sind die von scikit-fem.
+  Vorher liefen die Blockbasis von scikit-fem und ein einfädiges matmul.
+- **Muster:** Je Punkt werden die Nachbarn sortiert und eindeutig gemacht (`_nachbarn_je_punkt`,
+  `_spalten_fuellen`), statt eines Sortierens über alle Punktpaare. Dieselben Schlüssel und Spalten (Test).
+- **Einsortieren:** je Punkt ein Faden (`_addiere_parallel`). Die Tetraeder eines Punkts kommen
+  aufsteigend; jeder Eintrag bekommt seine Beiträge also in derselben Reihenfolge wie bei
+  `np.add.at`, bitgleich (Test). `_addiere_elemente` (einfädig) ist entfernt.
+- Ohne Numba bleibt der bisherige Weg über scikit-fem.
+- Der Kern trifft mathematische Nullen öfter exakt. Das Muster ist deshalb etwas kleiner
+  (U-Halter: 160.204.512 auf 160.204.427 Einträge). Die Werte weichen um 3e-16 relativ ab.
+
+**Gemessen** (U-Halter 1,2 mm, gespeichertes Netz, 442.550 Tetraeder, P2):
+
+| Messung | vorher | nachher |
+|---|---|---|
+| Matrix je Lösung | 25,1 s | 3,5 s |
+| davon Muster | | 1,2 s |
+| davon Elementmatrizen | | 0,3 s |
+| davon Einsortieren | | 1,7 s |
+| Speicherspitze der Messung | 6,11 GB | 6,05 GB |
+| Nachweis, 10 Kontaktlösungen: Matrix | 249 s | 34 s |
+| Nachweis, 10 Kontaktlösungen: Lösen gesamt | 1467 s | 1249 s |
+| Nachweis: Spitze | 8,3 GB | 8,33 GB |
+| Auslastung | 1,0946468681290 | 1,0946468681383 |
+
+- Das trifft jeden Nachweis am Netz, also auch Weg A und die Spannung am Original.
+
+**Verworfen:** Das Muster je Basis über die Kontaktmengen zwischenzuspeichern.
+- Die Matrix übernimmt `muster.spalten` ohne Kopie, und `eliminate_zeros` verdichtet die Indizes an Ort und Stelle.
+- Eine Kopie legte 640 MB neben den AMG-Aufbau. Der Gewinn wären höchstens 1,2 s je Lösung.
+
+**Durchsicht.**
+1. *Analyse:* siehe oben. Nicht mehr gültig ist die Zahl "Matrix 24,5 s je Lösung". Sie steht noch
+   im Docstring von `loese_tetraeder_kontakt` als Teil der damaligen Messung und gilt dort als Stand vom 15.12. früh.
+2. *Aufräumen:* `_addiere_elemente` ist entfernt.
+3. *Optimierung:* siehe oben.
+4. *Richtigkeit:*
+   - Tests am Netz: 137 bestanden. Neu: "Muster mit und ohne Numba gleich", "Addieren mit und ohne Numba
+     bitgleich", "Numba und NumPy gleich" (ersetzt den bitgleichen Vergleich).
+   - Gegen scikit-fem: wie bisher 1e-12 (P1, P2, gerade, verzerrt, orthotrop, isotrop).
+   - Volle Suite: mit dem nächsten Paket.
