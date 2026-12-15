@@ -5,7 +5,8 @@
 CG, Residuum und Toleranz bleiben in float64; nur der Vorkonditionierer rechnet in float32.
 Geprüft wird, dass der float32-Feinoperator dasselbe Produkt liefert (bis auf float32-Rundung),
 dass der Löser dieselbe Genauigkeit erreicht wie mit dem Zyklus in float64 und kaum mehr Schritte
-braucht, auch bei der engen Toleranz der Festigkeitsprüfung (1e-8), und wo der Weg nicht gilt.
+braucht, auch bei der engen Toleranz der Festigkeitsprüfung (1e-8), auch mit schrägen Sperren
+(Bolzenlager), und wo der Weg nicht gilt.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from tests.test_kontakt import _aufbau
 from tests.test_matrixfrei import _last, _operator
 from voxwerk.core.rechenkern import NUMBA_DA
 from voxwerk.fem import mehrgitter as mg
@@ -95,8 +97,47 @@ class TestWoErNichtGilt:
         loeser = op.faktorisieren(op.zusammenbauen(s), "mehrgitter", 1e-8, skalierung=s)
         assert loeser._zyklus_typ is np.float64
 
-    def test_schraege_sperren_haben_keine_einfache_fassung(self):
-        op, s, _ = _operator((5, 4, 3))
-        mf = op.zusammenbauen_matrixfrei(s)
-        mf._schraeg = object()  # nur das Merkmal zählt
-        assert mf.einfach() is None
+
+@pytest.fixture(scope="module")
+def bolzen():
+    """Lochplatte mit Bolzenlager (schräge Sperren), groß genug für zwei Grobstufen."""
+    _, op, _, f, s, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+    return op, f, s
+
+
+class TestSchraegeSperren:
+    def test_gleich_dem_produkt_in_doppelter_genauigkeit(self, bolzen):
+        op, _, s = bolzen
+        doppelt = op.zusammenbauen_matrixfrei(s)
+        einfach = doppelt.einfach()
+        assert einfach is not None
+        rng = np.random.default_rng(5)
+        for _ in range(3):
+            x = rng.standard_normal(op.ndof)
+            ref = doppelt @ x
+            x32 = x.astype(np.float32)
+            vorher = x32.copy()
+            y = einfach @ x32
+            assert y.dtype == np.float32
+            assert np.linalg.norm(y - ref) / np.linalg.norm(ref) < 1e-6
+            np.testing.assert_array_equal(x32, vorher)  # Π x an Ort und Stelle, dann zurück
+
+    @pytest.mark.parametrize("toleranz", [1e-4, 1e-8])
+    def test_loeser_gleich_genau(self, bolzen, toleranz, monkeypatch):
+        op, f, s = bolzen
+        k = op.zusammenbauen(s)
+        einfach = op.faktorisieren(
+            op.zusammenbauen_matrixfrei(s), "mehrgitter", toleranz, skalierung=s
+        )
+        assert einfach._zyklus_typ is np.float32
+        u32 = einfach.solve(f)
+        monkeypatch.setattr(mg, "EINFACHER_ZYKLUS", False)
+        doppelt = op.faktorisieren(
+            op.zusammenbauen_matrixfrei(s), "mehrgitter", toleranz, skalierung=s
+        )
+        assert doppelt._zyklus_typ is np.float64
+        u64 = doppelt.solve(f)
+        assert einfach.rueckfaelle == 0
+        assert np.linalg.norm(k @ u32 - f) / np.linalg.norm(f) <= mg.RESIDUUM_FAKTOR * toleranz
+        assert abs(einfach.iterationen - doppelt.iterationen) <= 1
+        assert np.linalg.norm(u32 - u64) / np.linalg.norm(u64) <= 10 * toleranz

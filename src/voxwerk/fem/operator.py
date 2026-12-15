@@ -564,13 +564,24 @@ class FEOperator:
         """
         s = self._pruefe_skalierung(skalierung)
         wirksam = s if self.aktiv is None else np.where(self.aktiv, s, 0.0)
-        if self._freimaske is None:
-            self._freimaske = freimaske(self.ndof, np.union1d(self.gesperrte_dofs, self.tote_dofs))
-        if not hasattr(self, "_lebende_knoten"):
-            # Einmal je Operator: die Elemente im System (`aktiv`, ohne lose Teile) liegen fest.
-            self._lebende_knoten = (
-                None if self.aktiv is None else lebende_knoten(self.gitter.abmessungen, self.aktiv)
+        # Freimaske und Knotenliste hängen an Lagern, toten Knoten und `aktiv`, nicht an den
+        # schrägen Sperren: Ein Teiloperator aus `mit_sperren` (Kontaktmenge) teilt sie mit seiner
+        # Vorlage. Gemessen am U-Halter 1,2 mm, Weg B: 1,1 s je Iteration für `union1d`
+        # (15.12.2026).
+        quelle = self._mehrgitter_vorlage or self
+        if quelle._freimaske is None:
+            quelle._freimaske = freimaske(
+                quelle.ndof, np.union1d(quelle.gesperrte_dofs, quelle.tote_dofs)
             )
+        if not hasattr(quelle, "_lebende_knoten"):
+            # Einmal je Operator: die Elemente im System (`aktiv`, ohne lose Teile) liegen fest.
+            quelle._lebende_knoten = (
+                None
+                if quelle.aktiv is None
+                else lebende_knoten(quelle.gitter.abmessungen, quelle.aktiv)
+            )
+        self._freimaske = quelle._freimaske
+        self._lebende_knoten = quelle._lebende_knoten
         return MatrixfreieMatrix(
             self.gitter.abmessungen,
             self.elementmatrix,

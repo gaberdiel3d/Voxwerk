@@ -369,14 +369,25 @@ class MatrixfreieMatrix:
             self._diag = d
         return self._diag.copy()
 
-    def einfach(self) -> EinfacheMatrixfreie | None:
-        """Derselbe Operator in einfacher Genauigkeit für den Vorkonditionierer, oder None.
+    def sperrdaten(self) -> tuple[Sperren, np.ndarray] | None:
+        """Die schrägen Sperren und ihre Knotenblöcke K_nn für `mehrgitter.sperrschranke`.
 
-        None mit schrägen Sperren: Deren Drehung an den Sperrknoten bleibt in doppelter
-        Genauigkeit, der Vorkonditionierer dann ebenso (`mehrgitter.EINFACHER_ZYKLUS`).
+        None ohne schräge Sperren, und wenn eine Feder an einem Sperrknoten sitzt: Die Feder wirkt
+        im Produkt auf Π x, dafür gilt die Schranke nicht ohne Weiteres.
         """
-        if self._schraeg is not None:
+        if self._schraeg is None or self._schraeg_bloecke is None:
             return None
+        knoten = self._schraeg[0]
+        if self._feder_dofs.size and np.isin(self._feder_dofs // 3, knoten).any():
+            return None
+        return self._schraeg, self._schraeg_bloecke
+
+    def einfach(self) -> EinfacheMatrixfreie:
+        """Derselbe Operator in einfacher Genauigkeit für den Vorkonditionierer.
+
+        Auch mit schrägen Sperren (Bolzenlager): Π K Π + B Q an den Sperrknoten rechnet dann
+        ebenfalls in float32 (`EinfacheMatrixfreie`); CG und Residuum bleiben in float64.
+        """
         return EinfacheMatrixfreie(self)
 
     def tocsr(self) -> sp.csr_matrix:
@@ -397,7 +408,8 @@ class EinfacheMatrixfreie:
     Teilt Gitter, Knotenlisten und Federstellen mit dem Operator in doppelter Genauigkeit;
     Elementmatrix, Skalierung, Freimaske und Federsteifigkeiten liegen als float32-Kopie vor.
     Gelöst wird weiter gegen den Operator in doppelter Genauigkeit (CG, Residuum); dieser hier
-    rechnet nur die Näherung M^-1 r, deren Fehler CG ausgleicht.
+    rechnet nur die Näherung M^-1 r, deren Fehler CG ausgleicht. Schräge Sperren wie in
+    `MatrixfreieMatrix.__matmul__`, mit float32-Kopien der Projektoren und der Sperrdiagonale.
     """
 
     matrixfrei = True
@@ -410,6 +422,8 @@ class EinfacheMatrixfreie:
         self._fm = doppelt._fm.astype(np.float32)
         self._bcdiag = np.float32(doppelt._bcdiag)
         self._feder_k = doppelt._feder_k.astype(np.float32)
+        self._q = None if doppelt._schraeg is None else doppelt._schraeg[1].astype(np.float32)
+        self._b = None if doppelt._schraeg_b is None else doppelt._schraeg_b.astype(np.float32)
         self.shape = doppelt.shape
         self.dtype = np.dtype(np.float32)
 
@@ -421,6 +435,15 @@ class EinfacheMatrixfreie:
             )
         d = self._d
         y = np.empty(self.shape[0], dtype=np.float32)
+        if self._q is not None:
+            # Π x an Ort und Stelle, danach zurück (wie in doppelter Genauigkeit).
+            if not wert.flags.writeable:
+                wert = wert.copy()
+            knoten = d._schraeg[0]
+            bloecke = wert.reshape(-1, 3)
+            urspruenglich = bloecke[knoten]
+            qx = np.einsum("mij,mj->mi", self._q, urspruenglich)
+            bloecke[knoten] = urspruenglich - qx
         if d._tote.size:
             _tote_knoten(wert, y, self._bcdiag, d._tote)
         with numba.parallel_chunksize(1):
@@ -440,8 +463,15 @@ class EinfacheMatrixfreie:
             )
         if d._feder_dofs.size:
             y[d._feder_dofs] += self._feder_k * wert[d._feder_dofs]
+        if self._q is not None:
+            bloecke[knoten] = urspruenglich
+            yb = y.reshape(-1, 3)
+            yb[knoten] += self._b[:, None] * qx - np.einsum("mij,mj->mi", self._q, yb[knoten])
         return y
 
     def speicher_bytes(self) -> int:
-        """Die float32-Kopien (Skalierung, Freimaske, Elementmatrix, Federn)."""
-        return int(self._s.nbytes + self._fm.nbytes + self._ke.nbytes + self._feder_k.nbytes)
+        """Die float32-Kopien (Skalierung, Freimaske, Elementmatrix, Federn, Sperren)."""
+        sperren = 0 if self._q is None else self._q.nbytes + self._b.nbytes
+        return int(
+            self._s.nbytes + self._fm.nbytes + self._ke.nbytes + self._feder_k.nbytes + sperren
+        )

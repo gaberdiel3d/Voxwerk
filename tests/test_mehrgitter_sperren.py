@@ -115,6 +115,25 @@ class TestMitSperren:
         u2 = frisch.loese_mehrere(s, [f], verfahren="mehrgitter")[0]
         assert np.array_equal(u1, u2)
 
+    def test_freimaske_und_knotenliste_geteilt(self):
+        """Sie hängen nur an Lagern und toten Knoten, nicht an der Kontaktmenge."""
+        _, op, kontakt, _, s, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        erster = op.mit_sperren(kontakt.sperren(_teilmenge(kontakt)))
+        zweiter = op.mit_sperren(kontakt.sperren(kontakt.alle_anliegend()))
+        a = erster.zusammenbauen_matrixfrei(s)
+        b = zweiter.zusammenbauen_matrixfrei(s)
+        assert a._fm is b._fm and a._liste is b._liste
+        frisch = FEOperator(
+            op.gitter,
+            C,
+            op.gesperrte_dofs,
+            aktiv=op.aktiv,
+            schraeg=kontakt.sperren(_teilmenge(kontakt)),
+        ).zusammenbauen_matrixfrei(s)
+        assert np.array_equal(a._fm, frisch._fm)
+        x = np.random.default_rng(2).standard_normal(op.ndof)
+        assert np.array_equal(a @ x, frisch @ x)
+
 
 class TestMitElementmatrix:
     def test_randanteil_folgt_dem_werkstoff(self, platte):
@@ -139,3 +158,45 @@ class TestMitElementmatrix:
             teil.mehrgitterstruktur(),
             _frisch(frisch.mit_sperren(kontakt.sperren(_teilmenge(kontakt)))),
         )
+
+
+class TestSperrschranke:
+    """Obere Schranke für lambda_max(D^-1 A) der feinsten Stufe mit schrägen Sperren."""
+
+    @pytest.mark.parametrize("keim", [0, 1, 2])
+    def test_liegt_ueber_dem_genauen_wert(self, platte, keim):
+        import scipy.sparse as sp
+        from scipy.sparse.linalg import eigsh
+
+        _, op, kontakt, _, s, *_ = platte
+        rng = np.random.default_rng(keim)
+        s = simp_skalierung(np.clip(rng.random(s.size), 0.01, 1.0)) if keim else s
+        menge = kontakt.alle_anliegend()
+        menge[rng.random(menge.size) < 0.5 * keim] = False
+        mf = op.mit_sperren(kontakt.sperren(menge)).zusammenbauen_matrixfrei(s)
+        schranke = mehrgitter.sperrschranke(op.elementmatrix, mf.sperrdaten())
+        w = sp.diags(1.0 / np.sqrt(mf.diagonal()))
+        genau = eigsh(w @ mf.tocsr() @ w, k=1, which="LA")[0][0]
+        assert genau <= schranke <= 3.0 * genau
+
+    def test_ohne_sperren_die_elementschranke(self, platte):
+        _, op, *_ = platte
+        assert mehrgitter.sperrschranke(op.elementmatrix, None) == mehrgitter.elementschranke(
+            op.elementmatrix
+        )
+
+    def test_feinste_stufe_ohne_lanczos(self, platte, monkeypatch):
+        _, op, kontakt, f, s, *_ = platte
+        groessen = []
+        original = mehrgitter.lambda_max
+
+        def zaehle(a, dinv, rng):
+            groessen.append(a.shape[0])
+            return original(a, dinv, rng)
+
+        monkeypatch.setattr(mehrgitter, "lambda_max", zaehle)
+        teil = op.mit_sperren(kontakt.sperren(_teilmenge(kontakt)))
+        u = teil.loese_mehrere(s, [f], verfahren="mehrgitter")[0]
+        assert op.ndof not in groessen  # vorher lief Lanczos auf der feinsten Stufe (9375)
+        k = teil.zusammenbauen(s)
+        assert np.linalg.norm(k @ u - teil.sperre(f)) <= 1e-6 * np.linalg.norm(f)

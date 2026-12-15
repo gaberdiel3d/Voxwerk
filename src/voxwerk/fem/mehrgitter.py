@@ -71,6 +71,7 @@ from voxwerk.fem.loeser import (
     zerlege_spd,
 )
 from voxwerk.fem.parallel import THREAD_SCHWELLE, parallelisiere
+from voxwerk.fem.schraeg import sperrdiagonale
 
 try:
     from numba import njit, prange
@@ -242,8 +243,8 @@ MEHRGITTER_DECKEL = 700
 # die Näherung M^-1 r, CG gleicht ihren Fehler aus. Gemessen am Fontblock 0,65 mm, je sechs
 # Iterationen ab Iteration 36 und 52 (`docs/arbeitsstand.md`, "Vorkonditionierer in einfacher
 # Genauigkeit"): 125,9 -> 101,9 s und 123,1 -> 98,4 s, CG-Schritte gleich (203 und 193),
-# Nachgiebigkeit auf 1e-11 gleich. Nur mit matrixfreiem Feinoperator ohne schräge Sperren;
-# sonst rechnet der Zyklus wie vorher in float64.
+# Nachgiebigkeit auf 1e-11 gleich. Nur mit matrixfreiem Feinoperator (seit 15.12.2026 auch mit
+# schrägen Sperren); mit CSR auf der feinsten Stufe rechnet der Zyklus wie vorher in float64.
 EINFACHER_ZYKLUS = True
 
 
@@ -971,6 +972,45 @@ def elementschranke(elementmatrix: np.ndarray) -> float:
     return max(float(np.linalg.eigvalsh(k0 / np.outer(d, d)).max()), 1.0)
 
 
+def sperrschranke(
+    elementmatrix: np.ndarray, sperrdaten: tuple[tuple[np.ndarray, np.ndarray], np.ndarray] | None
+) -> float:
+    """Obere Schranke für lambda_max(D^-1 A) der feinsten Stufe, auch mit schrägen Sperren.
+
+    Mit Sperren ist A = Π K Π + B Q (`fem/schraeg.py`) und D = diag(A). Mit y = Π x gilt nach
+    `elementschranke` x^T Π K Π x = y^T K y <= lambda_0 y^T diag(K) y. Außerhalb der Sperrknoten
+    ist y = x und diag(A) = diag(K), der Quotient also höchstens lambda_0. An einem Sperrknoten n
+    ist der Beitrag x_n^T M_n x_n mit M_n = lambda_0 Π_n diag(K_nn) Π_n + b_n Q_n; er ist höchstens
+    mu_n x_n^T D_n x_n mit mu_n = lambda_max(D_n^-1/2 M_n D_n^-1/2), D_n die Diagonale von
+    Π_n K_nn Π_n + b_n Q_n. Also lambda_max(D^-1 A) <= max(lambda_0, 1, max_n mu_n). Ohne Sperren
+    ist das `elementschranke`.
+
+    **Statt Lanczos auf der feinsten Stufe mit Bolzenlager (15.12.2026).** An der Lochplatte der
+    Tests liegt die Schranke beim 2,0- bis 2,3-fachen des genauen Werts (ohne Sperren 1,7 bis 1,8).
+
+    Args:
+        elementmatrix: Die Elementmatrix K_0 (24, 24).
+        sperrdaten: Sperren (Knoten, Projektoren Q) und Knotenblöcke K_nn, oder None
+            (`MatrixfreieMatrix.sperrdaten`).
+    """
+    lambda_0 = elementschranke(elementmatrix)
+    if sperrdaten is None:
+        return lambda_0
+    (_, q), bloecke = sperrdaten
+    if q.shape[0] == 0:
+        return lambda_0
+    b = sperrdiagonale(bloecke)
+    pi = np.eye(3)[None] - q
+    d = np.diagonal(pi @ bloecke @ pi + b[:, None, None] * q, axis1=1, axis2=2)
+    if np.any(d <= 0.0):
+        raise ValueError("Ein schräg gesperrter Knoten hat keine Steifigkeit.")
+    diag_k = np.diagonal(bloecke, axis1=1, axis2=2)
+    m = lambda_0 * (pi @ (diag_k[:, :, None] * pi)) + b[:, None, None] * q
+    w = 1.0 / np.sqrt(d)
+    mu = np.linalg.eigvalsh(w[:, :, None] * m * w[:, None, :]).max(axis=1)
+    return max(lambda_0, float(mu.max()))
+
+
 def lambda_max(a: sp.csr_matrix, dinv: np.ndarray, rng: np.random.Generator) -> float:
     """Groesster Eigenwert von D^-1 A, ueber Lanczos auf D^-1/2 A D^-1/2, mal Zuschlag."""
     s = np.sqrt(dinv)
@@ -1057,12 +1097,15 @@ def baue_hierarchie(
     # Stufe ein Matrix-Vektor-Produkt je Schritt (gemessen 1025 -> 653 ms bei 1 mm). Die Huelle
     # ist nur fuer diesen Aufruf; die Matrizen der Hierarchie bleiben scipy-Matrizen.
     # Die feinste Stufe nimmt die Elementschranke (`elementschranke`), die Grobstufen Lanczos.
-    # **Mit schrägen Sperren gilt die Schranke nicht** (Π K Π mischt die Achsen, D ist nicht mehr
-    # die Summe der Elementdiagonalen); dann rechnet auch die feinste Stufe mit Lanczos.
+    # Mit schrägen Sperren mischt Π K Π die Achsen; die Schranke bekommt dann je Sperrknoten
+    # einen 3x3-Anteil (`sperrschranke`). Nur ohne die Knotenblöcke (CSR auf der feinsten Stufe,
+    # Feder an einem Sperrknoten) rechnet auch die feinste Stufe mit Lanczos.
     schraeg = struktur.schraeg is not None and np.asarray(struktur.schraeg[0]).size > 0
+    sperrdaten = matrizen[0].sperrdaten() if schraeg and _matrixfrei(matrizen[0]) else None
+    mit_schranke = not schraeg or sperrdaten is not None
     spektral = [
-        elementschranke(struktur.elementmatrix)
-        if nummer == 0 and not schraeg
+        sperrschranke(struktur.elementmatrix, sperrdaten)
+        if nummer == 0 and mit_schranke
         else lambda_max(parallelisiere(a, THREAD_SCHWELLE_LOESER), d, rng)
         for nummer, (a, d) in enumerate(zip(matrizen[:-1], diagonalen_inv, strict=True))
     ]
@@ -1113,7 +1156,7 @@ def _als_csr(a: object) -> sp.csr_matrix:
 def einfache_hierarchie(h: Hierarchie) -> Hierarchie | None:
     """Die Hierarchie in float32 (`EINFACHER_ZYKLUS`), oder None, wo das nicht geht.
 
-    Nur mit matrixfreiem Feinoperator, der eine float32-Fassung hat (ohne schräge Sperren); mit
+    Nur mit matrixfreiem Feinoperator, der eine float32-Fassung hat (auch mit schrägen Sperren); mit
     CSR auf der feinsten Stufe bliebe die größte Matrix doppelt im Speicher. Die gröbste Stufe
     bleibt die float64-Zerlegung. Spektralradien und Glätterintervalle bleiben dieselben.
     """
@@ -1121,8 +1164,6 @@ def einfache_hierarchie(h: Hierarchie) -> Hierarchie | None:
     if not _matrixfrei(fein) or len(h.matrizen) < 2:
         return None
     fein32 = fein.einfach()  # type: ignore[attr-defined]
-    if fein32 is None:
-        return None
     schwelle = THREAD_SCHWELLE_LOESER
 
     def f32(a: object) -> object:

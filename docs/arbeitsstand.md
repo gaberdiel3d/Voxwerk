@@ -13313,8 +13313,8 @@ Nachweis auf demselben Netz, 10 Kontaktlösungen:
    - Gegen das Konzept: keine Formel geändert. Die Kontaktmenge wird wie zuvor bis zum Stillstand nachgeführt.
 
 **Nächste Messungen** (Prüfung einer externen Analyse am Code, je mit Vorher-Nachher-Zahl):
-- einfach genauer Vorkonditionierer auch mit Bolzenlager (`MatrixfreieMatrix.einfach` gibt dann None);
-- Lanczos auf der feinsten Stufe mit Bolzenlager;
+- einfach genauer Vorkonditionierer auch mit Bolzenlager: erledigt, siehe den nächsten Abschnitt;
+- Lanczos auf der feinsten Stufe mit Bolzenlager: erledigt, siehe den nächsten Abschnitt;
 - AMG über die Kontaktmengen am Netz wiederverwenden;
 - `lambda_max` im `ParallelerAmgLoeser` auf der parallelen Matrix;
 - `np.add.at` in `strength/sensitivitaet.py`.
@@ -13323,3 +13323,68 @@ Grobe Toleranz für Zwischenmengen nur mit Freigabe. Für den Voxel-Löser vorge
 - Tschebyschow-Grad je Stufe;
 - Puffer im V-Zyklus;
 - matrixfreies P/R.
+
+### Tempo Bolzenlager: float32-Zyklus, Sperrschranke, geteilte Freimaske (15.12.2026)
+
+**Was sich ändert** (alle drei gelten für jedes Bauteil mit Bolzenlager, Weg A und Weg B):
+1. **Vorkonditionierer in float32 auch mit schrägen Sperren.** `EinfacheMatrixfreie` rechnet
+   Π K Π + B Q an den Sperrknoten mit float32-Kopien von Q und B. Bisher fiel der Zyklus
+   mit Bolzenlager auf float64 zurück. CG, Residuum und Toleranz bleiben float64.
+2. **`mehrgitter.sperrschranke` statt Lanczos auf der feinsten Stufe.**
+   - Die Elementschranke bekommt je Sperrknoten einen 3x3-Anteil. Die Herleitung steht im Docstring.
+   - Es bleibt eine strenge obere Schranke. An der Lochplatte liegt sie beim 2,0- bis 2,3-fachen des
+     genauen Werts; ohne Sperren liegt sie beim 1,7- bis 1,8-fachen.
+   - Lanczos bleibt nur ohne Knotenblöcke (CSR auf der feinsten Stufe) und bei einer Feder an einem
+     Sperrknoten.
+3. **Freimaske und Knotenliste je Kontaktmenge geteilt.** Sie werden nicht mehr je Teiloperator neu
+   gebildet (`union1d`, 1,1 s je Iteration).
+
+**Gemessen** (U-Halter 1,2 mm, je 6 Iterationen, cProfile, s je Iteration ab Iteration 2):
+
+| Stand | Weg A | Weg B |
+|---|---|---|
+| vorher | 8,8 | 12,7 |
+| nur float32 | 7,9 | 12,1 |
+| alle drei | 6,7 | 9,4 |
+
+- CG-Schritte: gleich bis auf einen Schritt mehr in einer Iteration von Weg A.
+- Nachgiebigkeit je Iteration:
+  - mit float32 allein 1e-12 relativ gleich;
+  - mit der Schranke etwa 1e-8 (anderes Glätterintervall, gleiche Toleranz).
+- Lanczos kostete vorher 9,3 s in sechs Iterationen, in beiden Wegen.
+
+Voller Produktlauf Weg B, Knopfdruck bis Ergebnis:
+
+| Phase | 9c26b0f | jetzt |
+|---|---|---|
+| Optimierung | 2649 s | 2029 s |
+| Nachbearbeitung und Streben | 630 s | 545 s |
+| Festigkeit | 344 s | 269 s |
+| Nachweis am Netz | 1487 s | 1472 s |
+| **gesamt** | **5122 s (85,4 min)** | **4328 s (72,1 min)** |
+
+- Spitzen: Optimierung 4,95 GB, Nachweis 8,97 GB.
+- **Nicht bitgleich**, die Toleranzabweichung schaukelt sich über den Lauf auf:
+  - Nachgiebigkeit 1680,8815 auf 1680,2648 N*mm;
+  - Masse 337,149 auf 337,152 g;
+  - Streben 7 (Länge 6,1 bis 14,8 auf 3,6 bis 14,8 mm);
+  - Festigkeit 0,756 auf 0,757;
+  - Netz 0,9705 auf 0,9349 (anderes fTetWild-Netz).
+- **Vom Nutzer freigegeben (15.12.2026).**
+- Die Numba-Übersetzung der float32-Fassung mit Sperren kostet einmalig etwa 5 s; danach liegt sie im Cache.
+
+**Angenommen und offen.**
+- Die Schranke ist an der Lochplatte gegen den genauen Eigenwert geprüft, am U-Halter nur über die CG-Schritte.
+- Weg A ist nur über 6 Iterationen gemessen, nicht im ganzen Lauf.
+
+**Durchsicht.**
+1. *Analyse:* siehe oben. Der Befund "Weg B 85,4 min" (Abschnitt davor) gilt nicht mehr.
+   Weg A 59,8 min ist nicht neu gemessen.
+2. *Aufräumen:* `MatrixfreieMatrix.einfach` gibt nie mehr None. Die Abfrage in `einfache_hierarchie`
+   und der Test "schräge Sperren haben keine einfache Fassung" sind entfernt.
+3. *Optimierung:* gemessen, siehe Tabellen.
+4. *Richtigkeit:*
+   - Neue Tests: `TestSchraegeSperren` in `test_zyklus_einfach.py`; `TestSperrschranke` und
+     "Freimaske geteilt" in `test_mehrgitter_sperren.py`.
+   - pytest 6182 bestanden, 26 übersprungen; ruff check und format sauber.
+   - Gegen das Konzept: keine Formel geändert; nur Glätterintervall und Vorkonditioniergenauigkeit.
