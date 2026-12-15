@@ -117,10 +117,11 @@ class MTOPFunktionale(Funktionale):
         kraefte: list[np.ndarray],
         gewichte: np.ndarray,
         strafexponent: float,
+        nachfuehren: bool = True,
     ) -> tuple[object, list[np.ndarray], float, np.ndarray]:
         grob = self.abbildung.vorwaerts(dichte)
         loeser, loesungen, nachgiebigkeit, d_grob = super()._zustand(
-            grob, kraefte, gewichte, strafexponent
+            grob, kraefte, gewichte, strafexponent, nachfuehren
         )
         return loeser, loesungen, nachgiebigkeit, self.abbildung.rueckwaerts(d_grob)
 

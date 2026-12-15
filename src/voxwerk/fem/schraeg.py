@@ -180,6 +180,32 @@ def knotenbloecke(
     return bloecke
 
 
+def radialrichtungen(
+    koordinaten: np.ndarray, mittelpunkt: np.ndarray, achse: np.ndarray, radius_mm: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Die Einheitsachse und je Knoten die radiale Richtung (vom nächsten Achspunkt nach außen).
+
+    Raises:
+        ValueError: bei einer Achse der Länge null oder einem Knoten auf der Achse.
+    """
+    a = np.asarray(achse, dtype=np.float64)
+    laenge = float(np.linalg.norm(a))
+    if not np.isfinite(laenge) or laenge == 0.0:
+        raise ValueError("Die Achse des Bolzenlagers hat die Länge null.")
+    a = a / laenge
+    relativ = np.atleast_2d(np.asarray(koordinaten, dtype=np.float64)) - np.asarray(
+        mittelpunkt, dtype=np.float64
+    )
+    quer = relativ - np.outer(relativ @ a, a)
+    abstand = np.linalg.norm(quer, axis=1)
+    if np.any(abstand <= 1e-9 * radius_mm):
+        raise ValueError(
+            "Ein Knoten des Bolzenlagers liegt auf der Achse der Bohrung; dort gibt es keine "
+            "radiale Richtung. Die Auswahl muss die Wand der Bohrung treffen."
+        )
+    return a, quer / abstand[:, None]
+
+
 def bolzenprojektoren(
     koordinaten: np.ndarray,
     mittelpunkt: np.ndarray,
@@ -203,22 +229,7 @@ def bolzenprojektoren(
             f"{', '.join(BOLZEN_RICHTUNGEN)}, jede höchstens einmal; angegeben ist "
             f"{', '.join(richtungen) if richtungen else 'keine'}."
         )
-    a = np.asarray(achse, dtype=np.float64)
-    laenge = float(np.linalg.norm(a))
-    if not np.isfinite(laenge) or laenge == 0.0:
-        raise ValueError("Die Achse des Bolzenlagers hat die Länge null.")
-    a = a / laenge
-    relativ = np.atleast_2d(np.asarray(koordinaten, dtype=np.float64)) - np.asarray(
-        mittelpunkt, dtype=np.float64
-    )
-    quer = relativ - np.outer(relativ @ a, a)
-    abstand = np.linalg.norm(quer, axis=1)
-    if np.any(abstand <= 1e-9 * radius_mm):
-        raise ValueError(
-            "Ein Knoten des Bolzenlagers liegt auf der Achse der Bohrung; dort gibt es keine "
-            "radiale Richtung. Die Auswahl muss die Wand der Bohrung treffen."
-        )
-    radial = quer / abstand[:, None]
+    a, radial = radialrichtungen(koordinaten, mittelpunkt, achse, radius_mm)
     einheiten = {
         "radial": radial,
         "axial": np.broadcast_to(a, radial.shape),

@@ -106,6 +106,7 @@ def _huellkurve(
         vorlage,
         aktiv=~aufgabe.zonen.leer,
         schraeg=aufgabe.schraeg,
+        kontakt=aufgabe.bolzenkontakt,
     )
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)

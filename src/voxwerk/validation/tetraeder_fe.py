@@ -63,6 +63,9 @@ class TetErgebnis:
     loeser: str
     iterationen: int | None
     residuum: float | None
+    reaktion: np.ndarray | None = None
+    """K u - f an den Punkten `reaktionspunkte` (Form (m, 3), in xyz, N), wenn angefragt: die
+    Kraft der Lager auf das Bauteil (Bolzenkontakt, `fem/kontakt.py`)."""
 
 
 LOESER = ("automatisch", "pardiso", "iterativ", "superlu")
@@ -728,6 +731,7 @@ def loese_tetraeder_mehrere(
     loeser: str = "automatisch",
     federn: Any | None = None,
     schraeg: tuple[np.ndarray, np.ndarray] | None = None,
+    reaktionspunkte: np.ndarray | None = None,
 ) -> list[TetErgebnis]:
     """Loest das Gleichgewicht fuer mehrere Lastfaelle mit **einer** Matrix und **einer** Zerlegung.
 
@@ -747,6 +751,8 @@ def loese_tetraeder_mehrere(
             auf die Steifigkeit addiert. Mit Federn darf `gesperrte_dofs` leer sein.
         schraeg: Bolzenlager als (Punkte, Projektoren Q) oder None: Die Punkte werden in ihr
             eigenes System gedreht und dort gesperrt (`drehung_der_sperren`).
+        reaktionspunkte: Punkte (Knotennummern), an denen `TetErgebnis.reaktion` die Kraft der
+            Lager angibt. Dafür werden nur ihre Zeilen der Matrix behalten, nicht die ganze.
 
     **Der iterative Loeser** ist CG mit algebraischem Mehrgitter
     (`fem.loeser.AmgLoeser`, pyamg smoothed aggregation mit dessen
@@ -816,6 +822,13 @@ def loese_tetraeder_mehrere(
         fs = [drehung.T @ f for f in fs]
         gesperrt = np.union1d(gesperrt, bolzen)
         gestuetzt = np.union1d(gestuetzt, bolzen)
+    reaktions_dofs = None
+    reaktions_zeilen = None
+    if reaktionspunkte is not None:
+        reaktions_dofs = (
+            3 * np.asarray(reaktionspunkte, dtype=np.int64)[:, None] + np.arange(3)[None, :]
+        ).ravel()
+        reaktions_zeilen = k[reaktions_dofs].tocsr()
     iterationen: list[int | None] = [None] * len(fs)
     residuen: list[float | None] = [None] * len(fs)
     if verfahren == "superlu":
@@ -865,6 +878,16 @@ def loese_tetraeder_mehrere(
                 loesungen.append(u)
         finally:
             zerlegung.free_memory(everything=True)
+    reaktionen: list[np.ndarray | None] = [None] * len(fs)
+    if reaktions_zeilen is not None:
+        assert reaktions_dofs is not None
+        # Im gedrehten System K' u' - f', dann je Punkt zurück nach xyz (T ist blockdiagonal).
+        zurueck = None if drehung is None else drehung[reaktions_dofs][:, reaktions_dofs]
+        for i, (f, u) in enumerate(zip(fs, loesungen, strict=True)):
+            r = reaktions_zeilen @ u - f[reaktions_dofs]
+            if zurueck is not None:
+                r = zurueck @ r
+            reaktionen[i] = np.asarray(r).reshape(-1, 3)
     if drehung is not None:
         loesungen = [drehung @ u for u in loesungen]
         fs = [drehung @ f for f in fs]  # zurück: f u ist invariant, die Kraft wieder in xyz
@@ -877,6 +900,7 @@ def loese_tetraeder_mehrere(
             loeser=verfahren,
             iterationen=iterationen[i],
             residuum=residuen[i],
+            reaktion=reaktionen[i],
         )
         for i, (f, u) in enumerate(zip(fs, loesungen, strict=True))
     ]
@@ -1281,6 +1305,47 @@ def _pruefe_randresultierende(
         )
 
 
+def _ohne_restmoment(
+    punkte: np.ndarray,
+    traktion: np.ndarray,
+    flaeche: np.ndarray,
+    kosinus: np.ndarray,
+    mitte: np.ndarray,
+) -> np.ndarray:
+    """Die Traktion, die das Restmoment einer Bolzenpressung um den Flächenschwerpunkt aufhebt.
+
+    Die Kosinusverteilung wirkt nur auf die belastete Hälfte der Bohrung. Liegt die Fläche nicht
+    exakt symmetrisch (jedes unregelmäßige Netz), geht ihre Wirkungslinie um Bruchteile eines
+    Millimeters am Schwerpunkt vorbei, und die Probe auf das Moment bricht ab. Gemessen im
+    Eichsatz (15.12.2026, Platte mit Bohrung, fTetWild-Netz): 5,7e-3 relativ, die Probe verlangt
+    1e-6. Der Nachweis am Netz fiel damit bei **jeder** Bolzenpressung aus. Die Kraft wirkt laut
+    Konzept im Schwerpunkt; ein Kräftepaar (`fem.lasten.kraeftepaar_feld`, exakt für jede
+    Punktmenge) verschiebt sie dorthin, ohne die Summe zu ändern.
+
+    **Nur auf der belasteten Hälfte:** Das Kräftepaar ist mit Kosinus mal Flächengewicht gewichtet,
+    also null, wo der Bolzen nicht drückt. Ein Rest in der Größe der Rundung bleibt unangetastet.
+
+    Args:
+        punkte: Integrationspunkte, Form (n, 3).
+        traktion: Die Kosinustraktion, Form (n, 3).
+        flaeche: Flächengewicht je Punkt.
+        kosinus: Das unnormierte Kosinusgewicht je Punkt (`fem.lasten.bolzengewicht`).
+        mitte: Der Flächenschwerpunkt.
+    """
+    from voxwerk.fem.lasten import TOLERANZ, kraeftepaar_feld
+
+    hebel = punkte - mitte
+    rest = np.cross(hebel, traktion * flaeche[:, None]).sum(axis=0)
+    massstab = float(np.linalg.norm((traktion * flaeche[:, None]).sum(axis=0)))
+    massstab *= float(np.abs(hebel).max())
+    if float(np.linalg.norm(rest)) <= TOLERANZ * max(massstab, 1e-300):
+        return np.zeros_like(traktion)
+    # kraeftepaar_feld liefert omega x r um den gewichteten Schwerpunkt; die Kraftdichte ist
+    # Gewicht mal Feld, die Traktion also Kosinus mal Feld.
+    feld = kraeftepaar_feld(punkte, -rest, gewichte=flaeche * kosinus)
+    return kosinus[:, None] * feld
+
+
 def _volumenlast(form: Any, basis: Basis) -> np.ndarray:
     """Eine Volumenlast blockweise integriert (`basisbloecke`), damit auch eine leichte Basis
     geht. Summe der Blöcke statt eines Durchgangs: gleich bis auf die Rundung."""
@@ -1484,7 +1549,10 @@ def flaechenlast_aus_auswahl(
                     "Kein Stück der Fläche liegt auf der belasteten Hälfte der Bohrung. "
                     "Zeigt die Kraft in die erwartete Richtung?"
                 )
-            traktion = traktion + np.outer(gewicht / summe, kraft)
+            kosinus = np.outer(gewicht / summe, kraft)
+            traktion = (
+                traktion + kosinus + _ohne_restmoment(punkte, kosinus, gewichte, gewicht, mitte)
+            )
         else:
             raise ValueError(
                 f"Unbekannte Verteilung '{verteilung}'. Möglich sind 'gleichmaessig' und "
@@ -1509,3 +1577,71 @@ def flaechenlast_aus_auswahl(
     traegt = np.flatnonzero(np.any(kraefte != 0.0, axis=1))
     _pruefe_randresultierende(orte[traegt], kraefte[traegt], mitte, kraft, moment)
     return vektor
+
+
+def loese_tetraeder_kontakt(
+    basis: Basis,
+    c_matrix: np.ndarray,
+    gesperrte_dofs: np.ndarray,
+    kraefte: Sequence[np.ndarray],
+    kontakt: Any,
+    loeser: str = "automatisch",
+    federn: Any | None = None,
+    anfaenge: Sequence[np.ndarray | None] | None = None,
+) -> list[tuple[TetErgebnis, int, float]]:
+    """Wie `loese_tetraeder_mehrere`, aber der Bolzen hält radial nur auf Druck (Weg B).
+
+    Je Lastfall wird die Kontaktmenge nachgeführt, bis sie stillsteht (`fem/kontakt.gleiche_aus`);
+    jede Lösung ist eine volle Rechnung mit den Sperren der Menge. Die Reaktion an den
+    Bolzenpunkten kommt aus ihren Zeilen der Matrix (`reaktionspunkte`).
+
+    Args:
+        kontakt: Der `fem/kontakt.Bolzenkontakt` auf den Punkten des Netzes.
+        anfaenge: Je Lastfall eine Anfangsmenge (etwa aus dem Voxelmodell) oder None für alle
+            anliegend. Sie ändert nur die Zahl der Lösungen, nicht das Ergebnis.
+
+    Returns:
+        Je Lastfall das Ergebnis der stillstehenden Menge, die Zahl der Lösungen und der Zug in N,
+        der noch am Bolzen hängt (`fem/kontakt.Ausgleich.zug_rest`, sonst 0).
+    """
+    from voxwerk.fem.kontakt import Kontaktzustand, gleiche_aus
+    from voxwerk.fem.schraeg import freie_starrkoerperbewegung
+
+    punkte = doflagen(basis)[::3]
+    gestuetzt = np.asarray(gesperrte_dofs, dtype=np.int64)
+    if federn is not None:
+        import scipy.sparse as sp_feder
+
+        gestuetzt = np.union1d(gestuetzt, np.flatnonzero(sp_feder.csr_matrix(federn).diagonal()))
+
+    def haelt(sperren) -> bool:
+        return freie_starrkoerperbewegung(punkte, gestuetzt, sperren) is None
+
+    ergebnisse: list[tuple[TetErgebnis, int, float]] = []
+    for nummer, kraft in enumerate(kraefte):
+        zuletzt: dict[str, TetErgebnis] = {}
+
+        def loese(anliegend, _start, kraft=kraft, zuletzt=zuletzt):
+            ergebnis = loese_tetraeder_mehrere(
+                basis,
+                c_matrix,
+                gesperrte_dofs,
+                [kraft],
+                loeser=loeser,
+                federn=federn,
+                schraeg=kontakt.sperren(anliegend),
+                reaktionspunkte=kontakt.knoten,
+            )[0]
+            zuletzt["ergebnis"] = ergebnis
+            an_punkten = ergebnis.verschiebung.reshape(-1, 3)[kontakt.knoten]
+            return ergebnis.verschiebung, Kontaktzustand(
+                druck=np.einsum("mi,mi->m", ergebnis.reaktion, kontakt.radial),
+                abstand=np.einsum("mi,mi->m", an_punkten, kontakt.radial),
+            )
+
+        anfang = None if anfaenge is None else anfaenge[nummer]
+        if anfang is not None and not haelt(kontakt.sperren(anfang)):
+            anfang = None
+        ausgleich = gleiche_aus(kontakt, loese, anfang, haelt)
+        ergebnisse.append((zuletzt["ergebnis"], ausgleich.loesungen, ausgleich.zug_rest))
+    return ergebnisse

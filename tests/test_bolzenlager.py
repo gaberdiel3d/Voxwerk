@@ -284,3 +284,101 @@ class TestInselnAmBolzen:
     def test_mit_tangential_oder_versetzter_zweiter_achse_haelt_es(self):
         assert self._haelt(("radial", "axial", "tangential"), [(0.0, 1.0, 1.0)])
         assert self._haelt(("radial", "axial"), [(0.0, 1.0, 1.0), (6.0, 0.5, 1.0)])
+
+
+ZWEI_LASTFAELLE = [
+    KRAFT_STIRN[0],
+    {**KRAFT_STIRN[0], "name": "last_hoch", "lastfall": 2, "kraft_N": [0, 80, 0]},
+]
+
+
+def _kontaktaufgabe(ordner, kraefte=None):
+    pfad = ordner / f"kontakt_{len(kraefte or [])}.yaml"
+    pfad.write_text(
+        konfigurationstext(lager=ZWEI_BOLZEN, kraefte=kraefte or KRAFT_STIRN, geschuetzt=[]),
+        encoding="utf-8",
+    )
+    return baue_aufgabe(lies_konfiguration(pfad))
+
+
+class TestKontakt:
+    """Weg B (`fem/kontakt.py`): radial hält der Bolzen nur auf Druck."""
+
+    def test_die_aufgabe_kennt_die_radiale_richtung(self, ordner):
+        aufbau = _kontaktaufgabe(ordner)
+        kontakt = aufbau.aufgabe.bolzenkontakt
+        assert kontakt is not None and kontakt.einseitig.all()
+        xyz = aufbau.aufgabe.gitter.knotenkoordinaten()[kontakt.knoten]
+        mitten = aufbau.system.punkt_hin(np.array([[*LOCH_LINKS, 0.0], [*LOCH_RECHTS, 0.0]]))
+        naechste = mitten[np.argmin(np.abs(xyz[:, None, 0] - mitten[None, :, 0]), axis=1)]
+        nach_aussen = np.einsum("mi,mi->m", kontakt.radial[:, :2], (xyz - naechste)[:, :2])
+        assert np.all(nach_aussen > 0) and np.allclose(kontakt.radial[:, 2], 0.0)
+
+    def test_ohne_radial_kein_kontakt(self, ordner):
+        lager = [
+            _loch(m, n, ("axial", "tangential")) for m, n in ((LOCH_LINKS, "a"), (LOCH_RECHTS, "b"))
+        ]
+        aufgabe = baue_aufgabe(_konfiguration(ordner, lager)).aufgabe
+        assert aufgabe.schraeg is not None and aufgabe.bolzenkontakt is None
+
+    def test_loesung_erfuellt_die_kontaktbedingungen(self, ordner):
+        a = _kontaktaufgabe(ordner).aufgabe
+        kontakt = a.bolzenkontakt
+        argumente = dict(aktiv=~a.zonen.leer, schraeg=a.schraeg)
+        c = steifigkeit(a.material.steifigkeit)
+        mit = FEOperator(a.gitter, c, a.gesperrte_dofs, kontakt=kontakt, **argumente)
+        ohne = FEOperator(a.gitter, c, a.gesperrte_dofs, **argumente)
+        s = simp_skalierung(np.ones(a.gitter.nel))
+        f = a.lastfaelle[0].kraft_N
+        u = mit.loese(s, f, verfahren="direkt")
+        an = mit.kontaktmenge(0)
+        assert 0 < an.sum() < an.size
+        r = (mit.reaktionskraefte(s, u) - f).reshape(-1, 3)[kontakt.knoten]
+        druck = np.einsum("mi,mi->m", r, kontakt.radial)
+        abstand = np.einsum("mi,mi->m", u.reshape(-1, 3)[kontakt.knoten], kontakt.radial)
+        assert druck[an].min() >= -1e-6 * np.abs(druck).max()
+        assert abstand[~an].min() >= -1e-6 * np.abs(u).max()
+        assert f @ u > f @ ohne.loese(s, f, verfahren="direkt")
+        # Ein zweiter Aufruf beginnt bei der gemerkten Menge und kommt zum selben Ergebnis.
+        assert np.allclose(
+            mit.loese(s, f, verfahren="direkt"), u, rtol=0, atol=1e-12 * np.abs(u).max()
+        )
+
+    def test_zwei_lastfaelle_zwei_kontaktseiten(self, ordner):
+        from voxwerk.optimize.lauf import baue_funktionale
+
+        a = _kontaktaufgabe(ordner, ZWEI_LASTFAELLE).aufgabe
+        f = baue_funktionale(a, verfahren="direkt")
+        x = np.full(a.zonen.n_aktiv, 0.6)
+        for _ in range(12):
+            f.auswerten(x, strafexponent=3.0)
+        unten, oben = f.kontaktmengen
+        assert not np.array_equal(unten, oben)
+        y = a.gitter.knotenkoordinaten()[a.bolzenkontakt.knoten, 1]
+        # Zug nach unten: Der Bolzen trägt an der oberen Wand; nach oben an der unteren.
+        assert y[unten].mean() > y[oben].mean()
+
+    @pytest.mark.parametrize("mit_festigkeit", [False, True])
+    def test_gradient_bei_fester_kontaktmenge(self, ordner, mit_festigkeit):
+        from voxwerk.optimize.lauf import baue_funktionale
+
+        a = _kontaktaufgabe(ordner, ZWEI_LASTFAELLE).aufgabe
+        f = baue_funktionale(a, verfahren="direkt", mit_festigkeit=mit_festigkeit)
+        rng = np.random.default_rng(3)
+        x = rng.uniform(0.4, 0.8, a.zonen.n_aktiv)
+        for _ in range(4):  # die Mengen ein paar Schritte nachführen lassen
+            f.auswerten(x, strafexponent=3.0)
+        assert not all(m.all() for m in f.kontaktmengen)
+        werte = f.auswerten(x, strafexponent=3.0, nachfuehren=False)
+        h = 1e-6
+        for k in rng.choice(a.zonen.n_aktiv, 5, replace=False):
+            auf, ab = x.copy(), x.copy()
+            auf[k] += h
+            ab[k] -= h
+            wa = f.auswerten(auf, 3.0, nachfuehren=False)
+            wb = f.auswerten(ab, 3.0, nachfuehren=False)
+            numerisch = (wa.nachgiebigkeit - wb.nachgiebigkeit) / (2 * h)
+            assert werte.d_nachgiebigkeit[k] == pytest.approx(numerisch, rel=1e-4, abs=1e-9)
+            for i, d in enumerate(werte.d_festigkeit):
+                num = (wa.festigkeit[i].wert - wb.festigkeit[i].wert) / (2 * h)
+                assert d[k] == pytest.approx(num, rel=1e-4, abs=1e-9)

@@ -389,6 +389,7 @@ def bewerte_festigkeit(
         federn=aufgabe.federn,
         aktiv=~aufgabe.zonen.leer,
         schraeg=aufgabe.schraeg,
+        kontakt=aufgabe.bolzenkontakt,
     )
     skalierung = simp_skalierung(voll)
     bester: Festigkeitsbefund | None = None

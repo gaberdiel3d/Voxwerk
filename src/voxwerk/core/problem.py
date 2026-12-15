@@ -789,6 +789,10 @@ class Aufgabe:
         default_factory=lambda: np.empty((0, 3, 3), dtype=np.float64)
     )
     """Je Knoten von `schraeg_knoten` der Projektor Q auf die gesperrten Richtungen (3x3)."""
+    schraeg_radial: np.ndarray = field(default_factory=lambda: np.empty((0, 3), dtype=np.float64))
+    """Je Knoten von `schraeg_knoten` die radiale Richtung nach außen, wo der Bolzen radial nur
+    auf Druck hält (Weg B, `fem/kontakt.py`), sonst eine Nullzeile. Pflicht, sobald es
+    Bolzenknoten gibt."""
 
     def __post_init__(self) -> None:
         if self.zonen.nel != self.gitter.nel:
@@ -806,9 +810,18 @@ class Aufgabe:
             pruefe_sperren,
         )
 
+        roh_knoten = np.asarray(self.schraeg_knoten, dtype=np.int64).ravel()
+        radial = np.asarray(self.schraeg_radial, dtype=np.float64)
+        if radial.shape != (roh_knoten.size, 3):
+            raise ValueError(
+                f"Die Bolzenlager brauchen je Knoten eine radiale Richtung (oder eine Nullzeile): "
+                f"{roh_knoten.size} Knoten, Richtungen der Form {radial.shape}."
+            )
         schraeg = pruefe_sperren(
             (self.schraeg_knoten, self.schraeg_projektoren), self.gitter.ndof, gesperrt
         )
+        radial = radial[np.argsort(roh_knoten, kind="stable")]
+        object.__setattr__(self, "schraeg_radial", _festschreiben(radial))
         object.__setattr__(self, "schraeg_knoten", _festschreiben(schraeg[0]))
         object.__setattr__(self, "schraeg_projektoren", _festschreiben(schraeg[1]))
         if gesperrt.size == 0 and feder_dofs.size == 0 and schraeg[0].size == 0:
@@ -945,6 +958,16 @@ class Aufgabe:
         if self.schraeg_knoten.size == 0:
             return None
         return self.schraeg_knoten, self.schraeg_projektoren
+
+    @property
+    def bolzenkontakt(self):
+        """Der Kontakt der Bolzenlager (`fem/kontakt.Bolzenkontakt`) oder None, wenn kein Knoten
+        radial nur auf Druck hält."""
+        if self.schraeg_knoten.size == 0 or not np.any(self.schraeg_radial):
+            return None
+        from voxwerk.fem.kontakt import Bolzenkontakt  # noqa: PLC0415
+
+        return Bolzenkontakt(self.schraeg_knoten, self.schraeg_projektoren, self.schraeg_radial)
 
     @property
     def gestuetzte_dofs(self) -> np.ndarray:

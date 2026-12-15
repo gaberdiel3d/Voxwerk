@@ -323,16 +323,24 @@ def _knoten_aller_auswahlen(
 
 def _bolzenlager_aus(
     konfiguration, system, gitter, zonen, gesperrte_dofs: np.ndarray, warnungen: list[str]
-) -> tuple[np.ndarray, np.ndarray]:
-    """Knoten und Projektoren der Bolzenlager (`fem/schraeg.py`), im Druckkoordinatensystem.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Knoten, Projektoren und radiale Richtungen der Bolzenlager, im Druckkoordinatensystem.
 
     Je Bohrung: die Knoten ihrer Wand und an jedem der Projektor auf die gesperrten Richtungen
-    zur Achse. Ein Knoten in zwei Bolzenlagern sperrt beider Richtungen; ein Knoten, an dem ein
-    Lager schon sperrt, gehört dem Lager (Warnung).
+    zur Achse (`fem/schraeg.py`). Wo radial gewählt ist, hält der Bolzen radial nur auf Druck
+    (Weg B, `fem/kontakt.py`); dafür steht je Knoten die radiale Richtung nach außen, sonst eine
+    Nullzeile. Ein Knoten in zwei Bolzenlagern sperrt beider Richtungen und hält dann beidseitig
+    (zwei Bohrungen an einem Knoten haben keine gemeinsame radiale Richtung). Ein Knoten, an dem
+    ein Lager schon sperrt, gehört dem Lager (Warnung).
     """
-    from voxwerk.fem.schraeg import bolzenprojektoren, vereinige  # noqa: PLC0415
+    from voxwerk.fem.schraeg import (  # noqa: PLC0415
+        bolzenprojektoren,
+        radialrichtungen,
+        vereinige,
+    )
 
     gesammelt: dict[int, np.ndarray] = {}
+    richtung: dict[int, np.ndarray] = {}
     koordinaten = gitter.knotenkoordinaten()
     for angabe in konfiguration.lager:
         if not angabe.ist_bolzenlager:
@@ -353,14 +361,23 @@ def _bolzenlager_aus(
                 )
             except ValueError as fehler:
                 raise ValueError(f"Bolzenlager '{name}': {fehler}") from fehler
-            for n, qn in zip(knoten.tolist(), q, strict=True):
-                gesammelt[n] = (
-                    qn if n not in gesammelt else vereinige(gesammelt[n][None], qn[None])[0]
-                )
+            radial = np.zeros((knoten.size, 3))
+            if "radial" in angabe.richtungen:
+                radial = radialrichtungen(
+                    koordinaten[knoten], auswahl.mittelpunkt_mm, auswahl.achse, auswahl.radius_mm
+                )[1]
+            for n, qn, rn in zip(knoten.tolist(), q, radial, strict=True):
+                if n in gesammelt:
+                    gesammelt[n] = vereinige(gesammelt[n][None], qn[None])[0]
+                    richtung[n] = np.zeros(3)
+                else:
+                    gesammelt[n] = qn
+                    richtung[n] = rn
     if not gesammelt:
-        return np.empty(0, dtype=np.int64), np.empty((0, 3, 3))
+        return np.empty(0, dtype=np.int64), np.empty((0, 3, 3)), np.empty((0, 3))
     knoten = np.array(sorted(gesammelt), dtype=np.int64)
     q = np.stack([gesammelt[int(n)] for n in knoten])
+    radial = np.stack([richtung[int(n)] for n in knoten])
     im_lager = np.isin(knoten, np.asarray(gesperrte_dofs, dtype=np.int64) // 3)
     if im_lager.any():
         namen = ", ".join(f"'{g.name}'" for g in konfiguration.lager if g.ist_bolzenlager)
@@ -368,7 +385,7 @@ def _bolzenlager_aus(
             f"Bolzenlager ({namen}): {int(im_lager.sum())} von {knoten.size} Knoten liegen auch "
             "in einem festen Lager; dort hält das feste Lager."
         )
-    return knoten[~im_lager], q[~im_lager]
+    return knoten[~im_lager], q[~im_lager], radial[~im_lager]
 
 
 def _ohne_bolzenlast(
@@ -891,7 +908,7 @@ def baue_aufgabe(
     # eine gleichmäßige Kraft). Wo ein Lager schon sperrt, fällt die Feder weg: Ein Freiheitsgrad
     # ist gesperrt oder gefedert, nicht beides.
     # --- Bolzenlager ------------------------------------------------------ #
-    schraeg_knoten, schraeg_q = _bolzenlager_aus(
+    schraeg_knoten, schraeg_q, schraeg_radial = _bolzenlager_aus(
         konfiguration, system, gitter, zonen, gesperrte_dofs, warnungen
     )
     bolzen_dofs = (3 * schraeg_knoten[:, None] + np.arange(3)[None, :]).ravel()
@@ -1076,6 +1093,7 @@ def baue_aufgabe(
         gesperrte_dofs=gesperrte_dofs,
         schraeg_knoten=schraeg_knoten,
         schraeg_projektoren=schraeg_q,
+        schraeg_radial=schraeg_radial,
         lastfaelle=lastfaelle,
         drucker=konfiguration.drucker,
         ziel=ziel,

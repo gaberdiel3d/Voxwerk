@@ -75,6 +75,7 @@ def festigkeit_und_ableitung(
     nur: str = "beide",
     warmstart=None,
     volumen: Sequence | None = None,
+    operatoren: Sequence[FEOperator] | None = None,
 ) -> tuple[list[Bedingungswert], list[np.ndarray]]:
     """Wert und Ableitung jeder Festigkeitsbedingung nach der Dichte.
 
@@ -106,6 +107,9 @@ def festigkeit_und_ableitung(
         volumen: Je Lastfall die Matrix V der Volumenlast (Form (ndof, nel)) oder None; `kraefte`
             sind dann die Lasten bei dieser Dichte. Die Last haengt von der Dichte ab; der
             mittelbare Anteil bekommt `- lambda^T V` (mit `K lambda = -dg/du`).
+        operatoren: Je Lastfall der Operator, mit dessen Sperren gelöst wurde (Bolzenkontakt,
+            `fem/kontakt.py`: je Lastfall eine eigene Kontaktmenge), oder None für `operator`.
+            `loeser` ist dann eine Liste mit einem Löser je Lastfall.
 
     Returns:
         Je Lastfall der Bedingungswert und die Ableitung nach der Dichte,
@@ -130,6 +134,14 @@ def festigkeit_und_ableitung(
         )
 
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
+    if operatoren is not None:
+        if len(operatoren) != len(lasten) or not isinstance(loeser, (list, tuple)):
+            raise ValueError(
+                "Mit einem Operator je Lastfall gehört auch je Lastfall ein Löser dazu: "
+                f"{len(lasten)} Lastfälle, {len(operatoren)} Operatoren."
+            )
+        if loesungen is None:
+            raise ValueError("Mit einem Operator je Lastfall müssen die Lösungen angegeben sein.")
     if loeser is None:
         loeser = operator.faktorisieren(
             operator.matrix_zum_loesen(skalierung, verfahren), verfahren, skalierung=skalierung
@@ -175,9 +187,10 @@ def festigkeit_und_ableitung(
             np.add.at(dg_du, operator.dofzuordnung, je_element)
             # Gelagerte Freiheitsgrade tragen nichts: Dort ist u vorgegeben (auch in den schräg
             # gesperrten Richtungen eines Bolzenlagers).
-            dg_du = operator.sperre(dg_du)
+            dg_du = (operator if operatoren is None else operatoren[nummer]).sperre(dg_du)
 
-            lam = loeser.solve(
+            fall_loeser = loeser[nummer] if isinstance(loeser, (list, tuple)) else loeser
+            lam = fall_loeser.solve(
                 -dg_du,
                 start=None if warmstart is None else warmstart.start("adjungiert", nummer),
             )

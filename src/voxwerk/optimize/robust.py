@@ -41,11 +41,12 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from voxwerk.design.stufen import Dichtefilter, Entwurfskette, HeavisideProjektion
-from voxwerk.fem.loeser import Mitschrift, Warmstart
+from voxwerk.fem.loeser import Warmstart
 from voxwerk.manufacturing import Ueberhangfilter
 from voxwerk.optimize.funktionale import (
     Funktionale,
     Iterationswerte,
+    als_adjungiert,
     grauanteil,
     stufe_volumen,
     zuordnen,
@@ -755,14 +756,15 @@ class RobusteFormulierung:
         d_ero = self.ero.forward(werte)
         kraefte = self._kraefte_ohne_lose(d_ero)
         try:
-            ergebnis = f._zustand(d_ero, kraefte, gewichte, strafexponent)
+            # Der erodierte Entwurf ist der, nach dem optimiert wird: Seine Lösung führt die
+            # Kontaktmenge am Bolzen nach (`fem/kontakt.py`).
+            ergebnis = f._zustand(d_ero, kraefte, gewichte, strafexponent, nachfuehren)
             loeser, loesungen, c_ero, d_dichte = ergebnis
         except RuntimeError as fehler:
             # Scheitert der Loeser am erodierten Entwurf, ist meist der Lastweg gerissen
             # (Kopfhalter, 17.11.2026, R1): Die Meldung nennt dann Ursache und Abhilfe.
             raise self._fehler_mit_ursache(fehler, d_ero, kraefte) from fehler
-        if isinstance(loeser, Mitschrift):
-            loeser = loeser.als("adjungiert")
+        loeser = als_adjungiert(loeser)
         festigkeit: tuple = ()
         ableitungen: list = []
         if f.bedingungen:
@@ -858,7 +860,9 @@ class RobusteFormulierung:
         kopie = None if eigen is None else Warmstart.aus_feldern(eigen.felder())
         f.warmstart, f._mitschrift = kopie, []
         try:
-            _, _, c_mitte, _ = f._zustand(werte.dichte, kraefte, gewichte, strafexponent)
+            _, _, c_mitte, _ = f._zustand(
+                werte.dichte, kraefte, gewichte, strafexponent, nachfuehren=False
+            )
         finally:
             f.warmstart, f._mitschrift = eigen, eigene_schrift
         return RobusterAbschluss(

@@ -547,16 +547,16 @@ def nachgiebigkeit_vollstaendig_gefuellt(
         vorlage,
         aktiv=~aufgabe.zonen.leer,
         schraeg=aufgabe.schraeg,
+        kontakt=aufgabe.bolzenkontakt,
     )
     dichte = volles_dichtefeld(aufgabe)
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
-    matrix = operator.matrix_zum_loesen(skalierung, verfahren)
-    loeser = operator.faktorisieren(matrix, verfahren, skalierung=skalierung)
-
+    # `loese_mehrere`: ein Zusammenbau für alle Lastfälle, mit Bolzenkontakt je Lastfall die
+    # eigene Kontaktmenge (`fem/kontakt.py`).
+    kraefte = [np.asarray(lastfall.kraft_N, dtype=np.float64) for lastfall in aufgabe.lastfaelle]
+    loesungen = operator.loese_mehrere(skalierung, kraefte, verfahren)
     gesamt = 0.0
-    for lastfall in aufgabe.lastfaelle:
-        kraft = np.asarray(lastfall.kraft_N, dtype=np.float64)
-        u = loeser.solve(kraft)
+    for lastfall, kraft, u in zip(aufgabe.lastfaelle, kraefte, loesungen, strict=True):
         gesamt += float(lastfall.gewicht) * float(kraft @ u)
     return gesamt
 

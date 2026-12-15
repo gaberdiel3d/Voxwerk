@@ -30,12 +30,14 @@ import scipy.sparse as sp
 from voxwerk.core.problem import Gitter
 from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.fem.hexaeder import elementsteifigkeit
+from voxwerk.fem.kontakt import Bolzenkontakt, gleiche_aus, kontaktzustand
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
 from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
 from voxwerk.fem.schraeg import (
     LASTANTEIL_TOLERANZ,
     Sperren,
     blockmatrix,
+    freie_starrkoerperbewegung,
     gesperrter_anteil,
     knotenbloecke,
     projektor,
@@ -152,6 +154,7 @@ def erzeuge_operator(
     vorlage: FEOperator | None = None,
     aktiv: np.ndarray | None = None,
     schraeg: Sperren | None = None,
+    kontakt: Bolzenkontakt | None = None,
 ) -> FEOperator:
     """Ein Operator; mit passender `vorlage` teilt er deren Festes, sonst wird er frisch gebaut.
 
@@ -159,10 +162,18 @@ def erzeuge_operator(
     benutzt (es kommt ein frischer Operator): Das ist nur eine Abkuerzung und darf nie ein anderes
     Ergebnis geben.
     """
-    if vorlage is not None and vorlage.passt_zu(gitter, gesperrte_dofs, federn, aktiv, schraeg):
+    if vorlage is not None and vorlage.passt_zu(
+        gitter, gesperrte_dofs, federn, aktiv, schraeg, kontakt
+    ):
         return vorlage.mit_werkstoff(konstitutivmatrix)
     return FEOperator(
-        gitter, konstitutivmatrix, gesperrte_dofs, federn=federn, aktiv=aktiv, schraeg=schraeg
+        gitter,
+        konstitutivmatrix,
+        gesperrte_dofs,
+        federn=federn,
+        aktiv=aktiv,
+        schraeg=schraeg,
+        kontakt=kontakt,
     )
 
 
@@ -186,6 +197,11 @@ class FEOperator:
         schraeg: Schräge Sperren (Knoten, Projektoren Q auf die gesperrten Richtungen) oder None
             (`fem/schraeg.py`, Bolzenlager). Gelöst wird dann mit A = Π K Π + b Q, exakt wie ein
             Lager in schräger Richtung; ein Sperrknoten darf in keinem Lager liegen.
+        kontakt: Der Bolzenkontakt (`fem/kontakt.py`, Weg B) zu genau diesen schrägen Sperren oder
+            None. Dann hält der Bolzen radial nur auf Druck: `loese_mehrere` führt je Lastfall die
+            Menge der anliegenden Wandknoten nach, bis sie stillsteht. `zusammenbauen` und
+            `faktorisieren` rechnen weiter mit allen Sperren (Weg A); die Optimierung führt die
+            Menge selbst (`optimize/funktionale.py`).
     """
 
     def __init__(
@@ -196,6 +212,7 @@ class FEOperator:
         federn: tuple[np.ndarray, np.ndarray] | None = None,
         aktiv: np.ndarray | None = None,
         schraeg: Sperren | None = None,
+        kontakt: Bolzenkontakt | None = None,
     ) -> None:
         from voxwerk.pymoto_laden import lade  # noqa: PLC0415
 
@@ -211,6 +228,21 @@ class FEOperator:
         self.gesperrte_dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
         self._feder_dofs, self._feder_k = _pruefe_federn(federn, self.gesperrte_dofs, gitter.ndof)
         self._schraeg = pruefe_sperren(schraeg, gitter.ndof, self.gesperrte_dofs)
+        if kontakt is not None and not (
+            np.array_equal(kontakt.knoten, self._schraeg[0])
+            and np.allclose(kontakt.voll, self._schraeg[1], atol=1e-9)
+        ):
+            raise ValueError(
+                "Der Bolzenkontakt passt nicht zu den schrägen Sperren: Er braucht dieselben "
+                "Knoten mit denselben Projektoren."
+            )
+        self._kontakt = kontakt if kontakt is not None and kontakt.hat_kontakt else None
+        # Die zuletzt stillstehende Kontaktmenge je Lastfall (Nummer in `loese_mehrere`). Sie ist
+        # nur der Anfang der nächsten Rechnung, ändert also nie das Ergebnis, nur die Zahl der
+        # Lösungen. `mit_werkstoff` teilt sie (Prüfung in drei Materialstufen, Nachläufe).
+        self._kontakt_gedaechtnis: dict[int, np.ndarray] = {}
+        # Je Lastfall der Zug, der zuletzt am Bolzen hängen blieb (`fem/kontakt.Ausgleich`).
+        self._kontakt_zugrest: dict[int, float] = {}
         if np.intersect1d(self._feder_dofs, sperr_dofs(self._schraeg)).size:
             raise ValueError(
                 "Eine Feder sitzt an einem schräg gesperrten Knoten (Bolzenlager); ein Knoten ist "
@@ -380,6 +412,7 @@ class FEOperator:
         federn: tuple[np.ndarray, np.ndarray] | None = None,
         aktiv: np.ndarray | None = None,
         schraeg: Sperren | None = None,
+        kontakt: Bolzenkontakt | None = None,
     ) -> bool:
         """Haengt dieser Operator am selben Gitter, an denselben Lagern, Federn und Elementen?
 
@@ -400,7 +433,39 @@ class FEOperator:
         if not (np.array_equal(dofs, self._feder_dofs) and np.array_equal(k, self._feder_k)):
             return False
         knoten, q = pruefe_sperren(schraeg, gitter.ndof, lager)
-        return np.array_equal(knoten, self._schraeg[0]) and np.array_equal(q, self._schraeg[1])
+        if not (np.array_equal(knoten, self._schraeg[0]) and np.array_equal(q, self._schraeg[1])):
+            return False
+        mit = kontakt if kontakt is not None and kontakt.hat_kontakt else None
+        if (mit is None) != (self._kontakt is None):
+            return False
+        return mit is None or np.array_equal(mit.radial, self._kontakt.radial)
+
+    def mit_sperren(self, schraeg: Sperren | None) -> FEOperator:
+        """Derselbe Operator mit anderen schrägen Sperren (Kontaktmenge, `fem/kontakt.py`).
+
+        Die neuen Sperrknoten müssen eine Teilmenge der bisherigen sein: Dann bleiben Elementmaske,
+        lose Teile und tote Freiheitsgrade gültig (sie wurden mit allen Bolzenknoten als Stütze
+        bestimmt). Neu gebaut wird nur, was an den Sperren hängt: die Mehrgitter-Struktur.
+        Dieser Operator bleibt unverändert.
+
+        Raises:
+            ValueError: bei einem Sperrknoten, der hier nicht gesperrt ist, oder ohne jede Lagerung.
+        """
+        sperren = pruefe_sperren(schraeg, self.ndof, self.gesperrte_dofs)
+        if not np.isin(sperren[0], self._schraeg[0]).all():
+            raise ValueError(
+                "Die neuen schrägen Sperren liegen an Knoten, die dieser Operator nicht schräg "
+                "sperrt; nur eine Teilmenge ist erlaubt."
+            )
+        if self.gesperrte_dofs.size == 0 and self._feder_dofs.size == 0 and sperren[0].size == 0:
+            raise ValueError(
+                "Ohne Lager, Feder und anliegenden Bolzen ist die Steifigkeitsmatrix singulär."
+            )
+        neu = copy.copy(self)
+        neu._schraeg = sperren
+        neu._mehrgitter = None
+        neu._kontakt = None
+        return neu
 
     def mit_werkstoff(self, konstitutivmatrix: np.ndarray) -> FEOperator:
         """Derselbe Operator mit anderem Werkstoff -- das Feste wird geteilt statt neu gebaut.
@@ -731,11 +796,91 @@ class FEOperator:
         if not vektoren:
             return []
         self.pruefe_kraefte(vektoren)
+        if self._kontakt is not None:
+            return self._loese_mit_kontakt(skalierung, vektoren, verfahren, starts, toleranz)
         k = self.matrix_zum_loesen(skalierung, verfahren)
         loeser = self.faktorisieren(k, verfahren, toleranz, skalierung=skalierung)
         if starts is None:
             return [loeser.solve(f) for f in vektoren]
         return [loeser.solve(f, s) for f, s in zip(vektoren, starts, strict=True)]
+
+    @property
+    def kontakt(self) -> Bolzenkontakt | None:
+        """Der Bolzenkontakt (Weg B) oder None."""
+        return self._kontakt
+
+    def kontaktmenge(self, nummer: int) -> np.ndarray | None:
+        """Die zuletzt stillstehende Kontaktmenge des Lastfalls `nummer` oder None."""
+        menge = self._kontakt_gedaechtnis.get(nummer)
+        return None if menge is None else menge.copy()
+
+    def kontakt_zugrest(self) -> float:
+        """Der größte Zug in N, der bei der letzten Kontaktrechnung am Bolzen hängen blieb, weil
+        sein Lösen das Bauteil frei beweglich machte (0: alle Kontaktbedingungen erfüllt)."""
+        return max(self._kontakt_zugrest.values(), default=0.0)
+
+    def merke_kontaktmenge(self, nummer: int, anliegend: np.ndarray) -> None:
+        """Legt den Anfang der nächsten Kontaktrechnung für Lastfall `nummer` fest."""
+        if self._kontakt is None:
+            return
+        menge = np.asarray(anliegend, dtype=bool)
+        if menge.shape != self._kontakt.knoten.shape:
+            raise ValueError(
+                f"Die Kontaktmenge hat {menge.size} Einträge für {self._kontakt.knoten.size} "
+                "Knoten."
+            )
+        self._kontakt_gedaechtnis[nummer] = menge.copy()
+
+    def lagerung_haelt(self, sperren: Sperren) -> bool:
+        """Ob Lager, Federn und diese schrägen Sperren zusammen jede Starrkörperbewegung hemmen."""
+        return (
+            freie_starrkoerperbewegung(
+                self.gitter.knotenkoordinaten(),
+                np.union1d(self.gesperrte_dofs, self._feder_dofs),
+                sperren,
+            )
+            is None
+        )
+
+    def _loese_mit_kontakt(
+        self,
+        skalierung: np.ndarray,
+        vektoren: list[np.ndarray],
+        verfahren: str,
+        starts: Sequence[np.ndarray | None] | None,
+        toleranz: float | None,
+    ) -> list[np.ndarray]:
+        """Je Lastfall: Kontaktmenge nachführen, bis sie stillsteht (`fem/kontakt.gleiche_aus`).
+
+        Anfang ist die zuletzt stillstehende Menge des Lastfalls (sonst alle anliegend); jede
+        weitere Lösung beginnt bei der vorigen. Das Ergebnis hängt davon nicht ab: Die Aufgabe
+        ist konvex, ihre Lösung eindeutig.
+        """
+        kontakt = self._kontakt
+        assert kontakt is not None
+        ergebnisse = []
+        for nummer, f in enumerate(vektoren):
+            anfang = self._kontakt_gedaechtnis.get(nummer)
+            if anfang is not None and not self.lagerung_haelt(kontakt.sperren(anfang)):
+                anfang = None
+            erster = None if starts is None else starts[nummer]
+
+            def loese(anliegend, start, f=f, erster=erster):
+                sperren = kontakt.sperren(anliegend)
+                teil = self.mit_sperren(sperren)
+                vorgabe = start if start is not None else erster
+                if vorgabe is not None:
+                    vorgabe = projiziere(vorgabe, sperren)
+                u = teil.loese_mehrere(
+                    skalierung, [f], verfahren, None if vorgabe is None else [vorgabe], toleranz
+                )[0]
+                return u, kontaktzustand(kontakt, self, skalierung, u, f)
+
+            ausgleich = gleiche_aus(kontakt, loese, anfang, self.lagerung_haelt)
+            self._kontakt_gedaechtnis[nummer] = ausgleich.anliegend
+            self._kontakt_zugrest[nummer] = ausgleich.zug_rest
+            ergebnisse.append(ausgleich.u)
+        return ergebnisse
 
 
 # Der Ueberhangfilter liefert Dichten, die **knapp ueber 1** liegen koennen.

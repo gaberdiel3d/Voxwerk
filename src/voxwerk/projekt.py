@@ -1101,6 +1101,21 @@ def _schreibe_netzspannung(
         warnungen.append(f"Die Spannung am Netz ließ sich nicht ablegen: {fehler}")
 
 
+def _kontakt_anfang(aufgabe, operator) -> dict | None:
+    """Je Lastfallnummer (Punkte, anliegend) der Bolzenwand, wie der Operator sie zuletzt
+    stillstehend fand (`fem/kontakt.py`), oder None ohne Bolzenkontakt."""
+    kontakt = aufgabe.bolzenkontakt
+    if kontakt is None or operator is None:
+        return None
+    punkte = aufgabe.gitter.knotenkoordinaten()[kontakt.knoten]
+    anfang = {}
+    for i, lastfall in enumerate(aufgabe.lastfaelle):
+        menge = operator.kontaktmenge(i)
+        if menge is not None:
+            anfang[lastfall.nummer] = (punkte, menge)
+    return anfang or None
+
+
 def _rechne_original(aufgabe, konfiguration, aufbau, warnungen: list, melde, schluessel) -> dict:
     """Die zweite Nachweisrechnung am voll gefüllten Bauraum; legt das Feld ab, wenn sie gelang."""
     feld_original: dict = {}
@@ -1868,6 +1883,14 @@ def rechne_projekt(
     # Nachrechnung freigeben (und damit auch vor dem Nachweis). Sonst lebte der Operator des
     # Hauptlaufs neben jedem Durchlauf der Nachrechnung (gemessen 10.12.2026: 17,7 GB je Million
     # Elemente in der Nachrechnung gegen 4,8 in der Schleife).
+    # Die Kontaktmengen am Bolzen (Weg B) sind klein; sie geben dem Nachweis am Netz den Anfang.
+    kontakt_anfang = _kontakt_anfang(aufgabe, vorlage)
+    if vorlage is not None and vorlage.kontakt_zugrest() > 0.0:
+        warnungen.append(
+            f"Am Bolzenlager bleiben {vorlage.kontakt_zugrest():.3g} N Zug stehen: Ohne sie wäre "
+            "das Bauteil frei beweglich. Die Lagerung hängt an einem Bolzen, der zieht; bitte "
+            "die Lager prüfen."
+        )
     vorlage = None
     lauf, ablauf = gib_optimierung_frei(lauf, ablauf)
 
@@ -1966,6 +1989,7 @@ def rechne_projekt(
             melde=melde,
             spannungsfeld=feld_optimiert,
             netz_vorab=nachweis_vorab,
+            kontakt_anfang=kontakt_anfang,
         )
         melde(f"  {nachweis.als_text()}")
         if hintergrund is not None:

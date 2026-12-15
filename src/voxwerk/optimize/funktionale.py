@@ -27,6 +27,7 @@ import numpy as np
 from voxwerk.core.problem import Lastfall, Zonen
 from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.design.stufen import Entwurfskette
+from voxwerk.fem.kontakt import kontaktzustand, nachgefuehrt
 from voxwerk.fem.loeser import (
     GRENZE_DIREKT_NDOF,
     STANDARD_TOLERANZ,
@@ -41,6 +42,7 @@ from voxwerk.fem.operator import (
     nachgiebigkeit_aus_loesungen,
     simp_skalierung,
 )
+from voxwerk.fem.schraeg import projiziere
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.sensitivitaet import festigkeit_und_ableitung
 
@@ -74,6 +76,24 @@ def zuordnen(
     if next(reste, None) is not None:
         raise RuntimeError("Mehr Ableitungen als Stützbewertungen -- die Aufträge passen nicht.")
     return paare
+
+
+def als_adjungiert(loeser):
+    """Der Löser (oder je Lastfall einer, Bolzenkontakt), ab hier als Adjungierte gezählt.
+
+    Lastfälle, die sich einen Löser teilen, teilen auch den umbenannten.
+    """
+    if isinstance(loeser, Mitschrift):
+        return loeser.als("adjungiert")
+    if isinstance(loeser, list):
+        umbenannt: dict[int, object] = {}
+        return [
+            umbenannt.setdefault(
+                id(einer), einer.als("adjungiert") if isinstance(einer, Mitschrift) else einer
+            )
+            for einer in loeser
+        ]
+    return loeser
 
 
 def grauanteil(dichte: np.ndarray) -> float:
@@ -254,6 +274,47 @@ class Funktionale:
         # Die Loesungen der laufenden Auswertung; `auswerten` legt je Aufruf
         # eine neue Liste an, `_mitschreiben` haengt daran an.
         self._mitschrift: list[Loesungsbericht] = []
+        # **Bolzenkontakt (Weg B, `fem/kontakt.py`).** Je Lastfall die Menge der anliegenden
+        # Wandknoten; sie wird nach jeder Auswertung einmal aus deren Lösung nachgeführt und gilt
+        # für die nächste. Die Ableitung gilt bei fester Menge. Je Menge ein Teiloperator
+        # (`FEOperator.mit_sperren`), gehalten, solange sie sich nicht ändert (die Mehrgitter-
+        # Struktur hängt an den Sperren).
+        self._kontakt = operator.kontakt
+        self._anliegend: list[np.ndarray] = []
+        self._teile: dict[bytes, FEOperator] = {}
+        self._operatoren_der_auswertung: list[FEOperator] = []
+        if self._kontakt is not None:
+            for nummer in range(len(self.lastfaelle)):
+                menge = operator.kontaktmenge(nummer)
+                self._anliegend.append(self._kontakt.alle_anliegend() if menge is None else menge)
+
+    @property
+    def kontaktmengen(self) -> tuple[np.ndarray, ...]:
+        """Je Lastfall die Kontaktmenge der nächsten Auswertung (leer ohne Bolzenkontakt)."""
+        return tuple(m.copy() for m in self._anliegend)
+
+    def _teiloperator(self, anliegend: np.ndarray) -> FEOperator:
+        """Der Operator mit den Sperren dieser Kontaktmenge, einmal je Menge gebaut."""
+        schluessel = np.packbits(anliegend).tobytes()
+        if schluessel not in self._teile:
+            self._teile[schluessel] = self.operator.mit_sperren(
+                self._kontakt.sperren(anliegend)  # type: ignore[union-attr]
+            )
+        return self._teile[schluessel]
+
+    def _loeser_fuer(self, operator: FEOperator, skalierung: np.ndarray):
+        """Zusammenbau und Löser für einen Operator, wie in der Schleife üblich."""
+        if self._matrixfrei:
+            matrix = operator.zusammenbauen_matrixfrei(skalierung)
+        else:
+            matrix = operator.zusammenbauen(skalierung)
+        if self._vorkonditionierer is None:
+            loeser = operator.faktorisieren(
+                matrix, self.verfahren, self.toleranz, skalierung=skalierung
+            )
+        else:
+            loeser = self._vorkonditionierer.fuer(matrix)
+        return self._mitschreiben(loeser)
 
     def stuetzwerte(self, rho: np.ndarray) -> list[tuple[float, np.ndarray] | None]:
         """Stützkontakt und Stützdefizit der Zonen am gedruckten Entwurf `rho`, je mit `d/d rho`.
@@ -305,12 +366,64 @@ class Funktionale:
         matrizen = [lastfall.volumenlast for lastfall in self.lastfaelle]
         return matrizen if any(m is not None for m in matrizen) else None
 
+    def _zustand_mit_kontakt(
+        self, skalierung: np.ndarray, kraefte: list[np.ndarray], nachfuehren: bool
+    ) -> tuple[list, list[np.ndarray]]:
+        """Je Lastfall lösen mit dem Teiloperator seiner Kontaktmenge, dann die Menge nachführen.
+
+        Lastfälle mit derselben Menge teilen Zusammenbau und Löser. Zurück kommt je Lastfall der
+        Löser (für die adjungierten Lösungen derselben Menge) und die Lösung.
+        """
+        kontakt = self._kontakt
+        assert kontakt is not None
+        je_menge: dict[bytes, object] = {}
+        loeser_je_fall: list = []
+        loesungen: list[np.ndarray] = []
+        neue_mengen: list[np.ndarray] = []
+        operatoren: list[FEOperator] = []
+        for nummer, f in enumerate(kraefte):
+            menge = self._anliegend[nummer]
+            schluessel = np.packbits(menge).tobytes()
+            teil = self._teiloperator(menge)
+            if schluessel not in je_menge:
+                je_menge[schluessel] = self._loeser_fuer(teil, skalierung)
+            loeser = je_menge[schluessel]
+            start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
+            if start is not None and teil.schraeg is not None:
+                start = projiziere(start, teil.schraeg)
+            u = loeser.solve(f, start=start)
+            if self.warmstart is not None:
+                self.warmstart.merke("zustand", nummer, u)
+            loeser_je_fall.append(loeser)
+            operatoren.append(teil)
+            loesungen.append(u)
+            zustand = kontaktzustand(kontakt, self.operator, skalierung, u, f)
+            neue_mengen.append(
+                nachgefuehrt(
+                    kontakt,
+                    menge,
+                    zustand,
+                    float(np.max(np.abs(u), initial=0.0)),
+                    self.operator.lagerung_haelt,
+                )
+            )
+        if nachfuehren:
+            self._anliegend = neue_mengen
+            for nummer, menge in enumerate(neue_mengen):
+                self.operator.merke_kontaktmenge(nummer, menge)
+            # Nur die Teiloperatoren der gültigen Mengen behalten (ihre Mehrgitter-Struktur).
+            behalten = {np.packbits(m).tobytes() for m in neue_mengen}
+            self._teile = {k: v for k, v in self._teile.items() if k in behalten}
+        self._operatoren_der_auswertung = operatoren
+        return loeser_je_fall, loesungen
+
     def _zustand(
         self,
         dichte: np.ndarray,
         kraefte: list[np.ndarray],
         gewichte: np.ndarray,
         strafexponent: float,
+        nachfuehren: bool = True,
     ) -> tuple[object, list[np.ndarray], float, np.ndarray]:
         """Zustandsgleichung und Nachgiebigkeit: (Loeser, Loesungen, c, dc/d dichte).
 
@@ -321,24 +434,17 @@ class Funktionale:
         Am Verhalten dieser Klasse aendert sich nichts.
         """
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
-        if self._matrixfrei:
-            matrix = self.operator.zusammenbauen_matrixfrei(skalierung)
+        if self._kontakt is not None:
+            loeser, loesungen = self._zustand_mit_kontakt(skalierung, kraefte, nachfuehren)
         else:
-            matrix = self.operator.zusammenbauen(skalierung)
-        if self._vorkonditionierer is None:
-            loeser = self.operator.faktorisieren(
-                matrix, self.verfahren, self.toleranz, skalierung=skalierung
-            )
-        else:
-            loeser = self._vorkonditionierer.fuer(matrix)
-        loeser = self._mitschreiben(loeser)
-        loesungen = []
-        for nummer, f in enumerate(kraefte):
-            start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
-            u = loeser.solve(f, start=start)
-            if self.warmstart is not None:
-                self.warmstart.merke("zustand", nummer, u)
-            loesungen.append(u)
+            loeser = self._loeser_fuer(self.operator, skalierung)
+            loesungen = []
+            for nummer, f in enumerate(kraefte):
+                start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
+                u = loeser.solve(f, start=start)
+                if self.warmstart is not None:
+                    self.warmstart.merke("zustand", nummer, u)
+                loesungen.append(u)
 
         nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(
             self.operator,
@@ -353,6 +459,9 @@ class Funktionale:
         return loeser, loesungen, nachgiebigkeit, d_dichte
 
     def _festigkeit(self, dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen):
+        # Mit Bolzenkontakt je Lastfall der Teiloperator, mit dem gelöst wurde: Die adjungierte
+        # Lösung braucht dieselben Sperren.
+        operatoren = self._operatoren_der_auswertung if self._kontakt is not None else None
         return festigkeit_und_ableitung(
             self.operator,
             dichte,
@@ -365,6 +474,7 @@ class Funktionale:
             warmstart=self.warmstart,
             nachfuehren=nachfuehren,
             volumen=self._volumenlasten(),
+            operatoren=operatoren,
         )
 
     def auswerten(
@@ -406,11 +516,10 @@ class Funktionale:
         mitschrift: list[Loesungsbericht] = []
         self._mitschrift = mitschrift
         loeser, loesungen, nachgiebigkeit, d_dichte = self._zustand(
-            dichte, kraefte, gewichte, strafexponent
+            dichte, kraefte, gewichte, strafexponent, nachfuehren
         )
-        if isinstance(loeser, Mitschrift):
-            # Dieselbe Faktorisierung, ab hier als Adjungierte gezaehlt.
-            loeser = loeser.als("adjungiert")
+        # Dieselbe Faktorisierung, ab hier als Adjungierte gezaehlt.
+        loeser = als_adjungiert(loeser)
         festigkeit: tuple = ()
         d_festigkeit: tuple = ()
         ableitungen: list = []

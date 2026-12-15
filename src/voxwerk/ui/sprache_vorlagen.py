@@ -4652,4 +4652,81 @@ VORLAGEN: dict[str, str] = {
         "Force '{0}': {1} nodes of the face lie on the pin fixture; the pin carries their "
         "load in the fixed direction ({2} of the nodal forces)."
     ),
+    (
+        "Die Bolzenlager brauchen je Knoten eine radiale Richtung (oder eine Nullzeile): {0} "
+        "Knoten, Richtungen der Form {1}."
+    ): (
+        "The pin fixtures need a radial direction (or a zero row) per node: {0} nodes, "
+        "directions of shape {1}."
+    ),
+    (
+        "Der Bolzenkontakt braucht je Knoten einen 3x3-Projektor und eine Richtung: {0} Knoten, "
+        "Projektoren {1}, Richtungen {2}."
+    ): (
+        "The pin contact needs a 3x3 projector and a direction per node: {0} nodes, "
+        "projectors {1}, directions {2}."
+    ),
+    (
+        "Der Kontakt am Bolzenlager kommt nicht zur Ruhe: Die Menge der anliegenden Wandknoten "
+        "pendelt (nach {0} Lösungen). Bitte die Lager prüfen."
+    ): (
+        "The contact at the pin fixture does not settle: the set of wall nodes in contact "
+        "oscillates (after {0} solves). Please check the fixtures."
+    ),
+    (
+        "Der Kontakt am Bolzenlager steht nach {0} Lösungen noch nicht still. Bitte die Lager "
+        "prüfen."
+    ): (
+        "The contact at the pin fixture has not settled after {0} solves. Please check the "
+        "fixtures."
+    ),
+    "Die Kontaktmenge hat {0} Einträge für {1} Knoten.": (
+        "The contact set has {0} entries for {1} nodes."
+    ),
+    (
+        "Am Bolzenlager bleiben {0} N Zug stehen: Ohne sie wäre das Bauteil frei beweglich. Die "
+        "Lagerung hängt an einem Bolzen, der zieht; bitte die Lager prüfen."
+    ): (
+        "{0} N of tension remain at the pin fixture: without them the part could move freely."
+        " The support relies on a pin that pulls; please check the fixtures."
+    ),
+    (
+        "Mit einem Operator je Lastfall gehört auch je Lastfall ein Löser dazu: {0} Lastfälle, "
+        "{1} Operatoren."
+    ): (
+        "With one operator per load case, one solver per load case is needed as well: {0} "
+        "load cases, {1} operators."
+    ),
+    (
+        "  Lastfall {0}: Am Bolzen bleiben {1} N Zug stehen; ohne sie wäre das Bauteil frei "
+        "beweglich (Lager prüfen)."
+    ): (
+        "  Load case {0}: {1} N of tension remain at the pin; without them the part could "
+        "move freely (check the fixtures)."
+    ),
+    "  Lastfall {0}: Bolzenkontakt nach {1} Lösungen in Ruhe": (
+        "  Load case {0}: pin contact settled after {1} solves"
+    ),
+    "Bindungen: {0} Knoten, aber Richtungen der Form {1}.": (
+        "Constraints: {0} nodes, but directions of shape {1}."
+    ),
+    "CalculiX brach in Lastfall {0} ab (Rückgabe {1}).\nLetzte Ausgabe:\n{2}": (
+        "CalculiX aborted in load case {0} (return code {1}).\nLast output:\n{2}"
+    ),
+    (
+        "Die Bindungen am Knoten {0} sind linear abhängig ({1} Richtungen, Rang {2}); fasse sie "
+        "vorher zusammen."
+    ): (
+        "The constraints at node {0} are linearly dependent ({1} directions, rank {2}); "
+        "combine them first."
+    ),
+    "Die Feder am Knoten {0} hängt an keinem Element.": (
+        "The spring at node {0} is not attached to any element."
+    ),
+    "Eine Kantenmitte trifft keinen Knoten der Basis ({0} mm).": (
+        "An edge midpoint does not hit any node of the basis ({0} mm)."
+    ),
+    "Elemente der Form {0}: erwartet sind 8 (C3D8) oder 10 (C3D10) Knoten je Element.": (
+        "Elements of shape {0}: 8 (C3D8) or 10 (C3D10) nodes per element are expected."
+    ),
 }

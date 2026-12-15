@@ -565,23 +565,26 @@ def randbedingungen_am_netz(
 
 def bolzen_am_netz(
     konfiguration: Any, system: Any, basis: Any, toleranz_mm: float, gesperrt: np.ndarray
-) -> tuple[np.ndarray, np.ndarray] | None:
-    """Die Bolzenlager der Aufgabe als (Punkte, Projektoren Q) auf einer Basis, oder None.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Die Bolzenlager der Aufgabe als (Punkte, Projektoren Q, radiale Richtungen), oder None.
 
     Dieselben Auswahlobjekte und dieselbe Facettenregel wie beim Lager (`randfacetten_nahe`);
     die Projektoren wie im Voxelmodell (`fem/schraeg.bolzenprojektoren`). Ein Punkt in zwei
     Bolzenlagern sperrt beider Richtungen; ein Punkt, den ein Lager schon sperrt, gehört dem Lager.
+    Die radiale Richtung (nach außen) steht, wo radial gewählt ist: Dort hält der Bolzen nur auf
+    Druck (Weg B, `fem/kontakt.py`), wie im Voxelmodell (`geometry_in/aufbau._bolzenlager_aus`).
 
     Raises:
         ValueError: wenn eine Auswahl keine Randfläche trifft.
     """
     from voxwerk.config.lesen import auswahlen_von
-    from voxwerk.fem.schraeg import bolzenprojektoren, vereinige
+    from voxwerk.fem.schraeg import bolzenprojektoren, radialrichtungen, vereinige
     from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname
     from voxwerk.validation.tetraeder_fe import doflagen, randfacetten_nahe
 
     punkte = doflagen(basis)[::3]
     gesammelt: dict[int, np.ndarray] = {}
+    richtung: dict[int, np.ndarray] = {}
     for angabe in konfiguration.lager:
         if not angabe.ist_bolzenlager:
             continue
@@ -605,15 +608,42 @@ def bolzen_am_netz(
                 angabe.richtungen,
                 auswahl.radius_mm,
             )
-            for n, qn in zip(treffer.tolist(), q, strict=True):
-                gesammelt[n] = (
-                    qn if n not in gesammelt else vereinige(gesammelt[n][None], qn[None])[0]
-                )
+            radial = np.zeros((treffer.size, 3))
+            if "radial" in angabe.richtungen:
+                radial = radialrichtungen(
+                    punkte[treffer], auswahl.mittelpunkt_mm, auswahl.achse, auswahl.radius_mm
+                )[1]
+            for n, qn, rn in zip(treffer.tolist(), q, radial, strict=True):
+                if n in gesammelt:
+                    gesammelt[n] = vereinige(gesammelt[n][None], qn[None])[0]
+                    richtung[n] = np.zeros(3)
+                else:
+                    gesammelt[n] = qn
+                    richtung[n] = rn
     if not gesammelt:
         return None
     knoten = np.array(sorted(gesammelt), dtype=np.int64)
     frei = ~np.isin(knoten, np.asarray(gesperrt, dtype=np.int64) // 3)
-    return knoten[frei], np.stack([gesammelt[int(n)] for n in knoten[frei]])
+    return (
+        knoten[frei],
+        np.stack([gesammelt[int(n)] for n in knoten[frei]]),
+        np.stack([richtung[int(n)] for n in knoten[frei]]),
+    )
+
+
+def _kontakt_vom_voxel(
+    kontakt: Any, basis: Any, voxel: tuple[np.ndarray, np.ndarray] | None
+) -> np.ndarray | None:
+    """Die Anfangsmenge am Netz: je Bolzenpunkt der Zustand des nächsten Voxelknotens."""
+    if voxel is None or len(voxel[0]) == 0:
+        return None
+    from scipy.spatial import cKDTree
+
+    from voxwerk.validation.tetraeder_fe import doflagen
+
+    punkte = doflagen(basis)[::3][kontakt.knoten]
+    _, naechster = cKDTree(np.asarray(voxel[0], dtype=np.float64)).query(punkte)
+    return np.asarray(voxel[1], dtype=bool)[naechster]
 
 
 def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: float) -> Any | None:
@@ -950,6 +980,7 @@ def nachweis_am_netz(
     melde: Callable[[str], None] | None = None,
     spannungsfeld: dict[str, np.ndarray] | None = None,
     netz_vorab: Future | None = None,
+    kontakt_anfang: dict[int, tuple[np.ndarray, np.ndarray]] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -974,6 +1005,11 @@ def nachweis_am_netz(
 
     `netz_vorab`: ein Future aus `vernetze_fuer_nachweis` an derselben STL, schon im Hintergrund
     gestartet. Ohne Angabe wird hier vernetzt.
+
+    `kontakt_anfang`: je Lastfallnummer (Punkte xyz, anliegend) der Bolzenwand aus dem
+    Voxelmodell. Der Bolzenkontakt am Netz (Weg B, `fem/kontakt.py`) beginnt dann je Punkt mit dem
+    Zustand des nächsten Voxelknotens statt mit allen anliegend; das spart Lösungen und ändert das
+    Ergebnis nicht.
 
     `loeser` wird an `loese_tetraeder` durchgereicht (`tetraeder_fe.LOESER`):
     `automatisch` nimmt PARDISO, wenn installiert, sonst den iterativen
@@ -1033,6 +1069,7 @@ def nachweis_am_netz(
         baue_basis,
         eckspannungen,
         exakter_quadraturgrad,
+        loese_tetraeder_kontakt,
         loese_tetraeder_mehrere,
     )
 
@@ -1065,16 +1102,45 @@ def nachweis_am_netz(
     residuum: float | None = None
     try:
         nummern = sorted(lasten)
-        # Steifigkeit und Zerlegung einmal, alle Lastfaelle darin geloest.
-        ergebnisse = loese_tetraeder_mehrere(
-            basis,
-            c,
-            gesperrt,
-            [lasten[n] for n in nummern],
-            loeser=loeser,
-            federn=federn,
-            schraeg=bolzen,
-        )
+        kontakt = None
+        if bolzen is not None and np.any(bolzen[2]):
+            from voxwerk.fem.kontakt import Bolzenkontakt
+
+            kontakt = Bolzenkontakt(*bolzen)
+        if kontakt is None:
+            # Steifigkeit und Zerlegung einmal, alle Lastfaelle darin geloest.
+            ergebnisse = loese_tetraeder_mehrere(
+                basis,
+                c,
+                gesperrt,
+                [lasten[n] for n in nummern],
+                loeser=loeser,
+                federn=federn,
+                schraeg=None if bolzen is None else bolzen[:2],
+            )
+        else:
+            # Bolzenkontakt: je Lastfall die eigene Kontaktmenge, jede Lösung eine volle Rechnung.
+            mit_zahl = loese_tetraeder_kontakt(
+                basis,
+                c,
+                gesperrt,
+                [lasten[n] for n in nummern],
+                kontakt,
+                loeser=loeser,
+                federn=federn,
+                anfaenge=[
+                    _kontakt_vom_voxel(kontakt, basis, (kontakt_anfang or {}).get(n))
+                    for n in nummern
+                ],
+            )
+            ergebnisse = [e for e, _, _ in mit_zahl]
+            for n, (_, zahl, zug) in zip(nummern, mit_zahl, strict=True):
+                sag(f"  Lastfall {n}: Bolzenkontakt nach {zahl} Lösungen in Ruhe")
+                if zug > 0.0:
+                    sag(
+                        f"  Lastfall {n}: Am Bolzen bleiben {zug:.3g} N Zug stehen; ohne sie "
+                        "wäre das Bauteil frei beweglich (Lager prüfen)."
+                    )
         for nummer, ergebnis in zip(nummern, ergebnisse, strict=True):
             verfahren.add(ergebnis.loeser)
             if ergebnis.iterationen is not None:

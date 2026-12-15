@@ -3958,6 +3958,45 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Eine schräge Sperre sperrt keine Richtung.": "An oblique constraint fixes no direction.",
     "entlang der Richtung": "along the direction",
     "um die Achse": "about the axis",
+    "Die Knoten des Bolzenkontakts müssen aufsteigend und einzeln sein.": (
+        "The nodes of the pin contact must be ascending and unique."
+    ),
+    "Die radiale Richtung ist im Projektor des Knotens nicht gesperrt.": (
+        "The radial direction is not fixed in the node's projector."
+    ),
+    "Die radiale Richtung ist je Knoten ein Einheitsvektor oder null.": (
+        "The radial direction must be a unit vector or zero for each node."
+    ),
+    (
+        "Der Bolzenkontakt passt nicht zu den schrägen Sperren: Er braucht dieselben Knoten mit "
+        "denselben Projektoren."
+    ): (
+        "The pin contact does not match the oblique constraints: it needs the same nodes with"
+        " the same projectors."
+    ),
+    (
+        "Die neuen schrägen Sperren liegen an Knoten, die dieser Operator nicht schräg sperrt; "
+        "nur eine Teilmenge ist erlaubt."
+    ): (
+        "The new oblique constraints lie at nodes that this operator does not constrain "
+        "obliquely; only a subset is allowed."
+    ),
+    "Ohne Lager, Feder und anliegenden Bolzen ist die Steifigkeitsmatrix singulär.": (
+        "Without fixtures, springs and a pin in contact, the stiffness matrix is singular."
+    ),
+    "Mit einem Operator je Lastfall müssen die Lösungen angegeben sein.": (
+        "With one operator per load case, the solutions must be given."
+    ),
+    "Die Freiheitsgrade eines Knotens liegen nicht hintereinander (x, y, z).": (
+        "The degrees of freedom of a node are not consecutive (x, y, z)."
+    ),
+    "Die Werkstoffachsen müssen orthonormal sein.": ("The material axes must be orthonormal."),
+    "Ein Kontaktknoten gehört zu keinem Element.": (
+        "A contact node does not belong to any element."
+    ),
+    "Schwer- und Fliehkraft brauchen die Dichte des Modells.": (
+        "Gravity and centrifugal force need the density of the model."
+    ),
 }
 
 
