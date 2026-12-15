@@ -13144,3 +13144,107 @@ U-Halter 1,2 mm, drei Bohrungen radial + axial, 11.592 Wandknoten, je Lösung 30
 *Folgerung:* Weg A ist am U-Halter nicht nur an der Zugseite etwas steifer (bisheriger Konzepttext). Er
 lenkt die Optimierung auf einen Entwurf, der mit echtem Bolzen um ein Viertel weicher ist. Bauvorschlag
 an den Nutzer, Konzept unverändert bis zur Freigabe.
+
+## Bolzenlager, Weg B: gebaut und gemessen (14./15.12.2026)
+
+Nutzer, 14.12.2026: "mache es so wie es physikalisch am besten und realsten ist". Radial hält der Bolzen
+nur auf Druck (Signorini-Kontakt ohne Spiel und Reibung, aktive Menge, `src/voxwerk/fem/kontakt.py`),
+in Optimierung, Nachrechnung, Festigkeitsprüfung, Spannungsbild, Lagewahl und am Netz. Beschreibung im
+Konzept (Abschnitt Lager, "Bolzenlager").
+
+**Saubere Vergleichsläufe** (U-Halter, Voxel 1,2 mm, Produkt-Voreinstellungen, nacheinander):
+
+| | Weg A (beidseitig) | Weg B (Kontakt) |
+|---|---|---|
+| Optimierung | 105 Iterationen, 39,7 min | 103 Iterationen, 64,1 min |
+| Nachweis am Netz | 684 s | 1691 s (Kontakt nach 7 Lösungen in Ruhe, kein Restzug) |
+| Knopfdruck bis Ergebnis | 59,8 min | 114,8 min |
+| Speicherspitze (Phase) | 8,42 GB (Nachweis) | 9,50 GB (Festigkeit) |
+| Auslastung am Netz | 1,033 (mit Weg A gerechnet) | 0,965 |
+
+Beide fertigen Entwürfe unter beiden Lagermodellen nachgerechnet (Nachgiebigkeit, `dichtefeld.npz`):
+
+| Entwurf | mit Weg A gerechnet | mit Kontakt gerechnet |
+|---|---|---|
+| mit Weg A optimiert | 1574,99 N·mm | 1962,48 N·mm |
+| mit Weg B optimiert | 1618,72 N·mm | 1710,03 N·mm |
+
+- Mit echtem Bolzen ist der Weg-B-Entwurf 12,9 % steifer als der Weg-A-Entwurf, bei gleicher Masse.
+- Weg A sagt seinem eigenen Entwurf 25 % zu viel Steifigkeit voraus.
+- Weg B kostet die doppelte Zeit. Ursache [A]: Jede geänderte Kontaktmenge baut das Mehrgitter neu.
+  Nächster Punkt der Geschwindigkeit.
+- Die Zeiten von Weg A sind leicht überhöht: Während etwa 25 seiner Iterationen liefen
+  CalculiX-Probeläufe mit (24 bis 26 s je Iteration mit und ohne). Die Folgerung bleibt.
+
+## Eichsatz gegen CalculiX (14./15.12.2026)
+
+Nutzer, 14.12.2026: alle Lasten und Kräfte gegen CalculiX prüfen. Geprüft wird jede Art von Last und
+Lager in beiden Modellen, nicht jedes Bauteil: `tests/test_eichsatz_calculix.py`. Die Vergleiche laufen
+nur mit `$env:VOXWERK_EICHSATZ = "1"` (vor jedem Release), die Resultierenden immer.
+
+**Aufbau.**
+- Fälle an der Platte mit zwei Bohrungen (Voxel 1 mm, Netz 2 mm, fTetWild, P2):
+  - Kraft schräg und zwei Lastfälle, Flächendruck, Moment, Fernkraft und Torsion, Bolzenpressung.
+  - Schwer- und Fliehkraft, Federn, Bolzen beidseitig (axial + tangential), Bolzen mit Kontakt.
+  - Zwei gedrehte Druckrichtungen (CAD y und x wird Druck-z), geschützter Ring.
+- CalculiX rechnet im CAD-System mit `*ORIENTATION`; die Drehung von Modell, Werkstoff, Lasten und
+  Lagern ist damit mitgeprüft.
+- Aus der Konfiguration bildet CalculiX selbst: Schwerkraft (GRAV), Fliehkraft (CENTRIF), am Netz den
+  Flächendruck (P, Facetten unabhängig vom Programm gewählt).
+- Die übrigen Lasten bekommt CalculiX als unsere Knotenkräfte. Die rechnet `TestResultierende` gegen die
+  Konfiguration nach: Summe, Moment, Hebel um den Angriffspunkt, belastete Hälfte.
+- Neuer allgemeiner Schreiber `validation/calculix.CcxModell`, `rechne_modell`:
+  - Bindungen in beliebiger Richtung: `*BOUNDARY` oder `*EQUATION` in reduzierter Stufenform.
+  - SPRING1 und GAPUNI.
+  - C3D8 und C3D10.
+  - Eine Datei je Lastfall.
+
+**Gemessen** (15.12.2026, alle 32 bestanden; Abweichungen relativ):
+
+| Fälle | Verschiebung | Nachgiebigkeit | Spannung | Lagerkraft |
+|---|---|---|---|---|
+| alle linearen, Voxel und Netz | 7e-8 bis 2e-7 | bis 4e-8 | bis 2e-7 | bis 4e-7 |
+| Druck am Netz (CalculiX P) | bis 1,2e-5 | bis 9e-6 | bis 2,8e-4 | bis 1,9e-5 |
+| Kontakt, Voxel | 1,7e-3 | 1,3e-3 | 2,4e-3 | 1,0e-3 |
+| Kontakt, Netz | 4,7e-3 | 2,8e-3 | 7,9e-3 | 3,8e-3 |
+
+- Kontaktmenge: im Voxelmodell knotengleich (133 von 336). Am Netz 4 bis 9 von rund 2000 Knoten
+  verschieden, dort höchstens 1,5e-3 der größten Kontaktkraft (Streifkontakt am Rand der Zone).
+- Der Rest beim Kontakt kommt aus NLGEOM, ohne das CalculiX GAPUNI nicht rechnet. Beidseitig linear
+  gegen NLGEOM gibt es dieselbe Größe (4,1e-3 am U-Halter).
+- Druck am Netz: Das Programm setzt die Kraft als festen Vektor, CalculiX senkrecht je Facette.
+  fTetWild legt Oberflächenknoten bis 0,014 mm neben die Ebene.
+- Laufzeit: Voxel zusammen etwa 1 min. Netz linear je Fall etwa 10 s. Netz-Kontakt 1227 s
+  (zwei Lastfälle) und 549 s. Voller Satz 32 min.
+
+**Gefundener Fehler: Bolzenpressung am Netz.**
+- Fehlerbild: Auf jedem unregelmäßigen Netz brach die Lastverteilung mit "Das Moment der Flächenlast
+  stimmt nicht" ab (5,7e-3 relativ, verlangt 1e-6). Der Nachweis am Netz fiel damit bei jedem Bauteil
+  mit Bolzenpressung aus.
+- Ursache: Die belastete Hälfte liegt nicht exakt symmetrisch zum Flächenschwerpunkt.
+- Behoben: Ein Kräftepaar auf der belasteten Hälfte hebt das Restmoment auf (kosinusgewichtet, Summe
+  unverändert). Siehe `tetraeder_fe._ohne_restmoment`; im Voxelmodell gleich in `fem.lasten.knotenkraefte`.
+  Greift erst über der Rundung (1e-9).
+- Seitdem stimmt der Fall auch gegen CalculiX (1e-7).
+- Konzeptänderung zur Freigabe vorgelegt.
+
+**Befunde über CalculiX (für künftige Gegenproben).**
+- `RF` ist die innere Knotenkraft K u. Last am selben Knoten wird nicht abgezogen; die Summe über alle
+  Knoten ist null.
+- Mit `*ORIENTATION` stehen Spannungen in den Werkstoffachsen.
+- GAPUNI:
+  - Steifigkeit 1e9 bricht bei voller Last ab ("too many cutbacks"); 1e7 trifft die Kontaktmenge.
+  - Bei einem Tausendstel der Last legt CalculiX falsche Knoten an (170 statt 133). Die Toleranzen sind
+    offenbar absolut.
+
+**Annahmen und Grenzen.**
+- Symmetrie wirkt nur auf den Entwurf, nicht auf das FE-Modell.
+- Federn am Netz kann CalculiX in dieser Form nicht nachbilden.
+- Festigkeitskriterium und Auswertung brauchen Versuche.
+- [A] Die Platte deckt die Rechenwege ab. Die Geometrie echter Bauteile ändert sie nicht.
+
+**Aufräumen.**
+- `spikes/kontakt_calculix.py` gelöscht; der Eichsatz deckt ihn ab.
+- `spikes/nachweis_calculix_gegenprobe.py` nutzt jetzt den gemeinsamen Schreiber statt eigener Kopien
+  von C3D10-Zuordnung, Spannungsreihenfolge und Eingabedatei.
+- `calculix.schreibe_inp` ist auf `schreibe_modell` umgestellt.

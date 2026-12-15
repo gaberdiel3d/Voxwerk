@@ -556,6 +556,18 @@ def knotenkraefte(
                 "Für die Bolzenpressung wird die Bohrungsachse gebraucht; es wurde keine übergeben."
             )
         aus_kraft = bolzenpressung(koordinaten, kraft, achse) if np.any(kraft) else 0.0
+        if np.any(kraft):
+            # Die belastete Hälfte liegt auf dem Gitter nicht immer symmetrisch zum Schwerpunkt;
+            # das Restmoment hebt ein Kräftepaar auf der belasteten Hälfte auf (wie am Netz,
+            # `validation.tetraeder_fe._ohne_restmoment`, dort mit der Begründung).
+            relativ = koordinaten - koordinaten.mean(axis=0)
+            rest = np.cross(relativ, aus_kraft).sum(axis=0)
+            massstab = float(np.linalg.norm(kraft)) * float(np.abs(relativ).max())
+            if float(np.linalg.norm(rest)) > TOLERANZ * massstab:
+                gewicht = bolzengewicht(koordinaten, kraft, achse)
+                aus_kraft = aus_kraft + gewicht[:, None] * kraeftepaar_feld(
+                    koordinaten, -rest, gewichte=gewicht
+                )
     else:
         raise ValueError(
             f"Unbekannte Verteilung '{verteilung}'. Möglich sind 'gleichmaessig' und "
