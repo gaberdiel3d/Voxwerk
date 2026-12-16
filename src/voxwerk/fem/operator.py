@@ -483,6 +483,12 @@ class FEOperator:
         Muster; nach der Schleife entstehen neun davon.
         """
         neu = copy.copy(self)
+        # **Eigenes Kontaktgedächtnis** (16.12.2026): Die flache Kopie teilte es; jede Rechnung
+        # mit dem neuen Operator schrieb in das der Vorlage. So überschrieb die Prüfung des vollen
+        # Entwurfsraums die Kontaktmenge des optimierten Teils, und der Nachweis am Netz begann
+        # bei der falschen (11 statt 7 Lösungen, U-Halter). Die Kopie beginnt bei der Vorlage.
+        neu._kontakt_gedaechtnis = dict(self._kontakt_gedaechtnis)
+        neu._kontakt_zugrest = {}
         neu.konstitutivmatrix = np.asarray(konstitutivmatrix, dtype=np.float64)
         neu.elementmatrix = elementsteifigkeit(konstitutivmatrix, self.gitter.h_mm)
         neu._mit_lagern = self._mit_lagern.mit_elementmatrix(neu.elementmatrix)

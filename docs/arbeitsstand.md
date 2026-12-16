@@ -13531,3 +13531,62 @@ bleibenden; eine Schwelle trennt sie nicht. Die Anfangsmenge aus dem Voxelmodell
   Übersetzung: 364 und 100 bestanden, 24 übersprungen. Neu sind
   `TestGrobeZwischenloesungen` (4), `TestToleranzJeLoesung` (2), Vorrat-Tests (2); geändert ist
   `test_iterativ_mit_startvektor_gleich_direkt` (zählt Aufbauten und Toleranzen). ruff sauber.
+
+### Bolzenkontakt: Anfangsmengen ausdrücklich, Original vorab vernetzt, Vollraum nur „mittel“ (16.12.2026)
+
+**Anlass.** Ein Gesamtlauf mit leerem Zwischenspeicher (U-Halter 1,2 mm, Weg B) brauchte 7152 s; davon die
+Spannung am Original 2678 s (9 Kontaktlösungen, 21,3 GB). Eine Analyse von Codex nannte dazu einen Fehler, den die
+Durchsicht am Code bestätigte.
+
+**Fehler (behoben).** `FEOperator.mit_werkstoff` machte eine flache Kopie und teilte so das Kontaktgedächtnis
+(`_kontakt_gedaechtnis`, `_kontakt_zugrest`) mit der Vorlage. Jede Werkstoffkopie (Festigkeitsprüfung, voller
+Entwurfsraum) schrieb in das der Vorlage; die Prüfung des vollen Entwurfsraums lief vor `_kontakt_anfang` und
+überschrieb so die Menge des optimierten Teils. Der Nachweis am Netz begann bei der Menge des vollen Blocks
+(11 statt 7 Lösungen), und die Warnung „Am Bolzenlager bleiben … N Zug“ konnte den Zug des vollen Blocks melden.
+Das Ergebnis war nicht falsch (die Kontaktlösung ist eindeutig), nur langsamer.
+- Die Kopie hat jetzt ein eigenes Gedächtnis (beginnt bei dem der Vorlage).
+- `Festigkeitspruefung.kontaktmengen` (entscheidende Stufe, je Lastfallnummer) und `kontakt_zugrest` (über alle
+  Stufen) werden ausdrücklich zurückgegeben; `_kontakt_anfang(aufgabe, mengen)` nimmt Mengen statt eines Operators.
+
+**Neu.**
+- Das Original beginnt bei der Kontaktmenge des vollen Entwurfsraums. Sie liegt im Vollraum-Zwischenspeicher
+  (`kontakt_<nummer>`). Einem Eintrag von vorher fehlt sie; bei Bolzenkontakt wird er dann einmal neu gerechnet.
+  Der Knopf „Spannung am Original“ nimmt sie ebenfalls von dort.
+- Das Netz des Originals entsteht ab dem Start in einem eigenen Prozess (`_starte_original_netz`), wenn das
+  Original nicht im Zwischenspeicher liegt. `rechne_projekt` hat dafür einen Aufräumstapel (`_mit_aufraeumen`),
+  der den Prozess auf jedem Weg hinaus beendet.
+- Der volle Entwurfsraum rechnet nur die Stufe „mittel“ (`pruefe_festigkeit(stufen=...)`). Gebraucht werden nur die
+  Auslastung „vorher“ und das Spannungsbild. Eine nicht gerechnete Stufe abzufragen ist ein Fehler, keine Null.
+
+**Verworfen (Nutzer).** Die Streben-Runden mit der Kontaktmenge des Hauptlaufs zu beginnen, änderte das Ergebnis:
+Runde 1 mit 7 statt 6 Iterationen, Nachgiebigkeit 1691,70 statt 1690,92 N·mm, eine Startinsel mehr für den Slicer.
+Je Iteration war es nicht schneller. Zurückgenommen.
+
+**Gemessen** (Gesamtlauf, leerer Zwischenspeicher, vorher mit dem Streben-Anfang gemessen; der ist zurückgenommen,
+die Streben-Zeile gilt also für den vorigen Stand):
+
+| Phase | vorher | nachher |
+|---|---|---|
+| Optimierung | 2102 s | 2140 s (+38 s durch das parallele Vernetzen) |
+| Streben | 525 s | (341 s, eine Runde; zurückgenommen) |
+| Festigkeit | 416 s | 441 s; darin Vollraum 111 → 75 s |
+| Nachweis am Netz | 1395 s, 11 Lösungen | 1009 s, 7 Lösungen |
+| Spannung am Original | 2678 s, 9 Lösungen | 1823 s, 7 Lösungen, Netz schon fertig |
+| Gesamt | 7152 s | 5791 s |
+
+- Spitze 21,0 GB wie vorher; sie entsteht beim AMG-Aufbau des Originals (Einzelmessung: 20,5 GB, 5,93 Mio.
+  Freiheitsgrade, 495 Mio. Einträge). Optimierung 4,95 → 6,82 GB (Vernetzer daneben 2,4 GB).
+- Original je Kontaktmenge (Einzelmessung): Matrix 14 s, AMG 131–155 s, CG 37–137 s, Rest rund 46 s.
+- Optimierung bitgleich (1680,2648 N·mm); Vollraum 0,435 wie vorher.
+
+**Befund: Netzrauschen im Nachweis.** fTetWild liefert aus derselben STL verschiedene Netze (428.897, 440.179,
+452.646 Tetraeder). Die Auslastung am Netz lag am selben Bauteil bei 0,935, 0,994 und 0,949, beim Original bei
+0,547 und 0,561. Der Nachweis ist ohnehin als ungeeicht ausgewiesen; die Streuung ist größer als erwartet.
+
+**Offen.** Ein Löserfehler im Nachweis (CG nach 2000 Schritten nicht konvergiert, Residuum 917) trat einmal an einem
+Netz auf, das ein Messskript erzwungen hatte (Vernetzen im Hauptprozess nach Absturz des Unterprozesses). An zwei
+weiteren Netzen nicht wieder. Ursache unbekannt [A]: einzelnes schlechtes Netz oder grobe Zwischenlösung.
+
+**Durchsicht.**
+- Richtigkeit: volle Suite vor dem Zurücknehmen 6213 bestanden, 26 übersprungen, 1 fehlende Übersetzung (behoben);
+  nach dem Zurücknehmen betroffene Tests 102 bestanden. Neue Tests scheitern am alten Code (Gegenprobe). ruff sauber.

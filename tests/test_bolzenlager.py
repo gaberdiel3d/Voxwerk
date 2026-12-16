@@ -344,6 +344,69 @@ class TestKontakt:
             mit.loese(s, f, verfahren="direkt"), u, rtol=0, atol=1e-12 * np.abs(u).max()
         )
 
+    def test_mit_werkstoff_teilt_das_kontaktgedaechtnis_nicht(self, ordner):
+        """16.12.2026: Die flache Kopie teilte das Gedächtnis; die Prüfung des vollen
+        Entwurfsraums überschrieb so die Kontaktmenge des optimierten Teils."""
+        a = _kontaktaufgabe(ordner).aufgabe
+        c = steifigkeit(a.material.steifigkeit)
+        vorlage = FEOperator(
+            a.gitter,
+            c,
+            a.gesperrte_dofs,
+            kontakt=a.bolzenkontakt,
+            aktiv=~a.zonen.leer,
+            schraeg=a.schraeg,
+        )
+        s = simp_skalierung(np.ones(a.gitter.nel))
+        vorlage.loese(s, a.lastfaelle[0].kraft_N, verfahren="direkt")
+        gemerkt = vorlage.kontaktmenge(0)
+        kopie = vorlage.mit_werkstoff(0.5 * c)
+        assert np.array_equal(kopie.kontaktmenge(0), gemerkt)  # beginnt bei der Vorlage
+        kopie.merke_kontaktmenge(0, ~gemerkt)
+        assert np.array_equal(vorlage.kontaktmenge(0), gemerkt)
+        assert vorlage.kontakt_zugrest() == 0.0
+
+    def test_festigkeit_nennt_ihre_kontaktmengen_und_laesst_die_vorlage(self, ordner):
+        from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE, pruefe_festigkeit
+
+        a = _kontaktaufgabe(ordner, ZWEI_LASTFAELLE).aufgabe
+        c = steifigkeit(a.material.steifigkeit)
+        vorlage = FEOperator(
+            a.gitter,
+            c,
+            a.gesperrte_dofs,
+            kontakt=a.bolzenkontakt,
+            aktiv=~a.zonen.leer,
+            schraeg=a.schraeg,
+        )
+        pruefung = pruefe_festigkeit(a, np.ones(a.gitter.nel), verfahren="direkt", vorlage=vorlage)
+        assert vorlage.kontaktmenge(0) is None and vorlage.kontaktmenge(1) is None
+        mengen = pruefung.kontaktmengen
+        assert sorted(mengen) == sorted(f.nummer for f in a.lastfaelle)
+        unten, oben = (mengen[f.nummer] for f in a.lastfaelle)
+        assert 0 < unten.sum() < unten.size and not np.array_equal(unten, oben)
+        # Die Mengen sind die der entscheidenden Stufe: Mit ihr als Anfang steht der Kontakt sofort.
+        werkstoff = a.material.mit_streuung(ENTSCHEIDENDE_STUFE)
+        op = FEOperator(
+            a.gitter,
+            steifigkeit(werkstoff.steifigkeit),
+            a.gesperrte_dofs,
+            kontakt=a.bolzenkontakt,
+            aktiv=~a.zonen.leer,
+            schraeg=a.schraeg,
+        )
+        op.merke_kontaktmenge(0, unten)
+        op.loese(simp_skalierung(np.ones(a.gitter.nel)), a.lastfaelle[0].kraft_N, "direkt")
+        assert np.array_equal(op.kontaktmenge(0), unten)
+
+    def test_ohne_kontakt_keine_kontaktmengen(self, ordner):
+        from voxwerk.strength.pruefung import pruefe_festigkeit
+
+        lager = [_loch(m, n) for m, n in ((LOCH_LINKS, "a"), (LOCH_RECHTS, "b"))]
+        a = baue_aufgabe(_konfiguration(ordner, lager)).aufgabe
+        pruefung = pruefe_festigkeit(a, np.ones(a.gitter.nel), verfahren="direkt")
+        assert pruefung.kontaktmengen is None and pruefung.kontakt_zugrest == 0.0
+
     def test_zwei_lastfaelle_zwei_kontaktseiten(self, ordner):
         from voxwerk.optimize.lauf import baue_funktionale
 
@@ -382,3 +445,58 @@ class TestKontakt:
             for i, d in enumerate(werte.d_festigkeit):
                 num = (wa.festigkeit[i].wert - wb.festigkeit[i].wert) / (2 * h)
                 assert d[k] == pytest.approx(num, rel=1e-4, abs=1e-9)
+
+
+class TestAnfangAmNetz:
+    """Woher der Bolzenkontakt am Netz seinen Anfang nimmt (16.12.2026)."""
+
+    def test_der_anfang_kommt_aus_den_mengen_je_lastfallnummer(self, ordner):
+        from voxwerk.projekt import _kontakt_anfang
+
+        a = _kontaktaufgabe(ordner, ZWEI_LASTFAELLE).aufgabe
+        n = a.bolzenkontakt.knoten.size
+        mengen = {f.nummer: np.arange(n) % (i + 2) == 0 for i, f in enumerate(a.lastfaelle)}
+        anfang = _kontakt_anfang(a, mengen)
+        punkte = a.gitter.knotenkoordinaten()[a.bolzenkontakt.knoten]
+        assert sorted(anfang) == sorted(mengen)
+        for nummer, (xyz, menge) in anfang.items():
+            np.testing.assert_array_equal(xyz, punkte)
+            np.testing.assert_array_equal(menge, mengen[nummer])
+        assert _kontakt_anfang(a, None) is None
+
+    def test_das_original_beginnt_bei_der_menge_des_vollen_raums(self, ordner, monkeypatch):
+        from voxwerk import projekt
+        from voxwerk.validation import vollraumspeicher
+        from voxwerk.validation.am_netz import Netznachweis
+
+        pfad = ordner / "original_anfang.yaml"
+        pfad.write_text(
+            konfigurationstext(lager=ZWEI_BOLZEN, kraefte=KRAFT_STIRN, geschuetzt=[]),
+            encoding="utf-8",
+        )
+        a = baue_aufgabe(lies_konfiguration(pfad)).aufgabe
+        menge = np.arange(a.bolzenkontakt.knoten.size) % 3 == 0
+        nummer = a.lastfaelle[0].nummer
+        vollraumspeicher.speichere_vollraum(
+            vollraumspeicher.schluessel_vollraum(a), kontaktmengen={nummer: menge}
+        )
+        gesehen = []
+
+        def ersatz(*args, spannungsfeld=None, **kwargs):
+            gesehen.append(kwargs.get("kontakt_anfang"))
+            spannungsfeld.update(
+                knoten=np.eye(4, 3), tetraeder=np.array([[0, 1, 2, 3]]), werte=np.ones(1)
+            )
+            return Netznachweis(
+                nachgiebigkeit_netz=1.0,
+                auslastung_netz=0.1,
+                tetraeder=1,
+                freiheitsgrade=12,
+                elementgroesse_mm=2.0,
+                sekunden=0.1,
+            )
+
+        monkeypatch.setattr(projekt, "nachweis_am_netz", ersatz)
+        projekt.rechne_original_spannung(pfad, melde=lambda _z: None)
+        assert len(gesehen) == 1 and sorted(gesehen[0]) == [nummer]
+        np.testing.assert_array_equal(gesehen[0][nummer][1], menge)

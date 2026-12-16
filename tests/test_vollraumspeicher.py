@@ -72,6 +72,23 @@ class TestAblegenUndLesen:
         assert aus["auslastung"] == 0.25
         np.testing.assert_array_equal(aus["von_mises"], bild)
 
+    def test_kontaktmengen_kommen_je_lastfall_zurueck(self):
+        """Die Kontaktmengen des vollen Raums sind der Anfang für das Original am Netz."""
+        s = "c" * 64
+        mengen = {1: np.array([True, False, True]), 3: np.array([False, False, True])}
+        vs.speichere_vollraum(s, auslastung=0.5, kontaktmengen=mengen)
+        aus = vs.lade_vollraum(s)
+        assert sorted(aus["kontaktmengen"]) == [1, 3]
+        for nummer, menge in mengen.items():
+            assert aus["kontaktmengen"][nummer].dtype == bool
+            np.testing.assert_array_equal(aus["kontaktmengen"][nummer], menge)
+        assert aus["auslastung"] == 0.5
+
+    def test_ohne_kontakt_keine_kontaktmengen(self):
+        s = "d" * 64
+        vs.speichere_vollraum(s, auslastung=0.5, kontaktmengen=None)
+        assert "kontaktmengen" not in vs.lade_vollraum(s)
+
     def test_eine_kaputte_datei_heisst_nicht_da(self):
         s = "b" * 64
         vs.speicherordner().mkdir(parents=True, exist_ok=True)

@@ -38,6 +38,9 @@ VERSION = 2  # 2: Festigkeitsprüfung mit PRUEFTOLERANZ (29.11.2026)
 """Erhöhen, wenn sich ändert, wie der volle Entwurfsraum gerechnet wird (Festigkeitsprüfung,
 Löser, Spannungsbild); alte Einträge gelten dann als nicht da."""
 
+_KONTAKT = "kontakt_"
+"""Vorsilbe der Kontaktmengen in der Datei, dahinter die Lastfallnummer."""
+
 MAX_EINTRAEGE = 8
 """So viele Einträge bleiben liegen (je rund 4 bis 10 MB). Der älteste geht zuerst."""
 
@@ -110,8 +113,9 @@ def schluessel_vollraum(aufgabe: Any) -> str:
 def lade_vollraum(schluessel: str) -> dict[str, Any]:
     """Was zu diesem Schlüssel abgelegt ist; ein leeres Wörterbuch, wenn nichts (Fehler = nichts).
 
-    Mögliche Einträge: ``nachgiebigkeit`` (float), ``auslastung`` (float) und ``von_mises``
-    (Form (nel,), MPa).
+    Mögliche Einträge: ``nachgiebigkeit`` (float), ``auslastung`` (float), ``von_mises``
+    (Form (nel,), MPa) und mit Bolzenkontakt ``kontaktmengen`` (je Lastfallnummer die
+    stillstehende Kontaktmenge, bool; der Anfang für das Original am Netz).
     """
     datei = speicherordner() / f"{schluessel}.npz"
     try:
@@ -126,18 +130,30 @@ def lade_vollraum(schluessel: str) -> dict[str, Any]:
                         aus[name] = wert
             if "von_mises" in d.files:
                 aus["von_mises"] = np.asarray(d["von_mises"], dtype=np.float64)
+            mengen = {
+                int(name.removeprefix(_KONTAKT)): np.asarray(d[name], dtype=bool)
+                for name in d.files
+                if name.startswith(_KONTAKT)
+            }
+            if mengen:
+                aus["kontaktmengen"] = mengen
         return aus
     except (OSError, ValueError, KeyError, EOFError, RuntimeError):
         return {}
 
 
 def speichere_vollraum(schluessel: str, **werte: Any) -> None:
-    """Ergänzt den Eintrag um `werte` und räumt auf. Ein Schreibfehler ist kein Fehler des Laufs."""
+    """Ergänzt den Eintrag um `werte` und räumt auf. Ein Schreibfehler ist kein Fehler des Laufs.
+
+    ``kontaktmengen`` ist ein Wörterbuch Lastfallnummer -> Menge (wie `lade_vollraum` es gibt).
+    """
     ordner = speicherordner()
     try:
         ordner.mkdir(parents=True, exist_ok=True)
         alt = lade_vollraum(schluessel)
         neu = {**alt, **{k: v for k, v in werte.items() if v is not None}}
+        mengen = neu.pop("kontaktmengen", None) or {}
+        neu.update({f"{_KONTAKT}{int(n)}": np.asarray(m, dtype=bool) for n, m in mengen.items()})
         ziel = ordner / f"{schluessel}.npz"
         hilfe = ordner / f"{schluessel}.tmp.npz"
         np.savez_compressed(hilfe, **{k: np.asarray(v) for k, v in neu.items()})

@@ -504,8 +504,12 @@ def pruefe_vollen_entwurfsraum(
     *,
     mit_spannungsbild: bool = False,
 ) -> Festigkeitspruefung:
-    """Festigkeit und optional das Spannungsbild des vollen Entwurfsraums."""
-    from voxwerk.strength.pruefung import pruefe_festigkeit
+    """Festigkeit und optional das Spannungsbild des vollen Entwurfsraums.
+
+    **Nur die entscheidende Stufe** (16.12.2026): Gebraucht werden die Auslastung „vorher“ und
+    das Spannungsbild, beide von „mittel“; die anderen beiden Rechnungen las niemand.
+    """
+    from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE, pruefe_festigkeit
 
     return pruefe_festigkeit(
         aufgabe,
@@ -513,6 +517,7 @@ def pruefe_vollen_entwurfsraum(
         verfahren=verfahren,
         vorlage=vorlage,
         mit_spannungsbild=mit_spannungsbild,
+        stufen=(ENTSCHEIDENDE_STUFE,),
     )
 
 

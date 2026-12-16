@@ -2921,6 +2921,12 @@ VORLAGEN: dict[str, str] = {
     "Die Stufe muss eine von {0} sein, angegeben ist '{1}'.": (
         "The stage must be one of {0}, given is '{1}'."
     ),
+    "Die Stufe '{0}' wurde nicht gerechnet, nur {1}.": (
+        "The stage '{0}' was not computed, only {1}."
+    ),
+    "Die Stufen müssen aus {0} sein und '{1}' enthalten, angegeben ist {2}.": (
+        "The stages must be from {0} and include '{1}', given is {2}."
+    ),
     (
         "Die Festigkeit ist überschritten: Auslastung {0} im Lastfall {1} bei "
         "({2}, {3}, {4}) mm, führende Mode {5}. Die Grenze ist 1,0 "

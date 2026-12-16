@@ -308,6 +308,41 @@ class TestFehlerbehandlung:
             pruefung.auslastung("mittelpraechtig")
 
 
+class TestNurDieEntscheidendeStufe:
+    """Der volle Entwurfsraum braucht nur „mittel“ (Auslastung „vorher“, Spannungsbild).
+
+    16.12.2026: Gerechnet wurden alle drei Stufen, zwei davon las niemand.
+    """
+
+    def test_dieselbe_auslastung_wie_mit_allen_stufen(self):
+        aufgabe = zugblock(5.0, werkstoff=profil(Streuung(Zt=0.2, S=0.2, G13=0.1)))
+        alle = pruefe_festigkeit(aufgabe, np.ones(2 * 2 * 7), verfahren="direkt")
+        eine = pruefe_festigkeit(
+            aufgabe, np.ones(2 * 2 * 7), verfahren="direkt", stufen=("mittel",)
+        )
+        assert eine.auslastung() == pytest.approx(alle.auslastung(), rel=1e-12)
+        assert eine.nachgiebigkeit == pytest.approx(alle.nachgiebigkeit, rel=1e-12)
+        assert {b.stufe for b in eine.befunde} == {"mittel"}
+
+    def test_eine_nicht_gerechnete_stufe_ist_ein_fehler_keine_null(self):
+        eine = pruefe_festigkeit(zugblock(5.0), np.ones(2 * 2 * 7), stufen=("mittel",))
+        with pytest.raises(ValueError, match="nicht gerechnet"):
+            eine.auslastung("niedrig")
+        with pytest.raises(ValueError, match="nicht gerechnet"):
+            _ = eine.bereich
+
+    @pytest.mark.parametrize("stufen", [(), ("niedrig",), ("mittel", "mittelpraechtig")])
+    def test_ohne_die_entscheidende_oder_mit_unbekannter_stufe_abgelehnt(self, stufen):
+        with pytest.raises(ValueError, match="Stufe"):
+            pruefe_festigkeit(zugblock(5.0), np.ones(2 * 2 * 7), stufen=stufen)
+
+    def test_der_volle_entwurfsraum_rechnet_nur_mittel(self):
+        from voxwerk.optimize.nachrechnung import pruefe_vollen_entwurfsraum
+
+        voll = pruefe_vollen_entwurfsraum(zugblock(5.0))
+        assert {b.stufe for b in voll.befunde} == {"mittel"}
+
+
 class TestDieNachgiebigkeitDesBinarisiertenModells:
     """Sie faellt in der Pruefung ohnehin an und wird dort herausgegeben.
 

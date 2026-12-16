@@ -140,6 +140,13 @@ class Festigkeitspruefung:
     """Lastknoten ohne Material (über alle Lastfälle), deren Last umgelegt wurde."""
     von_mises_mpa: np.ndarray | None = field(default=None, repr=False, compare=False)
     """Optionale Hüllkurve der mittleren Materialstufe für das Voxel-Spannungsbild."""
+    kontaktmengen: dict[int, np.ndarray] | None = field(default=None, repr=False, compare=False)
+    """Mit Bolzenkontakt (Weg B): je Lastfallnummer die stillstehende Kontaktmenge der
+    entscheidenden Stufe, sonst None. Der Anfang für den Kontakt am Netz (16.12.2026)."""
+    kontakt_zugrest: float = 0.0
+    """Der größte Zug in N, der über alle Stufen am Bolzen stehen blieb (`kontakt_zugrest`)."""
+    stufen: tuple[str, ...] = STUFEN
+    """Welche Stufen gerechnet sind; nach einer anderen zu fragen ist ein Fehler, keine Null."""
 
     def auslastung(self, stufe: str = ENTSCHEIDENDE_STUFE) -> float:
         """Die hoechste Auslastung dieser Stufe ueber alle Lastfaelle.
@@ -151,6 +158,10 @@ class Festigkeitspruefung:
         if stufe not in STUFEN:
             raise ValueError(
                 f"Die Stufe muss eine von {', '.join(STUFEN)} sein, angegeben ist '{stufe}'."
+            )
+        if stufe not in self.stufen:
+            raise ValueError(
+                f"Die Stufe '{stufe}' wurde nicht gerechnet, nur {', '.join(self.stufen)}."
             )
         werte = [b.wert for b in self.befunde if b.stufe == stufe]
         return max(werte) if werte else 0.0
@@ -315,8 +326,12 @@ def pruefe_festigkeit(
     vorlage: FEOperator | None = None,
     *,
     mit_spannungsbild: bool = False,
+    stufen: tuple[str, ...] = STUFEN,
 ) -> Festigkeitspruefung:
     """Prueft das binarisierte Ergebnis auf Festigkeit, je Lastfall und Stufe.
+
+    `stufen`: welche Materialstufen gerechnet werden, in der Reihenfolge von `STUFEN`; die
+    entscheidende muss dabei sein. Der volle Entwurfsraum braucht nur sie (16.12.2026).
 
     Args:
         aufgabe: Die Aufgabe mit Gitter, Zonen, Lastfaellen und Werkstoff.
@@ -347,6 +362,13 @@ def pruefe_festigkeit(
         )
     if not 0.0 < schwelle < 1.0:
         raise ValueError(f"Die Schwelle muss zwischen 0 und 1 liegen, angegeben ist {schwelle}.")
+    unbekannt = [s for s in stufen if s not in STUFEN]
+    if unbekannt or ENTSCHEIDENDE_STUFE not in stufen:
+        raise ValueError(
+            f"Die Stufen müssen aus {', '.join(STUFEN)} sein und '{ENTSCHEIDENDE_STUFE}' "
+            f"enthalten, angegeben ist {', '.join(stufen) or 'keine'}."
+        )
+    stufen = tuple(s for s in STUFEN if s in stufen)
 
     # **Binarisiert, nicht grau.** Die geschuetzten Zonen tragen immer
     # Material -- sie stehen im Dichtefeld mit 1, aber ein graues Feld aus
@@ -393,7 +415,9 @@ def pruefe_festigkeit(
     # G13, ihre Verschiebungen liegen dicht beieinander. Jede Stufe nach der ersten beginnt bei
     # der Lösung der vorigen; das Ergebnis ändert sich nur im Rahmen der Lösertoleranz.
     vorige: list[np.ndarray] | None = None
-    for stufe in STUFEN:
+    kontaktmengen: dict[int, np.ndarray] | None = None
+    zugrest = 0.0
+    for stufe in stufen:
         werkstoff = aufgabe.material.mit_streuung(stufe)
         # Eigener Operator je Stufe: G13 streut mit, also ist die
         # Konstitutivmatrix -- und damit das Verschiebungsfeld -- anders.
@@ -416,6 +440,13 @@ def pruefe_festigkeit(
             skalierung, lasten, verfahren=verfahren, starts=vorige, toleranz=PRUEFTOLERANZ
         )
         vorige = verschiebungen
+        if operator.kontakt is not None:
+            zugrest = max(zugrest, operator.kontakt_zugrest())
+            if stufe == ENTSCHEIDENDE_STUFE:
+                kontaktmengen = {
+                    lastfall.nummer: operator.kontaktmenge(i)
+                    for i, lastfall in enumerate(aufgabe.lastfaelle)
+                }
         for lastfall, last, u in zip(aufgabe.lastfaelle, lasten, verschiebungen, strict=True):
             nachgiebigkeit = float(last @ u)
             # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
@@ -459,4 +490,7 @@ def pruefe_festigkeit(
         lose_elemente=lose,
         umverteilte_lastknoten=sum(umgelegt),
         von_mises_mpa=None if huellkurve is None else huellkurve * materiell,
+        kontaktmengen=kontaktmengen,
+        kontakt_zugrest=zugrest,
+        stufen=stufen,
     )

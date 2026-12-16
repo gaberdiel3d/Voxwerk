@@ -22,6 +22,8 @@ dieselben Saetze wie vorher.
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import gc
 import json
 import multiprocessing
@@ -31,6 +33,7 @@ from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -1034,7 +1037,18 @@ def rechne_original_spannung(
         melde("Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)")
         return abgelegt
     warnungen: list[str] = []
-    feld = _rechne_original(aufbau.aufgabe, konfiguration, aufbau, warnungen, melde, schluessel)
+    mengen = vollraumspeicher.lade_vollraum(
+        vollraumspeicher.schluessel_vollraum(aufbau.aufgabe)
+    ).get("kontaktmengen")
+    feld = _rechne_original(
+        aufbau.aufgabe,
+        konfiguration,
+        aufbau,
+        warnungen,
+        melde,
+        schluessel,
+        _kontakt_anfang(aufbau.aufgabe, mengen),
+    )
     if not feld:
         raise ValueError(
             " ".join(warnungen) or "Die Spannung am Original ließ sich am Netz nicht berechnen."
@@ -1051,6 +1065,8 @@ def _schreibe_netzspannung(
     warnungen: list,
     melde,
     mit_original: bool = True,
+    original_anfang: dict | None = None,
+    original_vorab=None,
 ) -> None:
     """Legt die Spannung am Tetraedernetz ab (Original und optimiert), für die Spannungsansicht.
 
@@ -1085,7 +1101,14 @@ def _schreibe_netzspannung(
         feld_original = abgelegt
     else:
         feld_original = _rechne_original(
-            aufgabe, konfiguration, aufbau, warnungen, melde, speicherschluessel
+            aufgabe,
+            konfiguration,
+            aufbau,
+            warnungen,
+            melde,
+            speicherschluessel,
+            original_anfang,
+            netz_vorab=original_vorab,
         )
 
     def tripel(feld: dict):
@@ -1101,23 +1124,51 @@ def _schreibe_netzspannung(
         warnungen.append(f"Die Spannung am Netz ließ sich nicht ablegen: {fehler}")
 
 
-def _kontakt_anfang(aufgabe, operator) -> dict | None:
-    """Je Lastfallnummer (Punkte, anliegend) der Bolzenwand, wie der Operator sie zuletzt
-    stillstehend fand (`fem/kontakt.py`), oder None ohne Bolzenkontakt."""
+def _kontakt_anfang(aufgabe, mengen: dict | None) -> dict | None:
+    """Je Lastfallnummer (Punkte, anliegend) der Bolzenwand oder None ohne Bolzenkontakt.
+
+    `mengen`: je Lastfallnummer eine stillstehende Kontaktmenge am Voxelmodell
+    (`Festigkeitspruefung.kontaktmengen`, für das Original die des vollen Entwurfsraums).
+    **Ausdrücklich übergeben** (16.12.2026): Bis dahin kam sie aus dem Gedächtnis des Operators,
+    das alle Werkstoffkopien teilten; die Prüfung des vollen Raums überschrieb es.
+    """
     kontakt = aufgabe.bolzenkontakt
-    if kontakt is None or operator is None:
+    if kontakt is None or not mengen:
         return None
     punkte = aufgabe.gitter.knotenkoordinaten()[kontakt.knoten]
-    anfang = {}
-    for i, lastfall in enumerate(aufgabe.lastfaelle):
-        menge = operator.kontaktmenge(i)
-        if menge is not None:
-            anfang[lastfall.nummer] = (punkte, menge)
+    anfang = {
+        nummer: (punkte, np.asarray(menge, dtype=bool))
+        for nummer, menge in mengen.items()
+        if menge is not None and np.shape(menge) == kontakt.knoten.shape
+    }
     return anfang or None
 
 
-def _rechne_original(aufgabe, konfiguration, aufbau, warnungen: list, melde, schluessel) -> dict:
-    """Die zweite Nachweisrechnung am voll gefüllten Bauraum; legt das Feld ab, wenn sie gelang."""
+def _operator_kontaktmengen(aufgabe, operator) -> dict | None:
+    """Die Kontaktmengen, die der Operator zuletzt stillstehend fand, je Lastfallnummer."""
+    if operator is None or aufgabe.bolzenkontakt is None:
+        return None
+    return {
+        lastfall.nummer: operator.kontaktmenge(i) for i, lastfall in enumerate(aufgabe.lastfaelle)
+    }
+
+
+def _rechne_original(
+    aufgabe,
+    konfiguration,
+    aufbau,
+    warnungen: list,
+    melde,
+    schluessel,
+    kontakt_anfang=None,
+    netz_vorab=None,
+) -> dict:
+    """Die zweite Nachweisrechnung am voll gefüllten Bauraum; legt das Feld ab, wenn sie gelang.
+
+    `kontakt_anfang` (`_kontakt_anfang` aus den Mengen des vollen Entwurfsraums): der Anfang
+    des Bolzenkontakts am Netz; ohne ihn beginnt er bei allen anliegend. `netz_vorab`: das Netz
+    aus `_starte_original_netz`; ohne es wird hier vernetzt.
+    """
     feld_original: dict = {}
     try:
         melde("  Spannung am Original (zweite Rechnung am Netz) ...")
@@ -1134,6 +1185,8 @@ def _rechne_original(aufgabe, konfiguration, aufbau, warnungen: list, melde, sch
                 auslastung_voxel=None,
                 melde=melde,
                 spannungsfeld=feld_original,
+                kontakt_anfang=kontakt_anfang,
+                netz_vorab=netz_vorab,
             )
         if not ergebnis.gelaufen:
             feld_original = {}
@@ -1351,6 +1404,53 @@ def _schnellanalyse_befund(pfad, konfiguration, aufgabe, festigkeit):
     return Schnellanalysebefund("passt", analyse, ziel, gemessen, faktor)
 
 
+def _mit_aufraeumen(funktion: Callable[..., int]) -> Callable[..., int]:
+    """Gibt `funktion` einen eigenen Aufräumstapel (`aufraeumen`), der auf jedem Weg hinaus
+    abgearbeitet wird, auch bei einer Ausnahme: für Hintergrundprozesse, die ein Lauf früh startet
+    und erst spät (oder nie) abholt."""
+
+    @functools.wraps(funktion)
+    def huelle(*args: Any, **kwargs: Any) -> int:
+        with contextlib.ExitStack() as aufraeumen:
+            return funktion(*args, aufraeumen=aufraeumen, **kwargs)
+
+    return huelle
+
+
+def _vernetze_original(voxelkante_mm: float, stl: bytes) -> tuple[np.ndarray, np.ndarray, str]:
+    """Im eigenen Prozess: das Netz des Originals aus den Bytes seiner STL.
+
+    Wie `vernetze_fuer_nachweis`; die Bytes statt eines Pfads, damit kein Ordner des Laufs den
+    Prozess überleben muss.
+    """
+    with tempfile.TemporaryDirectory(prefix="so_original_vorab_") as ordner:
+        pfad = Path(ordner) / "original.stl"
+        pfad.write_bytes(stl)
+        return vernetze_fuer_nachweis(voxelkante_mm, str(pfad))
+
+
+def _starte_original_netz(konfiguration, aufbau, aufraeumen: contextlib.ExitStack):
+    """Startet das Netz des Originals in einem eigenen Prozess; ein Future oder None.
+
+    **Warum ab dem Start** (16.12.2026): Das Original hängt nicht vom Ergebnis ab, sein Netz also
+    auch nicht. Gemessen am U-Halter: fTetWild 299 s für 1,42 Mio. Tetraeder, bisher in der Reihe
+    nach dem Nachweis. fTetWild nutzt rund 1,7 Kerne (`vernetze_fuer_nachweis`). None, wenn das
+    Original schon im Zwischenspeicher liegt oder fTetWild fehlt; dann vernetzt, wer es braucht.
+    """
+    if ftetwild_benutzbar() is not None:
+        return None
+    schluessel = original_schluessel(konfiguration, aufbau)
+    if schluessel is not None and netzspeicher.lade_original(schluessel) is not None:
+        return None
+    stl = aufbau.system.netz_hin(aufbau.geometrie.netz).export(file_type="stl")
+    hintergrund = ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn")
+    )
+    aufraeumen.callback(hintergrund.shutdown, wait=False, cancel_futures=True)
+    return hintergrund.submit(_vernetze_original, aufbau.aufgabe.gitter.h_mm, stl)
+
+
+@_mit_aufraeumen
 def rechne_projekt(
     konfigurationsdatei: str | Path,
     ausgabe: str | Path | None = None,
@@ -1367,8 +1467,11 @@ def rechne_projekt(
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
     fertigstellen_aus: str | Path | None = None,
+    aufraeumen: contextlib.ExitStack,
 ) -> int:
     """Rechnet ein Projekt von der Konfiguration bis zum Bericht.
+
+    `aufraeumen` gibt `_mit_aufraeumen` dazu; Aufrufer übergeben es nicht.
 
     `kein_original`: rechnet die „Spannung am Original“ am Netz nicht (die zweite Nachweisrechnung
     am voll gefüllten Bauraum). Das spart etwa so viel Zeit wie der Nachweis am optimierten Teil und
@@ -1428,6 +1531,11 @@ def rechne_projekt(
     melde(f"  Rechenkern:     {kern_info(waehle_kern('automatisch'))}")
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
+    original_vorab = (
+        _starte_original_netz(konfiguration, aufbau, aufraeumen)
+        if stuetzmodus is None and not kein_nachweis and not kein_original
+        else None
+    )
     kennung = _kennung(pfad, aufbau, konfiguration)
     # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze. Adaptive
     # beta-Fortsetzung nach der Umschaltung (10.12.2026, `Konstanten.beta_adaptiv`).
@@ -1839,17 +1947,29 @@ def rechne_projekt(
     # nachher" kein Vergleich, sondern eine Verwechslungsgefahr.
     vorher_auslastung = None
     originalbild = None
+    vollraum_kontakt = None
     if festigkeit is not None:
         try:
-            if "auslastung" in vollraum and "von_mises" in vollraum:
+            # Mit Bolzenkontakt gehören die Kontaktmengen dazu (Anfang des Originals am Netz);
+            # einem Eintrag von vor dem 16.12.2026 fehlen sie, dann wird einmal neu gerechnet.
+            if (
+                "auslastung" in vollraum
+                and "von_mises" in vollraum
+                and (aufgabe.bolzenkontakt is None or "kontaktmengen" in vollraum)
+            ):
                 vorher_auslastung = vollraum["auslastung"]
                 originalbild = vollraum["von_mises"]
+                vollraum_kontakt = vollraum.get("kontaktmengen")
             else:
                 voll = pruefe_vollen_entwurfsraum(aufgabe, vorlage=vorlage, mit_spannungsbild=True)
                 vorher_auslastung = voll.auslastung()
                 originalbild = voll.von_mises_mpa
+                vollraum_kontakt = voll.kontaktmengen
                 vollraumspeicher.speichere_vollraum(
-                    vollraum_schluessel, auslastung=vorher_auslastung, von_mises=originalbild
+                    vollraum_schluessel,
+                    auslastung=vorher_auslastung,
+                    von_mises=originalbild,
+                    kontaktmengen=vollraum_kontakt,
                 )
         except RuntimeError as fehler:
             melde(f"  Auslastung 'vorher' nicht bestimmbar: {fehler}")
@@ -1884,10 +2004,23 @@ def rechne_projekt(
     # Hauptlaufs neben jedem Durchlauf der Nachrechnung (gemessen 10.12.2026: 17,7 GB je Million
     # Elemente in der Nachrechnung gegen 4,8 in der Schleife).
     # Die Kontaktmengen am Bolzen (Weg B) sind klein; sie geben dem Nachweis am Netz den Anfang.
-    kontakt_anfang = _kontakt_anfang(aufgabe, vorlage)
-    if vorlage is not None and vorlage.kontakt_zugrest() > 0.0:
+    # Am Netz beginnt der Kontakt bei den Mengen des binarisierten Teils (Festigkeitsprüfung,
+    # entscheidende Stufe), ohne sie bei denen der Optimierung; das Original bei denen des
+    # vollen Entwurfsraums.
+    kontakt_anfang = _kontakt_anfang(
+        aufgabe,
+        festigkeit.kontaktmengen
+        if festigkeit is not None and festigkeit.kontaktmengen
+        else _operator_kontaktmengen(aufgabe, vorlage),
+    )
+    original_anfang = _kontakt_anfang(aufgabe, vollraum_kontakt)
+    zugrest = max(
+        0.0 if vorlage is None else vorlage.kontakt_zugrest(),
+        0.0 if festigkeit is None else festigkeit.kontakt_zugrest,
+    )
+    if zugrest > 0.0:
         warnungen.append(
-            f"Am Bolzenlager bleiben {vorlage.kontakt_zugrest():.3g} N Zug stehen: Ohne sie wäre "
+            f"Am Bolzenlager bleiben {zugrest:.3g} N Zug stehen: Ohne sie wäre "
             "das Bauteil frei beweglich. Die Lagerung hängt an einem Bolzen, der zieht; bitte "
             "die Lager prüfen."
         )
@@ -2004,6 +2137,8 @@ def rechne_projekt(
                 warnungen,
                 melde,
                 mit_original=not kein_original,
+                original_anfang=original_anfang,
+                original_vorab=original_vorab,
             )
         hoeher = nachweis.abweichung_auslastung
         if nachweis.gelaufen and hoeher is not None and hoeher > 0.0:
