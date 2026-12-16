@@ -625,8 +625,43 @@ gemessen].
 """
 
 
-def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
+def _drehe_elementmatrizen(
+    matrizen: np.ndarray, freiheitsgrade: np.ndarray, stelle: np.ndarray, vektoren: np.ndarray
+) -> None:
+    """R^T K_e R an Ort und Stelle für die Elemente mit gedrehten Punkten.
+
+    R ist blockdiagonal: je Punkt des Elements sein 3x3-System aus `vektoren` (über `stelle`,
+    -1 = ungedreht, dann die Einheit). Die Freiheitsgrade eines Punkts liegen zu dritt
+    nebeneinander (3p, 3p+1, 3p+2), wie `_Muster.addiere` es voraussetzt.
+    """
+    nb, n = freiheitsgrade.shape
+    m = n // 3
+    je_punkt = stelle[freiheitsgrade[:, 0::3] // 3]  # (nb, m)
+    betroffen = np.flatnonzero((je_punkt >= 0).any(axis=1))
+    if not betroffen.size:
+        return
+    r = np.broadcast_to(np.eye(3), (betroffen.size, m, 3, 3)).copy()
+    wo = je_punkt[betroffen]
+    gedreht = wo >= 0
+    r[gedreht] = vektoren[wo[gedreht]]
+    k = matrizen[betroffen].reshape(betroffen.size, m, 3, m, 3)
+    matrizen[betroffen] = np.einsum("bpca,bpcqd,bqde->bpaqe", r, k, r, optimize=True).reshape(
+        betroffen.size, n, n
+    )
+
+
+def steifigkeitsmatrix(
+    basis: Basis,
+    c_matrix: np.ndarray,
+    drehung: tuple[np.ndarray, np.ndarray] | None = None,
+) -> Any:
     """Baut die Steifigkeitsmatrix fuer die angegebene Konstitutivmatrix.
+
+    `drehung` (Punkte, Systeme (m, 3, 3)): die Matrix im gedrehten System T^T K T mit
+    u_p = V_p u'_p an diesen Punkten (`drehung_der_sperren`). **Im Zusammenbau** statt danach
+    (16.12.2026): `T^T K T` waren zwei Produkte über die ganze Matrix und eine Umwandlung; am
+    Original des U-Halters (5,9 Mio. Freiheitsgrade) rund 25 s je Kontaktmenge. Gedreht werden nur
+    die Elemente an diesen Punkten; gleich bis auf Rundung (Test: relativ unter 1e-12).
 
     Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit eps in der
     Voigt-Reihenfolge des Projekts. Je Tetraeder gilt `K_e = Summe_q w_q |J| B^T C B` (`B` die
@@ -657,6 +692,19 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     n = int(basis.Nbfun)
     punkte_je_element = n // 3
     npunkte = int(basis.N) // 3
+    stelle = None
+    if drehung is not None:
+        gedrehte = np.asarray(drehung[0], dtype=np.int64)
+        vektoren = np.asarray(drehung[1], dtype=np.float64)
+        if vektoren.shape != (gedrehte.size, 3, 3) or np.any(
+            (gedrehte < 0) | (gedrehte >= npunkte)
+        ):
+            raise ValueError(
+                f"Die Drehung braucht je Punkt ein 3x3-System: {gedrehte.size} Punkte, "
+                f"Systeme der Form {vektoren.shape}."
+            )
+        stelle = np.full(npunkte, -1, dtype=np.int64)
+        stelle[gedrehte] = np.arange(gedrehte.size)
     muster = _steifigkeitsmuster(basis, npunkte)
     werte = np.zeros(muster.anzahl, dtype=np.float64)
     if _NUMBA_DA:
@@ -680,6 +728,8 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
                 c,
                 matrizen,
             )
+            if stelle is not None:
+                _drehe_elementmatrizen(matrizen, alle_dofs[:, anfang:ende].T, stelle, vektoren)
             muster.addiere(werte, alle_dofs[:, anfang:ende].T, punkte_je_element, matrizen)
             del matrizen
         ganz = sp.csr_matrix(
@@ -704,6 +754,8 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
         elementmatrizen = np.matmul(bw.transpose(0, 2, 1), cb)  # (nb, n, n)
         del bw, cb
         freiheitsgrade = np.asarray(block.element_dofs).T  # (nb, n)
+        if stelle is not None:
+            _drehe_elementmatrizen(elementmatrizen, freiheitsgrade, stelle, vektoren)
         muster.addiere(werte, freiheitsgrade, punkte_je_element, elementmatrizen)
     ganz = sp.csr_matrix(
         (werte, muster.spalten, muster.zeilenanfang), shape=(basis.N, basis.N), copy=False
@@ -931,6 +983,27 @@ def loese_tetraeder(
     )[0]
 
 
+def _freie(ndof: int, gesperrt: np.ndarray) -> np.ndarray:
+    """Die nicht gesperrten Freiheitsgrade, aufsteigend; wie `np.setdiff1d(np.arange(ndof),
+    gesperrt)`, aber über eine Maske (am Nachweis 0,8 s je Lösung gegen wenige ms)."""
+    frei = np.ones(ndof, dtype=bool)
+    frei[np.asarray(gesperrt, dtype=np.int64)] = False
+    return np.flatnonzero(frei)
+
+
+def _sperrsysteme(
+    schraeg: tuple[np.ndarray, np.ndarray],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Je schräg gesperrtem Punkt sein System V_n (Spalten: gesperrte Richtungen zuerst) und der
+    Rang von Q_n; die einzige Herleitung, für `drehung_der_sperren` und den Zusammenbau."""
+    punkte = np.asarray(schraeg[0], dtype=np.int64)
+    q = np.asarray(schraeg[1], dtype=np.float64)
+    _, vektoren = np.linalg.eigh(q)  # Eigenwerte aufsteigend: freie Richtungen zuerst
+    vektoren = np.ascontiguousarray(vektoren[:, :, ::-1])  # gesperrte zuerst
+    rang = np.rint(np.trace(q, axis1=1, axis2=2)).astype(np.int64)
+    return punkte, vektoren, rang
+
+
 def drehung_der_sperren(
     ndof: int, schraeg: tuple[np.ndarray, np.ndarray]
 ) -> tuple[Any, np.ndarray]:
@@ -945,11 +1018,7 @@ def drehung_der_sperren(
     """
     import scipy.sparse as sp
 
-    punkte = np.asarray(schraeg[0], dtype=np.int64)
-    q = np.asarray(schraeg[1], dtype=np.float64)
-    _, vektoren = np.linalg.eigh(q)  # Eigenwerte aufsteigend: freie Richtungen zuerst
-    vektoren = vektoren[:, :, ::-1]  # gesperrte zuerst
-    rang = np.rint(np.trace(q, axis1=1, axis2=2)).astype(np.int64)
+    punkte, vektoren, rang = _sperrsysteme(schraeg)
     basis = 3 * punkte[:, None, None]
     i = np.arange(3)
     zeilen = np.broadcast_to(basis + i[None, :, None], vektoren.shape).ravel()
@@ -1077,22 +1146,27 @@ def loese_tetraeder_mehrere(
     if verfahren != "iterativ":
         vorrat = None
     wieder = vorrat is not None and "amg" in vorrat
-    k = None if wieder else steifigkeitsmatrix(basis, c_matrix)
     gestuetzt = gesperrt
+    drehung = None
+    systeme = None
+    if schraeg is not None and len(schraeg[0]):
+        # Bolzenlager: in das System der Sperren drehen, dort sperren, am Ende zurückdrehen.
+        # Die Matrix entsteht gleich gedreht (`steifigkeitsmatrix(drehung=...)`).
+        if np.intersect1d(np.asarray(schraeg[0]), gesperrt // 3).size:
+            raise ValueError("Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.")
+        drehung, bolzen = drehung_der_sperren(basis.N, schraeg)
+        systeme = _sperrsysteme(schraeg)[:2]
+    k = None if wieder else steifigkeitsmatrix(basis, c_matrix, drehung=systeme)
     if federn is not None:
         import scipy.sparse as sp_feder
 
+        feder = sp_feder.csr_matrix(federn)
         if k is not None:
-            k = (k + sp_feder.csr_matrix(federn)).tocsr()
+            if drehung is not None:
+                feder = drehung.T @ feder @ drehung
+            k = (k + feder).tocsr()
         gestuetzt = np.union1d(gesperrt, np.flatnonzero(sp_feder.csr_matrix(federn).diagonal()))
-    drehung = None
-    if schraeg is not None and len(schraeg[0]):
-        # Bolzenlager: in das System der Sperren drehen, dort sperren, am Ende zurückdrehen.
-        drehung, bolzen = drehung_der_sperren(basis.N, schraeg)
-        if np.intersect1d(np.asarray(schraeg[0]), gesperrt // 3).size:
-            raise ValueError("Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.")
-        if k is not None:
-            k = (drehung.T @ k @ drehung).tocsr()
+    if drehung is not None:
         fs = [drehung.T @ f for f in fs]
         gesperrt = np.union1d(gesperrt, bolzen)
         gestuetzt = np.union1d(gestuetzt, bolzen)
@@ -1120,7 +1194,7 @@ def loese_tetraeder_mehrere(
     if verfahren == "superlu":
         from scipy.sparse.linalg import splu
 
-        frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        frei = _freie(basis.N, gesperrt)
         zerlegung_lu = splu(k[frei][:, frei].tocsc())
         loesungen = []
         for f in fs:
@@ -1161,7 +1235,7 @@ def loese_tetraeder_mehrere(
         # 2,3 GB, Ergebnis relativ 1e-12 gleich (mtype 11 streut von Lauf zu
         # Lauf schon um 4e-13 bis 5e-13). Beim 2-mm-Netz ist der Faktor die
         # Speicherspitze des ganzen Nachweises.
-        frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        frei = _freie(basis.N, gesperrt)
         oben = sp.triu(k[frei][:, frei], format="csr")
         del k
         zerlegung = pardiso.PyPardisoSolver(mtype=2)
@@ -1271,7 +1345,7 @@ def _loese_iterativ(
         amg, a, anker, frei = vorrat["amg"], vorrat["a"], vorrat["anker"], vorrat["frei"]
     else:
         k = uebergabe.pop()
-        frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        frei = _freie(basis.N, gesperrt)
         if not any(np.any(f[frei]) for f in fs):
             return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
         moden = tet_starrkoerpermoden(basis)

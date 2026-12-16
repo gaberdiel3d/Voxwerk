@@ -13590,3 +13590,23 @@ weiteren Netzen nicht wieder. Ursache unbekannt [A]: einzelnes schlechtes Netz o
 **Durchsicht.**
 - Richtigkeit: volle Suite vor dem Zurücknehmen 6213 bestanden, 26 übersprungen, 1 fehlende Übersetzung (behoben);
   nach dem Zurücknehmen betroffene Tests 102 bestanden. Neue Tests scheitern am alten Code (Gegenprobe). ruff sauber.
+
+### Netz: Drehung der Bolzenpunkte im Zusammenbau, freie Freiheitsgrade über eine Maske (16.12.2026)
+
+Punkt 4 der Codex-Analyse. Je Kontaktmenge kostete `loese_tetraeder_mehrere` außer AMG-Aufbau und CG noch die
+Drehung `T^T K T` (zwei Produkte über die ganze Matrix und `tocsr`), `setdiff1d` für die freien Freiheitsgrade und
+das Verkleinern.
+- `steifigkeitsmatrix(drehung=(punkte, systeme))` dreht nur die Elemente an den Bolzenpunkten (`R^T K_e R`, R
+  blockdiagonal) vor dem Einsortieren. Die Federn werden gedreht addiert. `_sperrsysteme` ist die einzige
+  Herleitung der Systeme (auch für `drehung_der_sperren`).
+- `_freie` statt `np.setdiff1d(np.arange(N), gesperrt)`, bitgleich.
+- Eine Matrix über die Mengen zu behalten, wurde nicht genommen: Sie läge neben dem AMG-Aufbau (am Nachweis
+  +1,9 GB, am Original rund +6 GB auf 21 GB).
+
+**Gemessen** (Nachweis allein, abgelegtes Netz 452.646 Tetraeder, 13 Lösungen ohne Anfangsmenge, cProfile):
+Rest außer AMG und CG 167,3 → 59,7 s (12,9 → 4,6 s je Lösung); Zusammenbau 43,6 → 48,4 s. Auslastung
+0,9488416576708 → 0,9488416576613, Nachgiebigkeit relativ 1e-11 gleich.
+
+**Richtigkeit.** Neue Tests: gedrehter Zusammenbau gegen `T^T K T` (relativ unter 1e-12, auch in kleinen Blöcken und
+ohne Numba), falsche Drehung gemeldet. Löser-, Kontakt-, Schräg-, Nachweis- und Bolzentests: 239 bestanden,
+24 übersprungen. ruff sauber.

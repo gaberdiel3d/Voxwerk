@@ -99,3 +99,56 @@ def test_das_ergebnis_der_rechnung_bleibt_gleich() -> None:
     ua = spl.spsolve(ka, kraft[frei])
     ub = spl.spsolve(kb, kraft[frei])
     assert np.abs(ua - ub).max() / np.abs(ub).max() < 1e-9
+
+
+def _drehungen(npunkte: int, anzahl: int, saat: int = 7):
+    """Zufällige Punkte mit zufälligen orthonormalen 3x3-Systemen (Spalten = neue Achsen)."""
+    rng = np.random.default_rng(saat)
+    punkte = np.sort(rng.choice(npunkte, anzahl, replace=False)).astype(np.int64)
+    vektoren = np.linalg.qr(rng.normal(size=(anzahl, 3, 3)))[0]
+    return punkte, vektoren
+
+
+def _volle_drehung(n: int, punkte, vektoren):
+    import scipy.sparse as sp
+
+    t = sp.lil_matrix((n, n))
+    t.setdiag(1.0)
+    for p, v in zip(punkte, vektoren, strict=True):
+        t[3 * p : 3 * p + 3, 3 * p : 3 * p + 3] = v
+    return t.tocsr()
+
+
+@pytest.mark.parametrize("block", [None, 7])
+def test_gedreht_zusammengebaut_ist_t_k_t(monkeypatch, block) -> None:
+    """16.12.2026: Die Drehung der Bolzenpunkte geht in den Zusammenbau statt `T^T K T` danach
+    (am Original 5,9 Mio. Freiheitsgrade rund 25 s je Kontaktmenge)."""
+    basis = _basis(2, verzerrt=True, teilung=(4, 3, 3))
+    c = steifigkeit(ORTHOTROP)
+    if block is not None:
+        monkeypatch.setattr(tf, "ZUSAMMENBAU_BLOCK", block)
+    punkte, vektoren = _drehungen(basis.N // 3, 40)
+    t = _volle_drehung(basis.N, punkte, vektoren)
+    erwartet = (t.T @ tf.steifigkeitsmatrix(basis, c) @ t).tocsr()
+    gedreht = tf.steifigkeitsmatrix(basis, c, drehung=(punkte, vektoren))
+    assert _unterschied(gedreht, erwartet) < 1e-12
+    assert abs(gedreht - gedreht.T).max() / abs(gedreht).max() < 1e-13
+
+
+def test_gedreht_auch_ohne_numba(monkeypatch) -> None:
+    basis = _basis(2, verzerrt=True)
+    c = steifigkeit(ORTHOTROP)
+    punkte, vektoren = _drehungen(basis.N // 3, 12)
+    t = _volle_drehung(basis.N, punkte, vektoren)
+    erwartet = (t.T @ tf.steifigkeitsmatrix(basis, c) @ t).tocsr()
+    monkeypatch.setattr(tf, "_NUMBA_DA", False)
+    gedreht = tf.steifigkeitsmatrix(basis, c, drehung=(punkte, vektoren))
+    assert _unterschied(gedreht, erwartet) < 1e-12
+
+
+def test_eine_falsche_drehung_wird_gemeldet() -> None:
+    basis = _basis(1)
+    with pytest.raises(ValueError, match="Drehung"):
+        tf.steifigkeitsmatrix(
+            basis, steifigkeit(ORTHOTROP), drehung=(np.array([0, 1]), np.eye(3)[None])
+        )
