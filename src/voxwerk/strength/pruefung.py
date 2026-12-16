@@ -415,6 +415,7 @@ def pruefe_festigkeit(
     # G13, ihre Verschiebungen liegen dicht beieinander. Jede Stufe nach der ersten beginnt bei
     # der Lösung der vorigen; das Ergebnis ändert sich nur im Rahmen der Lösertoleranz.
     vorige: list[np.ndarray] | None = None
+    vorige_mengen: list[np.ndarray | None] | None = None
     kontaktmengen: dict[int, np.ndarray] | None = None
     zugrest = 0.0
     for stufe in stufen:
@@ -436,11 +437,19 @@ def pruefe_festigkeit(
         lasten = [
             lastfall.kraft_bei(materiell.astype(np.float64)) for lastfall in aufgabe.lastfaelle
         ]
+        # **Kontaktmenge der vorigen Stufe als Anfang** (16.12.2026), wie der Warmstart: Der
+        # Operator kommt aus der Vorlage und begänne bei deren Menge. Am U-Halter 1,2 mm brauchte
+        # so jede Stufe 10 Lösungen. Die Lösung hängt vom Anfang nur im Rahmen der Toleranz ab.
+        if vorige_mengen is not None:
+            for i, menge in enumerate(vorige_mengen):
+                if menge is not None:
+                    operator.merke_kontaktmenge(i, menge)
         verschiebungen = operator.loese_mehrere(
             skalierung, lasten, verfahren=verfahren, starts=vorige, toleranz=PRUEFTOLERANZ
         )
         vorige = verschiebungen
         if operator.kontakt is not None:
+            vorige_mengen = [operator.kontaktmenge(i) for i in range(len(aufgabe.lastfaelle))]
             zugrest = max(zugrest, operator.kontakt_zugrest())
             if stufe == ENTSCHEIDENDE_STUFE:
                 kontaktmengen = {

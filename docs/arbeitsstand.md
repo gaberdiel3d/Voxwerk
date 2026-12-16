@@ -13639,3 +13639,38 @@ nächsten Gesamtlauf zu messen].
 - Richtigkeit: neue Tests (`TestVorrat`: Folgen von Mengen, mit Federn, mit anderem Werkstoff, leere und fremde
   Sperren, P nur einmal) gegen frisch gebaute Strukturen; Mehrgitter-, Kontakt-, Bolzen-, Operator-, Schräg- und
   Festigkeitstests 284 bestanden. ruff sauber.
+
+### Festigkeitsprüfung: Kontaktmenge der vorigen Stufe, grobe Zwischenmengen am Voxelgitter (16.12.2026)
+
+Punkt 3c der Codex-Analyse, dazu ein zweiter Befund aus der Messung davor. Gemessen wurde die Festigkeitsprüfung
+allein am U-Halter 1,2 mm (Dichtefeld von Lauf 1612c, Schwelle 0,4729, Anfang alle anliegend):
+jede der drei Stufen brauchte 10 Lösungen (136, 135, 140 s; zusammen 416 s).
+- **Menge der vorigen Stufe als Anfang** (`pruefe_festigkeit`). Den Startvektor reichte die Prüfung schon weiter,
+  die Kontaktmenge nicht: Jeder Stufenoperator kommt aus der Vorlage und begann bei deren Menge.
+- **Grobe Zwischenmengen** (`FEOperator._loese_mit_kontakt`): wie am Netz `loese_grob` bei
+  `KONTAKT_ZWISCHENTOLERANZ`, nur iterativ und nur bei feinerer Toleranz. Die Konstante steht jetzt in
+  `fem/kontakt.py` (einzige Stelle; `tetraeder_fe` holt sie von dort).
+
+**Gemessen** (Lösungen je Stufe, Zeit):
+
+| | Stufe 1 | Stufe 2 | Stufe 3 | gesamt | Auslastung mittel |
+|---|---|---|---|---|---|
+| vorher | 10, 136 s | 10, 135 s | 10, 140 s | 416 s | 0,7575673417 |
+| Menge weitergereicht | 10, 139 s | 4, 55 s | 4, 54 s | 254 s | 0,7575673336 |
+| dazu grob | 11, 108 s | 5, 47 s | 5, 47 s | 207 s | 0,7575673333 |
+
+Die Schlussmengen sind mit und ohne grob gleich groß (6078, 6055, 6037).
+
+**Befund: Die stillstehende Menge ist nicht eindeutig.** Mit dem Anfang aus dem Nachweis endete dieselbe Prüfung bei
+3936 statt 6078 anliegenden Knoten, bei gleicher Auslastung bis auf 1e-8. Die übrigen Knoten tragen praktisch null
+Druck; beide Mengen erfüllen die Bedingungen im Rahmen von `KONTAKT_TOLERANZ`. Die Kraft- und Spannungslösung ist
+eindeutig, die Menge nur bis auf diese Knoten. Damit hängt die Zahl der anliegenden Knoten (Bericht) vom Anfang ab.
+
+**Durchsicht.**
+- Analyse: Die Ergebnisse ändern sich nur im Rahmen der Lösertoleranz (1e-8 relativ, gemessen). Angenommen [A]: Die
+  groben Zwischenmengen treffen auch an anderen Bauteilen die genauen; wenn nicht, rechnet die genaue Schlusslösung
+  weiter, das Ergebnis bleibt genau.
+- Aufräumen: Die Zwischentoleranz und ihre Messtabelle stehen nur noch in `fem/kontakt.py`.
+- Richtigkeit: neue Tests (jede Stufe beginnt bei der Menge der vorigen; grob nur iterativ; gleiche Menge und Lösung
+  wie ohne grob). Kontakt-, Bolzen-, Operator-, Festigkeits-, Netz-, Streben- und Speichertests: 391 bestanden. ruff
+  sauber.

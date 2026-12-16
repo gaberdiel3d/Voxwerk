@@ -589,7 +589,7 @@ class ParallelerAmgLoeser:
         """Löst K u = rechte_seite und prüft das Ergebnis am echten Residuum nach.
 
         `toleranz` gilt nur für diese Lösung (sonst die des Aufbaus); der Bolzenkontakt rechnet
-        damit seine Zwischenmengen grob (`tetraeder_fe.KONTAKT_ZWISCHENTOLERANZ`).
+        damit seine Zwischenmengen grob (`fem/kontakt.KONTAKT_ZWISCHENTOLERANZ`).
 
         **Es entscheidet das echte Residuum, nicht der Abbruchgrund**, wie beim `AmgLoeser`:
         Endet CG an der Schrittgrenze, ist die Lösung brauchbar, solange sie die Toleranz um

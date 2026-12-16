@@ -29,8 +29,13 @@ import scipy.sparse as sp
 from voxwerk.core.problem import Gitter
 from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.fem.hexaeder import elementsteifigkeit
-from voxwerk.fem.kontakt import Bolzenkontakt, gleiche_aus, kontaktzustand
-from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
+from voxwerk.fem.kontakt import (
+    KONTAKT_ZWISCHENTOLERANZ,
+    Bolzenkontakt,
+    gleiche_aus,
+    kontaktzustand,
+)
+from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, STANDARD_TOLERANZ, Loeser, waehle_loeser
 from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
 from voxwerk.fem.schraeg import (
     LASTANTEIL_TOLERANZ,
@@ -891,6 +896,13 @@ class FEOperator:
         """
         kontakt = self._kontakt
         assert kontakt is not None
+        # Zwischenmengen grob (`fem/kontakt.KONTAKT_ZWISCHENTOLERANZ`), nur iterativ und nur, wenn
+        # die verlangte Toleranz feiner ist; direkt gelöst ist jede Lösung genau.
+        iterativ = verfahren in ("amg", "mehrgitter") or (
+            verfahren == "automatisch" and self.ndof >= GRENZE_DIREKT_NDOF
+        )
+        genau = STANDARD_TOLERANZ if toleranz is None else toleranz
+        grob = iterativ and genau < KONTAKT_ZWISCHENTOLERANZ
         ergebnisse = []
         for nummer, f in enumerate(vektoren):
             anfang = self._kontakt_gedaechtnis.get(nummer)
@@ -898,18 +910,28 @@ class FEOperator:
                 anfang = None
             erster = None if starts is None else starts[nummer]
 
-            def loese(anliegend, start, f=f, erster=erster):
+            def loese(anliegend, start, genau=toleranz, f=f, erster=erster):
                 sperren = kontakt.sperren(anliegend)
                 teil = self.mit_sperren(sperren)
                 vorgabe = start if start is not None else erster
                 if vorgabe is not None:
                     vorgabe = projiziere(vorgabe, sperren)
                 u = teil.loese_mehrere(
-                    skalierung, [f], verfahren, None if vorgabe is None else [vorgabe], toleranz
+                    skalierung, [f], verfahren, None if vorgabe is None else [vorgabe], genau
                 )[0]
                 return u, kontaktzustand(kontakt, self, skalierung, u, f)
 
-            ausgleich = gleiche_aus(kontakt, loese, anfang, self.lagerung_haelt)
+            ausgleich = gleiche_aus(
+                kontakt,
+                loese,
+                anfang,
+                self.lagerung_haelt,
+                loese_grob=(
+                    (lambda m, u, loese=loese: loese(m, u, KONTAKT_ZWISCHENTOLERANZ))
+                    if grob
+                    else None
+                ),
+            )
             self._kontakt_gedaechtnis[nummer] = ausgleich.anliegend
             self._kontakt_zugrest[nummer] = ausgleich.zug_rest
             ergebnisse.append(ausgleich.u)

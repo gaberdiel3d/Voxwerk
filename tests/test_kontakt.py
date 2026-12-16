@@ -436,3 +436,59 @@ class TestGrobeZwischenloesungen:
         erg = gleiche_aus(k, genau, loese_grob=grob)
         assert [a for a, _ in aufrufe] == ["grob", "grob", "grob", "genau", "genau"]
         assert np.array_equal(erg.anliegend, anders)
+
+
+class TestGrobAmVoxelgitter:
+    """`FEOperator._loese_mit_kontakt`: Zwischenmengen iterativ grob, die Schlusslösung genau
+    (16.12.2026, wie am Netz). Direkt gelöst gibt es nichts Grobes."""
+
+    @staticmethod
+    def _operator():
+        g, op, kontakt, f, s, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        mit = FEOperator(
+            g, C, op.gesperrte_dofs, aktiv=op.aktiv, schraeg=op.schraeg, kontakt=kontakt
+        )
+        return mit, f, s
+
+    def _mitschnitt(self, monkeypatch):
+        import voxwerk.fem.operator as operator_modul
+
+        aufrufe = []
+        original = operator_modul.gleiche_aus
+
+        def gleiche_aus(*args, **kwargs):
+            aufrufe.append(kwargs.get("loese_grob"))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(operator_modul, "gleiche_aus", gleiche_aus)
+        return aufrufe
+
+    def test_iterativ_mit_groben_zwischenmengen(self, monkeypatch):
+        aufrufe = self._mitschnitt(monkeypatch)
+        op, f, s = self._operator()
+        op.loese_mehrere(s, [f], verfahren="mehrgitter", toleranz=1e-8)
+        assert aufrufe and aufrufe[0] is not None
+
+    def test_direkt_ohne(self, monkeypatch):
+        aufrufe = self._mitschnitt(monkeypatch)
+        op, f, s = self._operator()
+        op.loese_mehrere(s, [f], verfahren="direkt")
+        assert aufrufe == [None]
+
+    def test_gleiche_menge_und_loesung_wie_ohne_grob(self, monkeypatch):
+        import voxwerk.fem.operator as operator_modul
+
+        op, f, s = self._operator()
+        mit = op.loese_mehrere(s, [f], verfahren="mehrgitter", toleranz=1e-8)[0]
+        menge_mit = op.kontaktmenge(0)
+        original = operator_modul.gleiche_aus
+
+        def ohne(*args, **kwargs):
+            kwargs.pop("loese_grob", None)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(operator_modul, "gleiche_aus", ohne)
+        op2, *_ = self._operator()
+        ohne_grob = op2.loese_mehrere(s, [f], verfahren="mehrgitter", toleranz=1e-8)[0]
+        assert np.array_equal(menge_mit, op2.kontaktmenge(0))
+        assert np.linalg.norm(mit - ohne_grob) <= 1e-6 * np.linalg.norm(ohne_grob)

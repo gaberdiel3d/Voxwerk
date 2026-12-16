@@ -47,6 +47,26 @@ KONTAKT_HOECHSTSCHRITTE = 60
 """Höchstzahl der Lösungen, bis die Kontaktmenge stillsteht (gemessen am U-Halter 1,2 mm: 7 und
 13). Wird sie erreicht, ist das ein Fehler mit Meldung, keine stille Näherung."""
 
+KONTAKT_ZWISCHENTOLERANZ = 1e-4
+"""CG-Toleranz für die Zwischenmengen des Bolzenkontakts (`loese_tetraeder_kontakt` am Netz,
+`FEOperator._loese_mit_kontakt` am Voxelgitter).
+
+Die Zwischenlösungen entscheiden nur, welche Wandknoten anliegen; das Ergebnis kommt aus einer
+genauen Schlusslösung bei `ITERATIV_TOLERANZ` (`gleiche_aus`, `loese_grob`). Gemessen
+am Netz des U-Halters 1,2 mm (gespeichert, 442.550 Tetraeder, 10 Mengen, 16.12.2026):
+
+| Zwischenlösungen | Mengen wie genau | CG | Lösen gesamt | Auslastung |
+|---|---|---|---|---|
+| 1e-8 (bisher) | -- | 616 s | 1108 s | 1,0946468681408 |
+| 1e-6 | alle 10 | 458 s | 995 s | 1,0946468681458 |
+| 1e-4 | alle 10 | 313 s | 850 s | 1,0946468681411 |
+
+Das Rauschen der groben Lösung (relativ 1e-4) liegt über `KONTAKT_TOLERANZ` (1e-6);
+dass es dort keine Knoten falsch löst, ist am U-Halter gemessen, nicht allgemein gezeigt [A].
+Wo doch, führt die genaue Schlusslösung genau weiter nach; das Ergebnis bleibt richtig, nur
+die Zahl der Lösungen steigt.
+"""
+
 
 @dataclass(frozen=True)
 class Bolzenkontakt:
@@ -226,7 +246,7 @@ def gleiche_aus(
     dann stehen, ist das das Ergebnis. Ändert die genaue Lösung die Menge doch, geht es nur noch
     genau weiter, wie ohne `loese_grob`. Das Ergebnis ist damit immer eine genaue Lösung, deren
     Menge stillsteht. Gemessen am U-Halter 1,2 mm (Nachweis am Netz, 10 Mengen,
-    `tetraeder_fe.KONTAKT_ZWISCHENTOLERANZ`): dieselben Mengen in jedem Schritt wie genau.
+    `KONTAKT_ZWISCHENTOLERANZ`): dieselben Mengen in jedem Schritt wie genau.
 
     Args:
         loese: (anliegend, Startvektor) -> (u, Kontaktzustand). Rechnet mit den Sperren

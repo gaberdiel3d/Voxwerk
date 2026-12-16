@@ -366,6 +366,38 @@ class TestKontakt:
         assert np.array_equal(vorlage.kontaktmenge(0), gemerkt)
         assert vorlage.kontakt_zugrest() == 0.0
 
+    def test_jede_stufe_beginnt_bei_der_menge_der_vorigen(self, ordner, monkeypatch):
+        """16.12.2026: Jede Stufe begann bei der Menge der Vorlage; am U-Halter je Stufe 10
+        Lösungen, obwohl die vorige die fast gleiche Menge gerade gefunden hatte."""
+        import voxwerk.fem.operator as operator_modul
+        from voxwerk.strength.pruefung import STUFEN, pruefe_festigkeit
+
+        a = _kontaktaufgabe(ordner, ZWEI_LASTFAELLE).aufgabe
+        vorlage = FEOperator(
+            a.gitter,
+            steifigkeit(a.material.steifigkeit),
+            a.gesperrte_dofs,
+            kontakt=a.bolzenkontakt,
+            aktiv=~a.zonen.leer,
+            schraeg=a.schraeg,
+        )
+        aufrufe = []
+        original = operator_modul.gleiche_aus
+
+        def gleiche_aus(kontakt, loese, anliegend=None, *args, **kwargs):
+            ergebnis = original(kontakt, loese, anliegend, *args, **kwargs)
+            aufrufe.append((None if anliegend is None else anliegend.copy(), ergebnis))
+            return ergebnis
+
+        monkeypatch.setattr(operator_modul, "gleiche_aus", gleiche_aus)
+        pruefe_festigkeit(a, np.ones(a.gitter.nel), verfahren="direkt", vorlage=vorlage)
+        faelle = len(a.lastfaelle)
+        assert len(aufrufe) == len(STUFEN) * faelle
+        for i in range(faelle, len(aufrufe)):
+            anfang, _ = aufrufe[i]
+            assert np.array_equal(anfang, aufrufe[i - faelle][1].anliegend)
+        assert vorlage.kontaktmenge(0) is None
+
     def test_festigkeit_nennt_ihre_kontaktmengen_und_laesst_die_vorlage(self, ordner):
         from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE, pruefe_festigkeit
 

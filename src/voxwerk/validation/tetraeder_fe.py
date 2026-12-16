@@ -36,6 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     # hier oben haette das zunichtegemacht.
     from skfem import Basis, FacetBasis
 
+from voxwerk.fem.kontakt import KONTAKT_ZWISCHENTOLERANZ
 from voxwerk.fem.lasten import Vektor3
 from voxwerk.fem.loeser import STANDARD_TOLERANZ
 
@@ -124,25 +125,6 @@ stand es bei 5e-7 ueber der Abnahmegrenze, und der Nachweis fiel aus. 2000
 (= `STANDARD_MAXIT`) ist gut das Dreifache davon. Ein Fehlschlag kostet mit dem
 parallelen Loeser (0,15 bis 0,26 s je Schritt gemessen) hoechstens rund 5 bis
 9 Minuten. Konvergiert CG, kostet die höhere Grenze nichts.
-"""
-
-KONTAKT_ZWISCHENTOLERANZ = 1e-4
-"""CG-Toleranz für die Zwischenmengen des Bolzenkontakts (`loese_tetraeder_kontakt`).
-
-Die Zwischenlösungen entscheiden nur, welche Wandknoten anliegen; das Ergebnis kommt aus einer
-genauen Schlusslösung bei `ITERATIV_TOLERANZ` (`fem/kontakt.gleiche_aus`, `loese_grob`). Gemessen
-am U-Halter 1,2 mm (gespeichertes Netz, 442.550 Tetraeder, 10 Mengen, 16.12.2026):
-
-| Zwischenlösungen | Mengen wie genau | CG | Lösen gesamt | Auslastung |
-|---|---|---|---|---|
-| 1e-8 (bisher) | -- | 616 s | 1108 s | 1,0946468681408 |
-| 1e-6 | alle 10 | 458 s | 995 s | 1,0946468681458 |
-| 1e-4 | alle 10 | 313 s | 850 s | 1,0946468681411 |
-
-Das Rauschen der groben Lösung (relativ 1e-4) liegt über `fem/kontakt.KONTAKT_TOLERANZ` (1e-6);
-dass es dort keine Knoten falsch löst, ist am U-Halter gemessen, nicht allgemein gezeigt [A].
-Wo doch, führt die genaue Schlusslösung genau weiter nach; das Ergebnis bleibt richtig, nur
-die Zahl der Lösungen steigt.
 """
 
 
