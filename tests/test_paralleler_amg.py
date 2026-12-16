@@ -193,3 +193,40 @@ class TestSchrittgrenze:
         from voxwerk.validation.tetraeder_fe import ITERATIV_MAXIT
 
         assert ITERATIV_MAXIT >= 2 * 676
+
+
+class TestKandidaten:
+    """Die Starrkoerpermoden gehen im Nachweis ohne Gauss-Seidel-Nachglaettung ein (16.12.2026).
+
+    Gemessen am U-Halter (2,0 Mio. freie Freiheitsgrade): Aufbau 50,0 -> 34,3 s, CG-Schritte
+    149 -> 149, Loesung um 6e-10 anders (Toleranz 1e-8). Der einkernige `AmgLoeser` der
+    Voxel-Grobstufe bleibt bei der Vorgabe von pyamg.
+    """
+
+    @staticmethod
+    def _mitschreiben(monkeypatch) -> list[dict]:
+        import pyamg
+
+        aufrufe: list[dict] = []
+        original = pyamg.smoothed_aggregation_solver
+
+        def spion(*args, **kwargs):
+            aufrufe.append(kwargs)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(pyamg, "smoothed_aggregation_solver", spion)
+        return aufrufe
+
+    def test_nachweis_ohne_nachglaettung(self, monkeypatch) -> None:
+        aufrufe = self._mitschreiben(monkeypatch)
+        _, _, _, _, a, moden, _ = _kragarm()
+        ParallelerAmgLoeser(a, moden)
+        assert len(aufrufe) == 1
+        assert aufrufe[0].get("improve_candidates", "fehlt") is None
+
+    def test_voxel_amg_mit_vorgabe(self, monkeypatch) -> None:
+        aufrufe = self._mitschreiben(monkeypatch)
+        _, _, _, _, a, moden, _ = _kragarm()
+        AmgLoeser(a, moden)
+        assert len(aufrufe) == 1
+        assert "improve_candidates" not in aufrufe[0]

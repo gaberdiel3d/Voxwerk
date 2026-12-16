@@ -246,8 +246,17 @@ class _Aussichtslos(Exception):  # noqa: N818 -- kein Fehler, sondern ein Abbruc
     """Der Rückruf des AMG-CG bricht damit die Iteration ab (siehe `STAGNATIONSFENSTER`)."""
 
 
-def _sa_hierarchie(pyamg, matrix: sp.csr_matrix, moden: np.ndarray):  # noqa: ANN001, ANN202
-    """Die pyamg-Hierarchie (smoothed aggregation, Vorgabeparameter) mit festem Keim."""
+def _sa_hierarchie(  # noqa: ANN202
+    pyamg,  # noqa: ANN001
+    matrix: sp.csr_matrix,
+    moden: np.ndarray,
+    **optionen: object,
+):
+    """Die pyamg-Hierarchie (smoothed aggregation) mit festem Keim.
+
+    Ohne `optionen` gelten die Vorgabeparameter von pyamg; der Nachweis am Netz übergibt
+    `improve_candidates=None` (siehe `ParallelerAmgLoeser`).
+    """
     # **Der Keim wird gesetzt und danach zurueckgegeben.** pyamg greift
     # auf die Vorgabequelle von NumPy zu; sie dauerhaft umzustellen
     # waere ein Eingriff in den Zufall des Aufrufers, und das Konzept
@@ -262,7 +271,7 @@ def _sa_hierarchie(pyamg, matrix: sp.csr_matrix, moden: np.ndarray):  # noqa: AN
     zustand = np.random.get_state()  # noqa: NPY002
     try:
         np.random.seed(LOESER_KEIM)  # noqa: NPY002
-        return pyamg.smoothed_aggregation_solver(matrix, B=moden)
+        return pyamg.smoothed_aggregation_solver(matrix, B=moden, **optionen)
     finally:
         np.random.set_state(zustand)  # noqa: NPY002
 
@@ -532,7 +541,12 @@ class ParallelerAmgLoeser:
                 f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
             )
         self._matrix = sp.csr_matrix(k)
-        self._hierarchie = _sa_hierarchie(pyamg, self._matrix, moden)
+        # **Kandidaten ohne Nachglättung (16.12.2026).** pyamg glättet die Starrkörpermoden
+        # in der Vorgabe mit 4 symmetrischen Gauss-Seidel-Durchläufen nach (einkernig). Am
+        # U-Halter (2,0 Mio. freie Freiheitsgrade) kostete das 15,6 s je Aufbau; ohne:
+        # Aufbau 50,0 -> 34,3 s, CG-Schritte 149 -> 149, Lösung um 6e-10 anders bei
+        # Toleranz 1e-8. Vom Nutzer freigegeben.
+        self._hierarchie = _sa_hierarchie(pyamg, self._matrix, moden, improve_candidates=None)
         self.niveaus = len(self._hierarchie.levels)
         self._a = parallelisiere(self._matrix)
         self._toleranz = toleranz

@@ -13456,3 +13456,34 @@ Voller Produktlauf Weg B, Knopfdruck bis Ergebnis:
 - Der Punkt stammt aus der externen Analyse.
 
 **Durchsicht.** Analyse und Optimierung siehe oben. Aufräumen: nichts übrig. Richtigkeit: Tests am Netz und AMG grün.
+
+### AMG am Netz: Starrkörpermoden ohne Nachglättung (16.12.2026)
+
+**Was.** `ParallelerAmgLoeser` ruft pyamg mit `improve_candidates=None` auf.
+- In der Vorgabe glättet pyamg die Starrkörpermoden vor dem Aufbau mit 4 symmetrischen
+  Gauss-Seidel-Durchläufen über die feine Matrix nach. Das läuft einkernig.
+- Der einkernige `AmgLoeser` (Voxel) bleibt bei der Vorgabe.
+- Die Änderung ist ergebnisändernd innerhalb der Lösertoleranz und vom Nutzer freigegeben.
+
+**Gemessen** (Nachweis allein, gespeicherte Netze, Vergleich gegen den Stand vom 15.12.):
+
+| Fall | AMG-Aufbau | CG-Schritte | CG | Lösen gesamt | Ergebnis vorher → nachher |
+|---|---|---|---|---|---|
+| U-Halter 1,2 mm Weg B, 10 Lösungen | 496 → 343 s | 1231 → 1248 | 600 → 616 s | 1249 → **1121 s** | Auslastung 1,0946468681383 → 1,0946468681408 |
+| U-Halter 1,2 mm feste Lager, 1 Lösung | 44,8 → 29,7 s | 269 → 269 | 135 → 134 s | 187 → **171 s** | Nachgiebigkeit 1113,77017325766 → 1113,77017325689 |
+
+- Relative Abweichung höchstens 2e-12, bei einer Toleranz von 1e-8.
+- Vorab an der kondensierten Matrix (Zufallslast, Toleranz 1e-8):
+  - Aufbau 50,0 → 34,3 s;
+  - CG-Schritte 149 → 149;
+  - Lösung um 6,3e-10 anders.
+- Ein einzelner Durchlauf statt vier: 38,3 s. Verworfen, weil er nichts gegenüber dem Weglassen bringt.
+
+**Angenommen und offen.** Geprüft ist nur der U-Halter mit zwei Lagerfällen. An Bauteilen mit
+schlankeren Lagerbereichen kann die Nachglättung mehr bringen. Die Schrittgrenze `ITERATIV_MAXIT`
+lässt dafür reichlich Platz, und ein Verfehlen der Toleranz bleibt ein Fehler, keine stille Lösung.
+
+**Durchsicht.**
+- Aufräumen: nichts übrig. Das Messskript liegt im Scratchpad.
+- Richtigkeit: Tests zu Löser, Nachweis, Kontakt, Bolzenlager und Tetraeder-FE: 255 bestanden,
+  1 übersprungen. Neu sind die zwei Tests `TestKandidaten`. ruff sauber.
