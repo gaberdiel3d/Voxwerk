@@ -135,6 +135,117 @@ class TestMitSperren:
         assert np.array_equal(a @ x, frisch @ x)
 
 
+class TestVorrat:
+    """Wiederholte Kontaktmengen: `mit_sperren` rechnet nur neu, was an den Sperrknoten hängt."""
+
+    def _mengen(self, kontakt):
+        rng = np.random.default_rng(3)
+        alle = kontakt.alle_anliegend()
+        return [
+            _teilmenge(kontakt),
+            alle,
+            rng.random(alle.size) < 0.3,
+            np.zeros_like(alle),
+            _teilmenge(kontakt),
+        ]
+
+    def test_folge_von_mengen_bitgleich(self):
+        _, op, kontakt, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        op.mehrgitterstruktur()
+        for menge in self._mengen(kontakt):
+            teil = op.mit_sperren(kontakt.sperren(menge))
+            _gleich(teil.mehrgitterstruktur(), _frisch(op.mit_sperren(kontakt.sperren(menge))))
+
+    def test_folge_mit_federn_bitgleich(self):
+        g, op, kontakt, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        links = np.flatnonzero(g.knotenkoordinaten()[:, 0] < 1e-9)
+        mit_feder = FEOperator(
+            g,
+            C,
+            op.gesperrte_dofs,
+            federn=(3 * links, np.full(links.size, 5.0)),
+            aktiv=op.aktiv,
+            schraeg=(kontakt.knoten, kontakt.voll),
+        )
+        for menge in self._mengen(kontakt):
+            teil = mit_feder.mit_sperren(kontakt.sperren(menge))
+            _gleich(
+                teil.mehrgitterstruktur(),
+                _frisch(mit_feder.mit_sperren(kontakt.sperren(menge))),
+            )
+
+    def test_folge_mit_anderem_werkstoff_bitgleich(self):
+        _, op, kontakt, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        op.mehrgitterstruktur()
+        frisch = FEOperator(
+            op.gitter, ANDERS, op.gesperrte_dofs, aktiv=op.aktiv, schraeg=op.schraeg
+        )
+        for menge in self._mengen(kontakt):
+            teil = op.mit_sperren(kontakt.sperren(menge)).mit_werkstoff(ANDERS)
+            _gleich(
+                teil.mehrgitterstruktur(),
+                _frisch(frisch.mit_sperren(kontakt.sperren(menge))),
+            )
+
+    def test_ungemaskte_prolongationen_nur_einmal(self, monkeypatch):
+        _, op, kontakt, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        op.mehrgitterstruktur()
+        op.mit_sperren(kontakt.sperren(_teilmenge(kontakt))).mehrgitterstruktur()
+        aufrufe = []
+        original = mehrgitter.prolongation
+
+        def zaehle(*abm):
+            aufrufe.append(abm)
+            return original(*abm)
+
+        monkeypatch.setattr(mehrgitter, "prolongation", zaehle)
+        op.mit_sperren(kontakt.sperren(kontakt.alle_anliegend())).mehrgitterstruktur()
+        assert aufrufe == []
+
+    def test_ohne_sperren_wie_frisch(self):
+        from voxwerk.fem.schraeg import keine_sperren
+
+        _, op, kontakt, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        struktur = op.mehrgitterstruktur()
+        mehrgitter.mit_sperren(struktur, kontakt.sperren(_teilmenge(kontakt)))
+        frisch = mehrgitter.baue_struktur(
+            struktur.abmessungen,
+            struktur.edofs,
+            struktur.gesperrt,
+            struktur.elementmatrix,
+            grobste_ndof=mehrgitter.GROBSTE_NDOF,
+            aktiv=struktur.aktiv,
+            schraeg=keine_sperren(),
+        )
+        abgeleitet = mehrgitter.mit_sperren(struktur, keine_sperren())
+        for p, q in zip(abgeleitet.prolongationen, frisch.prolongationen, strict=True):
+            assert (p != q).nnz == 0 and np.array_equal(p.indices, q.indices)
+        assert np.array_equal(abgeleitet.rand.elemente, frisch.rand.elemente)
+        assert np.array_equal(abgeleitet.rand.vorlage, frisch.rand.vorlage)
+
+    def test_fremde_sperrknoten_wie_frisch(self):
+        """Sperrknoten außerhalb der Vorlage: der volle Weg, dasselbe wie `baue_struktur`."""
+        _, op, kontakt, *_ = _aufbau(n=24, dicke=4, radius=4.0)
+        struktur = op.mehrgitterstruktur()
+        frei = np.setdiff1d(
+            np.flatnonzero(~struktur.gesperrt.reshape(-1, 3).any(axis=1)), kontakt.knoten
+        )
+        knoten = np.sort(np.concatenate([kontakt.knoten[::3], frei[:5]]))
+        q = np.broadcast_to(np.diag([1.0, 0.0, 0.0]), (knoten.size, 3, 3)).copy()
+        mehrgitter.mit_sperren(struktur, kontakt.sperren(_teilmenge(kontakt)))
+        abgeleitet = mehrgitter.mit_sperren(struktur, (knoten, q))
+        frisch = mehrgitter.baue_struktur(
+            struktur.abmessungen,
+            struktur.edofs,
+            struktur.gesperrt,
+            struktur.elementmatrix,
+            grobste_ndof=mehrgitter.GROBSTE_NDOF,
+            aktiv=struktur.aktiv,
+            schraeg=(knoten, q),
+        )
+        _gleich(abgeleitet, frisch)
+
+
 class TestMitElementmatrix:
     def test_randanteil_folgt_dem_werkstoff(self, platte):
         _, op, *_ = platte

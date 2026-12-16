@@ -55,7 +55,7 @@ gibt es einen Fehler.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import scipy.sparse as sp
@@ -71,7 +71,7 @@ from voxwerk.fem.loeser import (
     zerlege_spd,
 )
 from voxwerk.fem.parallel import THREAD_SCHWELLE, parallelisiere
-from voxwerk.fem.schraeg import sperrdiagonale
+from voxwerk.fem.schraeg import projektor, sperrdiagonale
 
 try:
     from numba import njit, prange
@@ -453,20 +453,41 @@ def randanteil(
     `lage` ist die Lage c jedes Feinelements in seinem Grobelement (`Gitterstufe.lage` der
     ersten Stufe). Leere Elemente zählen nicht: Sie haben Gewicht null.
     """
-    frei_e = ~gesperrt[edofs]  # (nel, 24)
-    unfrei = ~frei_e.all(axis=1)
-    sperrknoten = None
-    if schraeg is not None and np.asarray(schraeg[0]).size:
+    unfrei = gesperrt[edofs].any(axis=1)
+    sperrknoten = _sperrknoten(gesperrt.size // 3, schraeg)
+    if sperrknoten is not None:
         # Elemente an schräg gesperrten Knoten rechnen mit Π_e K_e Π_e (`fem/schraeg.py`).
-        sperrknoten = np.full(gesperrt.size // 3, -1, dtype=np.int64)
-        sperrknoten[schraeg[0]] = np.arange(schraeg[0].size)
         unfrei |= (sperrknoten[edofs[:, 0::3] // 3] >= 0).any(axis=1)
     if aktiv is not None:
         unfrei &= aktiv
     elemente = np.flatnonzero(unfrei)
+    return Randanteil(
+        elemente, _randvorlage(edofs, gesperrt, elementmatrix, lage, elemente, schraeg)
+    )
+
+
+def _sperrknoten(nknoten: int, schraeg: tuple[np.ndarray, np.ndarray] | None) -> np.ndarray | None:
+    """Je Knoten die Nummer seiner schrägen Sperre oder -1; None ohne schräge Sperren."""
+    if schraeg is None or not np.asarray(schraeg[0]).size:
+        return None
+    nummer = np.full(nknoten, -1, dtype=np.int64)
+    nummer[schraeg[0]] = np.arange(schraeg[0].size)
+    return nummer
+
+
+def _randvorlage(
+    edofs: np.ndarray,
+    gesperrt: np.ndarray,
+    elementmatrix: np.ndarray,
+    lage: np.ndarray,
+    elemente: np.ndarray,
+    schraeg: tuple[np.ndarray, np.ndarray] | None,
+) -> np.ndarray:
+    """T_c^T (D_e K_e D_e) T_c bzw. mit Π_e je Element von `elemente` (`Randanteil.vorlage`)."""
     if not elemente.size:
-        return Randanteil(elemente, np.zeros((0, 24, 24)))
-    d = frei_e[elemente].astype(np.float64)
+        return np.zeros((0, 24, 24))
+    d = (~gesperrt[edofs[elemente]]).astype(np.float64)
+    sperrknoten = _sperrknoten(gesperrt.size // 3, schraeg)
     if sperrknoten is None:
         kd = d[:, :, None] * elementmatrix * d[:, None, :]
     else:
@@ -480,8 +501,7 @@ def randanteil(
             pe[hat, sl, sl] = pi[lagen[hat, lokal]]
         kd = pe @ elementmatrix @ pe
     tc = kinduebertragung()[lage[elemente]]
-    vorlage = np.matmul(np.matmul(tc.transpose(0, 2, 1), kd), tc)
-    return Randanteil(elemente, np.ascontiguousarray(vorlage))
+    return np.ascontiguousarray(np.matmul(np.matmul(tc.transpose(0, 2, 1), kd), tc))
 
 
 @dataclass(frozen=True)
@@ -521,6 +541,10 @@ class MehrgitterStruktur:
     rand: Randanteil | None = None
     """Die Feinelemente an Lagern und ihre festen Beiträge zur ersten Grobstufe (`randanteil`),
     oder None; dann rechnet `galerkin_grobmatrizen` sie je Aufruf selbst."""
+    vorrat: dict = field(default_factory=dict, compare=False, repr=False)
+    """Was `mit_sperren` über Kontaktmengen hinweg wiederverwendet: die ungemaskten
+    Prolongationen (`"p"`) und die gemaskten der gröberen Stufen zu einer Maske der ersten
+    (`"grob"`). Beides hängt nur an Gitter und Lagern; abgeleitete Strukturen teilen den Vorrat."""
 
     @property
     def ndof(self) -> int:
@@ -538,8 +562,14 @@ class MehrgitterStruktur:
             summe += self.rand.speicher_bytes()
         if self.aktiv is not None:
             summe += int(self.aktiv.nbytes)
-        for d in self.feder_stufen + self.prolongationen + self.restriktionen:
+        grob = self.vorrat.get("grob", (b"", (), ()))
+        vorrat = self.vorrat.get("p", ()) + grob[1] + grob[2]
+        for d in self.feder_stufen + self.prolongationen + self.restriktionen + vorrat:
             summe += int(d.data.nbytes + d.indices.nbytes + d.indptr.nbytes)
+        if "erste" in self.vorrat:
+            *felder, p0_sperr = self.vorrat["erste"]
+            summe += sum(int(f.nbytes) for f in felder)
+            summe += int(p0_sperr.data.nbytes + p0_sperr.indices.nbytes + p0_sperr.indptr.nbytes)
         if self.diagonalplaetze is not None:
             summe += int(self.diagonalplaetze.nbytes)
         for stufe in self.stufen:
@@ -675,12 +705,14 @@ def _mit_lagerteil(
     stufen_mit_p: tuple[Gitterstufe, ...],
     feder_diagonale: np.ndarray | None,
     schraeg: tuple[np.ndarray, np.ndarray] | None,
+    vorrat: dict | None = None,
 ) -> MehrgitterStruktur:
     """Das, was an den schrägen Sperren und Federn hängt, neu: gemaskte Prolongationen,
     Restriktionen, Federanteil je Stufe und Randanteil. Die einzige Herleitung dafür.
 
     Gitterstufen und ihre Muster (der teure Teil, `Muster`) hängen nur am Gitter und bleiben.
-    `stufen_mit_p` sind dieselben Stufen mit ihren ungemaskten Prolongationen.
+    `stufen_mit_p` sind dieselben Stufen mit ihren ungemaskten Prolongationen. Mit `vorrat`
+    (`mit_sperren`) entsteht dasselbe, aber nur aus dem, was an den Sperrknoten hängt.
     """
     gesperrt = struktur.gesperrt
     ndof = gesperrt.size
@@ -688,8 +720,24 @@ def _mit_lagerteil(
         knoten = np.asarray(schraeg[0], dtype=np.int64)
         if np.any(gesperrt.reshape(-1, 3)[knoten]):
             raise ValueError("Ein schräg gesperrter Knoten hat einen gesperrten Freiheitsgrad.")
-    prolongationen = gemaskte_prolongationen(gesperrt, stufen_mit_p, schraeg)
-    restriktionen = tuple(p.T.tocsr() for p in prolongationen)
+    if vorrat is None or not stufen_mit_p:
+        prolongationen = gemaskte_prolongationen(gesperrt, stufen_mit_p, schraeg)
+        restriktionen = tuple(p.T.tocsr() for p in prolongationen)
+    else:
+        erste, tot = _erste_gemaskt(
+            lambda: prolongation(*struktur.abmessungen),
+            gesperrt,
+            schraeg,
+            struktur.schraeg,
+            vorrat,
+        )
+        schluessel, grobe_p, grobe_r = vorrat.get("grob", (None, (), ()))
+        if schluessel != tot.tobytes():
+            grobe_p = gemaskte_prolongationen(tot, stufen_mit_p[1:])
+            grobe_r = tuple(p.T.tocsr() for p in grobe_p)
+            vorrat["grob"] = (tot.tobytes(), grobe_p, grobe_r)
+        prolongationen = (erste, *grobe_p)
+        restriktionen = (erste.T.tocsr(), *grobe_r)
     feder_stufen: list[sp.csr_matrix] = []
     if feder_diagonale is not None:
         d = np.asarray(feder_diagonale, dtype=np.float64)
@@ -701,8 +749,11 @@ def _mit_lagerteil(
         for p in prolongationen:
             aktuell = (p.T @ aktuell @ p).tocsr()
             feder_stufen.append(aktuell)
-    rand = (
-        randanteil(
+    rand = None
+    if stufen_mit_p and vorrat is not None:
+        rand = _rand_aus_der_vorlage(struktur, stufen_mit_p[0].lage, schraeg)
+    if stufen_mit_p and rand is None:
+        rand = randanteil(
             struktur.edofs,
             gesperrt,
             struktur.elementmatrix,
@@ -710,9 +761,6 @@ def _mit_lagerteil(
             struktur.aktiv,
             schraeg,
         )
-        if stufen_mit_p
-        else None
-    )
     return replace(
         struktur,
         feder_stufen=tuple(feder_stufen),
@@ -737,12 +785,127 @@ def mit_sperren(
     Args:
         feder_diagonale: Wie bei `baue_struktur`; die Struktur hält sie nicht selbst.
     """
-    stufen_mit_p: list[Gitterstufe] = []
-    fein = struktur.abmessungen
-    for stufe in struktur.stufen:
-        stufen_mit_p.append(replace(stufe, p=prolongation(*fein)))
-        fein = stufe.abmessungen
-    return _mit_lagerteil(struktur, tuple(stufen_mit_p), feder_diagonale, schraeg)
+    vorrat = struktur.vorrat
+    if "p" not in vorrat:
+        # Die gröberen; die feinste braucht nur `_erste_gemaskt`, und es hält sie selbst nicht.
+        vorrat["p"] = tuple(prolongation(*s.abmessungen) for s in struktur.stufen[:-1])
+    stufen_mit_p = tuple(
+        replace(s, p=p)
+        for s, p in zip(struktur.stufen, (None, *vorrat["p"])[: len(struktur.stufen)], strict=True)
+    )
+    return _mit_lagerteil(struktur, stufen_mit_p, feder_diagonale, schraeg, vorrat)
+
+
+def _erste_gemaskt(
+    p0_rechnen: Callable[[], sp.csr_matrix],
+    gesperrt: np.ndarray,
+    schraeg: tuple[np.ndarray, np.ndarray] | None,
+    vorlage_schraeg: tuple[np.ndarray, np.ndarray] | None,
+    vorrat: dict,
+) -> tuple[sp.csr_matrix, np.ndarray]:
+    """Die gemaskte feinste Prolongation und ihre toten Grob-Freiheitsgrade, bitgleich zu
+    `_maskiere(Π P0, gesperrt)` in `gemaskte_prolongationen`.
+
+    Außerhalb der Sperrknoten der Vorlage ist Π die Einheitsmatrix (1,0 * x ist x); diese Zeilen,
+    schon maskiert, hält der Vorrat einmal. Je Kontaktmenge entstehen nur die Zeilen der
+    Sperrknoten der Vorlage neu und werden eingefügt (am U-Halter 1,2 mm statt 0,52 s für zwei
+    Matrixprodukte über ganz P0). Liegen die neuen Sperrknoten nicht in denen der Vorlage, der
+    allgemeine Weg. P0 (`p0_rechnen`) hat sortierte Spaltenindizes; das Ergebnis auch.
+    """
+    ndof = gesperrt.size
+    knoten = np.empty(0, dtype=np.int64) if schraeg is None else np.asarray(schraeg[0])
+    alt = np.empty(0, dtype=np.int64) if vorlage_schraeg is None else vorlage_schraeg[0]
+    if not np.isin(knoten, alt).all():
+        p0 = p0_rechnen()
+        roh = (projektor(ndof, schraeg) @ p0).tocsr() if knoten.size else p0
+        return _maskiere(roh, gesperrt)
+    fest = vorrat.get("erste")
+    if fest is None or not np.array_equal(fest[0], alt):
+        # Zeilen der Sperrknoten der Vorlage leer, gesperrte Zeilen und Nullen heraus.
+        p0 = p0_rechnen()
+        zeilen = (3 * alt[:, None] + np.arange(3)).ravel()
+        sperr = np.zeros(ndof, dtype=bool)
+        sperr[zeilen] = True
+        zeile = np.repeat(np.arange(ndof), np.diff(p0.indptr))
+        bleibt = ~sperr[zeile] & ~gesperrt[zeile] & (p0.data != 0.0)
+        zeiger = np.zeros(ndof + 1, dtype=p0.indptr.dtype)
+        np.cumsum(np.bincount(zeile[bleibt], minlength=ndof), out=zeiger[1:])
+        indizes = p0.indices[bleibt]
+        fest = (
+            alt.copy(),
+            zeilen,
+            zeiger,
+            indizes,
+            p0.data[bleibt],
+            np.bincount(indizes, minlength=p0.shape[1]),
+            p0[zeilen],
+        )
+        vorrat["erste"] = fest
+    _, zeilen, zeiger, indizes, daten, zahl, p0_sperr = fest
+    # Π in den Zeilen der Sperrknoten der Vorlage, in deren (aufsteigender) Nummerierung:
+    # dieselben Werte und dieselbe Spaltenfolge je Zeile wie in `projektor`, also dasselbe Produkt.
+    if knoten.size:
+        lokal = (np.searchsorted(alt, knoten), schraeg[1])
+        teil = (projektor(zeilen.size, lokal) @ p0_sperr).tocsr()
+    else:
+        teil = p0_sperr.copy()
+    teil.sort_indices()
+    traegt = teil.data != 0.0
+    tot = (zahl + np.bincount(teil.indices[traegt], minlength=zahl.size)) == 0
+    teilzeile = np.repeat(np.arange(zeilen.size), np.diff(teil.indptr))
+    behalten = traegt & ~tot[teil.indices]
+    laenge = np.zeros(ndof, dtype=zeiger.dtype)
+    laenge[zeilen] = np.bincount(teilzeile[behalten], minlength=zeilen.size)
+    neu_zeiger = zeiger.copy()
+    neu_zeiger[1:] += np.cumsum(laenge)
+    stelle = zeiger[zeilen[teilzeile[behalten]]]
+    q = sp.csr_matrix(
+        (
+            np.insert(daten, stelle, teil.data[behalten]),
+            np.insert(indizes, stelle, teil.indices[behalten]),
+            neu_zeiger,
+        ),
+        shape=(ndof, zahl.size),
+    )
+    q.has_sorted_indices = True
+    return q, tot
+
+
+def _rand_aus_der_vorlage(
+    struktur: MehrgitterStruktur,
+    lage: np.ndarray,
+    schraeg: tuple[np.ndarray, np.ndarray] | None,
+) -> Randanteil | None:
+    """Der Randanteil bei neuen Sperren aus dem der Vorlage, oder None, wenn das nicht geht.
+
+    Liegen die neuen Sperrknoten in denen der Vorlage, bleiben die Elemente ohne Sperrknoten der
+    Vorlage unverändert; neu gerechnet werden nur die an deren Sperrknoten (dieselbe Formel,
+    `_randvorlage`). Am U-Halter 1,2 mm 0,47 s je Kontaktmenge für die ganze Rechnung.
+    """
+    alt = struktur.rand
+    alt_knoten = _sperrknoten(struktur.gesperrt.size // 3, struktur.schraeg)
+    if alt is None or alt_knoten is None:
+        return None
+    neu_knoten = np.empty(0, dtype=np.int64) if schraeg is None else np.asarray(schraeg[0])
+    if not np.all(alt_knoten[neu_knoten] >= 0):
+        return None
+    edofs = struktur.edofs
+    an_alten = (alt_knoten[edofs[alt.elemente][:, 0::3] // 3] >= 0).any(axis=1)
+    kandidaten = alt.elemente[an_alten]
+    unfrei = struktur.gesperrt[edofs[kandidaten]].any(axis=1)
+    neue = _sperrknoten(struktur.gesperrt.size // 3, schraeg)
+    if neue is not None:
+        unfrei |= (neue[edofs[kandidaten][:, 0::3] // 3] >= 0).any(axis=1)
+    rechnen = kandidaten[unfrei]
+    elemente = np.concatenate([alt.elemente[~an_alten], rechnen])
+    vorlage = np.concatenate(
+        [
+            alt.vorlage[~an_alten],
+            _randvorlage(edofs, struktur.gesperrt, struktur.elementmatrix, lage, rechnen, schraeg),
+        ]
+    )
+    folge = np.argsort(elemente, kind="stable")
+    return Randanteil(elemente[folge], np.ascontiguousarray(vorlage[folge]))
 
 
 def mit_elementmatrix(
@@ -800,8 +963,6 @@ def gemaskte_prolongationen(
             )
         roh = stufe.p
         if nummer == 0 and schraeg is not None and np.asarray(schraeg[0]).size:
-            from voxwerk.fem.schraeg import projektor  # noqa: PLC0415
-
             roh = (projektor(roh.shape[0], schraeg) @ roh).tocsr()
         p, gesperrt = _maskiere(roh, gesperrt)
         ergebnis.append(p)

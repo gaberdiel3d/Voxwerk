@@ -13610,3 +13610,32 @@ Rest außer AMG und CG 167,3 → 59,7 s (12,9 → 4,6 s je Lösung); Zusammenbau
 **Richtigkeit.** Neue Tests: gedrehter Zusammenbau gegen `T^T K T` (relativ unter 1e-12, auch in kleinen Blöcken und
 ohne Numba), falsche Drehung gemeldet. Löser-, Kontakt-, Schräg-, Nachweis- und Bolzentests: 239 bestanden,
 24 übersprungen. ruff sauber.
+
+### Mehrgitter: Kontaktmengen aus einem Vorrat statt neu (16.12.2026)
+
+Punkt 1 der Codex-Analyse. Je Kontaktmenge baute `mehrgitter.mit_sperren` alle ungemaskten Prolongationen neu,
+rechnete `Π P0` über die ganze feinste Prolongation, maskierte mit zwei Matrixprodukten und rechnete den ganzen
+Randanteil. Am U-Halter 1,2 mm 1,78 s je Aufruf; ein Lauf ruft es rund 140-mal (Optimierung 104, Festigkeit 27,
+Streben 6).
+- `MehrgitterStruktur.vorrat` (von abgeleiteten Strukturen geteilt) hält die ungemaskten gröberen Prolongationen,
+  die gröberen gemaskten Stufen zur letzten Totmaske der ersten Stufe und die schon maskierten Zeilen von P0
+  außerhalb der Sperrknoten der Vorlage. Dort ist Π die Einheitsmatrix. Je Menge entstehen nur die Zeilen der
+  Sperrknoten neu (`_erste_gemaskt`) und werden eingefügt.
+- Der Randanteil kommt aus dem der Vorlage. Neu gerechnet werden nur die Elemente an deren Sperrknoten, mit
+  derselben Formel (`_randvorlage`, jetzt die einzige Herleitung, `randanteil` nutzt sie auch).
+- Liegen neue Sperrknoten außerhalb der Vorlage, wird der allgemeine Weg genommen.
+
+**Gemessen** (U-Halter 1,2 mm, 1.568.996 Elemente, 11.592 Bolzenknoten, drei Mengen je zweimal): 1,78 → 0,34 s je
+Aufruf, der erste 1,28 s. Prolongationen, Restriktionen, Randanteil und Federstufen **bitgleich** zur abgelegten
+Ausgabe des alten Codes (alle drei Mengen). Speicher der Struktur 1344 → 1535 MB (+191 MB Vorrat; ohne Verzicht
+auf P0 und die Knotennummerierung waren es +464 MB). Erwartet je Lauf rund 140 × 1,4 s ≈ 200 s weniger [A, im
+nächsten Gesamtlauf zu messen].
+
+**Durchsicht.**
+- Analyse: Ergebnisneutral, weil bitgleich. Annahme: `np.matmul` rechnet je Element unabhängig von der
+  Stapelgröße (die Vergleiche bestätigen es hier).
+- Aufräumen: lokaler Import von `projektor` entfällt; die Elementauswahl und die Elementbeiträge des Randanteils
+  sind getrennt.
+- Richtigkeit: neue Tests (`TestVorrat`: Folgen von Mengen, mit Federn, mit anderem Werkstoff, leere und fremde
+  Sperren, P nur einmal) gegen frisch gebaute Strukturen; Mehrgitter-, Kontakt-, Bolzen-, Operator-, Schräg- und
+  Festigkeitstests 284 bestanden. ruff sauber.
