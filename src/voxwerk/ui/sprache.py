@@ -3896,6 +3896,20 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "the thickness points along x: from the y axis). 0 makes it straight; centre, edges and "
         "thickness stay."
     ),
+    (
+        "Der Vorrat des iterativen Lösers passt nicht zu diesem Aufruf: Die "
+        "Reaktionspunkte haben sich geändert."
+    ): (
+        "The stored setup of the iterative solver does not fit this call: the reaction "
+        "points have changed."
+    ),
+    (
+        "Der Vorrat des iterativen Lösers passt nicht zu diesem Aufruf: Die Sperren "
+        "haben sich geändert. Der Aufrufer muss ihn vorher leeren."
+    ): (
+        "The stored setup of the iterative solver does not fit this call: the constraints "
+        "have changed. The caller must clear it first."
+    ),
     "Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.": (
         "A point of the mesh is both in a fixture and in the pin fixture."
     ),

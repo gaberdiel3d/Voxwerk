@@ -216,13 +216,26 @@ def gleiche_aus(
     loese: Callable[[np.ndarray, np.ndarray | None], tuple[np.ndarray, Kontaktzustand]],
     anliegend: np.ndarray | None = None,
     pruefe_lagerung: Callable[[Sperren], bool] | None = None,
+    loese_grob: Callable[[np.ndarray, np.ndarray | None], tuple[np.ndarray, Kontaktzustand]]
+    | None = None,
 ) -> Ausgleich:
     """Führt die Kontaktmenge nach, bis sie stillsteht.
+
+    **Grobe Zwischenlösungen (16.12.2026).** Mit `loese_grob` wird nachgeführt, solange sich die
+    Menge ändert; steht sie still, rechnet `loese` dieselbe Menge genau nach. Bleibt sie auch
+    dann stehen, ist das das Ergebnis. Ändert die genaue Lösung die Menge doch, geht es nur noch
+    genau weiter, wie ohne `loese_grob`. Das Ergebnis ist damit immer eine genaue Lösung, deren
+    Menge stillsteht. Gemessen am U-Halter 1,2 mm (Nachweis am Netz, 10 Mengen,
+    `tetraeder_fe.KONTAKT_ZWISCHENTOLERANZ`): dieselben Mengen in jedem Schritt wie genau.
 
     Args:
         loese: (anliegend, Startvektor) -> (u, Kontaktzustand). Rechnet mit den Sperren
             `kontakt.sperren(anliegend)`.
         anliegend: Die Anfangsmenge; ohne Angabe alle (Weg A).
+        loese_grob: Wie `loese`, aber mit gröberer Toleranz, oder None.
+
+    Returns:
+        `Ausgleich.loesungen` zählt alle Lösungen, grobe und genaue.
 
     Raises:
         ValueError: wenn die Menge nach `KONTAKT_HOECHSTSCHRITTE` Lösungen nicht stillsteht oder
@@ -231,13 +244,20 @@ def gleiche_aus(
     menge = kontakt.alle_anliegend() if anliegend is None else np.asarray(anliegend, dtype=bool)
     gesehen: set[bytes] = set()
     u: np.ndarray | None = None
+    grob = loese_grob is not None
     for schritt in range(1, KONTAKT_HOECHSTSCHRITTE + 1):
         gesehen.add(np.packbits(menge).tobytes())
-        u, zustand = loese(menge, u)
+        u, zustand = (loese_grob if grob else loese)(menge, u)
         neu = nachgefuehrt(
             kontakt, menge, zustand, float(np.max(np.abs(u), initial=0.0)), pruefe_lagerung
         )
         if np.array_equal(neu, menge):
+            if grob:
+                # Dieselbe Menge genau nachrechnen. Grob gesehene Mengen zählen ab hier nicht
+                # mehr als Pendeln: Die genaue Lösung darf zu einer von ihnen zurückführen.
+                grob = False
+                gesehen.clear()
+                continue
             gross = float(np.max(np.abs(zustand.druck), initial=0.0))
             zug = kontakt.einseitig & menge & (zustand.druck < -KONTAKT_TOLERANZ * gross)
             return Ausgleich(

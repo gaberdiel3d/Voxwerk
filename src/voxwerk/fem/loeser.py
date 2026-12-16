@@ -580,8 +580,16 @@ class ParallelerAmgLoeser:
         x += self._p @ np.asarray(self._grob @ (self._r @ rest))
         return tschebyschow(self._a, self._dinv, self._lmax, r, x, grad)
 
-    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
+    def solve(
+        self,
+        rechte_seite: np.ndarray,
+        start: np.ndarray | None = None,
+        toleranz: float | None = None,
+    ) -> np.ndarray:
         """Löst K u = rechte_seite und prüft das Ergebnis am echten Residuum nach.
+
+        `toleranz` gilt nur für diese Lösung (sonst die des Aufbaus); der Bolzenkontakt rechnet
+        damit seine Zwischenmengen grob (`tetraeder_fe.KONTAKT_ZWISCHENTOLERANZ`).
 
         **Es entscheidet das echte Residuum, nicht der Abbruchgrund**, wie beim `AmgLoeser`:
         Endet CG an der Schrittgrenze, ist die Lösung brauchbar, solange sie die Toleranz um
@@ -599,15 +607,19 @@ class ParallelerAmgLoeser:
             raise ValueError(
                 f"Der Startvektor muss die Form {b.shape} haben, angegeben ist {np.shape(start)}."
             )
-        u, schritte, grund = pcg(
-            self._a, b, self.vorkonditioniere, start, self._toleranz, self._maxit
-        )
+        if toleranz is None:
+            toleranz = self._toleranz
+        elif not np.isfinite(toleranz) or toleranz <= 0.0:
+            raise ValueError(
+                f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
+            )
+        u, schritte, grund = pcg(self._a, b, self.vorkonditioniere, start, toleranz, self._maxit)
         self.iterationen = int(schritte)
         norm_b = float(np.linalg.norm(b))
         self.residuum = (
             0.0 if norm_b == 0.0 else float(np.linalg.norm(self._matrix @ u - b) / norm_b)
         )
-        grenze = RESIDUUM_FAKTOR * self._toleranz
+        grenze = RESIDUUM_FAKTOR * toleranz
         if not self.residuum <= grenze:  # auch NaN ist ein Fehler
             raise RuntimeError(
                 f"Der AMG-Löser hat nach {self.iterationen} Iterationen ein Residuum von "

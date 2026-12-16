@@ -243,17 +243,101 @@ class TestAmNetz:
         )
         assert ergebnis.nachgiebigkeit > weg_a.nachgiebigkeit
 
-    def test_iterativ_mit_startvektor_gleich_direkt(self):
+    def test_iterativ_mit_startvektor_gleich_direkt(self, monkeypatch):
+        """Iterativ grob bis zum Stillstand, dann genau mit demselben AMG (16.12.2026)."""
+        import voxwerk.fem.loeser as loeser_mod
+        import voxwerk.validation.tetraeder_fe as tf
         from voxwerk.validation.tetraeder_fe import loese_tetraeder_kontakt
 
         basis, kontakt, gesperrt, f = self._aufbau()
         direkt = loese_tetraeder_kontakt(basis, C, gesperrt, [f], kontakt, "superlu")[0]
+        aufbauten: list[int] = []
+        toleranzen: list[float] = []
+        init, solve = loeser_mod.ParallelerAmgLoeser.__init__, loeser_mod.ParallelerAmgLoeser.solve
+
+        def zaehle_init(self, *a, **k):
+            aufbauten.append(1)
+            init(self, *a, **k)
+
+        def zaehle_solve(self, b, start=None, toleranz=None):
+            toleranzen.append(self._toleranz if toleranz is None else toleranz)
+            return solve(self, b, start, toleranz)
+
+        monkeypatch.setattr(loeser_mod.ParallelerAmgLoeser, "__init__", zaehle_init)
+        monkeypatch.setattr(loeser_mod.ParallelerAmgLoeser, "solve", zaehle_solve)
         ((ergebnis, zahl, zug),) = loese_tetraeder_kontakt(
             basis, C, gesperrt, [f], kontakt, "iterativ"
         )
-        assert zahl == direkt[1] >= 2 and zug == 0.0
+        # Dieselben Mengen wie direkt, dazu die genaue Schlusslösung ohne neuen Aufbau.
+        assert zahl == direkt[1] + 1 and direkt[1] >= 2 and zug == 0.0
+        assert len(aufbauten) == direkt[1]
+        assert toleranzen == [tf.KONTAKT_ZWISCHENTOLERANZ] * direkt[1] + [tf.ITERATIV_TOLERANZ]
         u, v = ergebnis.verschiebung, direkt[0].verschiebung
         assert np.abs(u - v).max() <= 1e-6 * np.abs(v).max()
+        assert ergebnis.residuum <= 10 * tf.ITERATIV_TOLERANZ
+
+    def test_vorrat_nutzt_den_aufbau_wieder(self, monkeypatch):
+        import voxwerk.validation.tetraeder_fe as tf
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder_mehrere
+
+        basis, kontakt, gesperrt, f = self._aufbau()
+        sperren = (kontakt.knoten, kontakt.voll)
+        vorrat: dict = {}
+        erst = loese_tetraeder_mehrere(
+            basis,
+            C,
+            gesperrt,
+            [f],
+            "iterativ",
+            schraeg=sperren,
+            reaktionspunkte=kontakt.knoten,
+            toleranz=1e-4,
+            vorrat=vorrat,
+        )[0]
+        gebaut: list[int] = []
+        original = tf.steifigkeitsmatrix
+        monkeypatch.setattr(
+            tf, "steifigkeitsmatrix", lambda *a, **k: gebaut.append(1) or original(*a, **k)
+        )
+        dann = loese_tetraeder_mehrere(
+            basis,
+            C,
+            gesperrt,
+            [f],
+            "iterativ",
+            schraeg=sperren,
+            reaktionspunkte=kontakt.knoten,
+            starts=[erst.verschiebung],
+            vorrat=vorrat,
+        )[0]
+        frisch = loese_tetraeder_mehrere(
+            basis, C, gesperrt, [f], "iterativ", schraeg=sperren, reaktionspunkte=kontakt.knoten
+        )[0]
+        assert len(gebaut) == 1  # nur für `frisch`
+        assert dann.residuum <= 10 * tf.ITERATIV_TOLERANZ < erst.residuum
+        skala = np.abs(frisch.verschiebung).max()
+        assert np.abs(dann.verschiebung - frisch.verschiebung).max() <= 1e-6 * skala
+        assert np.abs(dann.reaktion - frisch.reaktion).max() <= 1e-6 * np.abs(frisch.reaktion).max()
+
+    def test_vorrat_mit_anderen_sperren_ist_ein_fehler(self):
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder_mehrere
+
+        basis, kontakt, gesperrt, f = self._aufbau()
+        vorrat: dict = {}
+        loese_tetraeder_mehrere(
+            basis,
+            C,
+            gesperrt,
+            [f],
+            "iterativ",
+            schraeg=(kontakt.knoten, kontakt.voll),
+            vorrat=vorrat,
+        )
+        halb = kontakt.sperren(np.arange(kontakt.knoten.size) % 2 == 0)
+        with pytest.raises(ValueError, match="Vorrat"):
+            loese_tetraeder_mehrere(
+                basis, C, gesperrt, [f], "iterativ", schraeg=halb, vorrat=vorrat
+            )
 
     def test_startvektor(self):
         from voxwerk.validation.tetraeder_fe import loese_tetraeder_mehrere
@@ -282,3 +366,73 @@ def test_bleibt_zug_haengen_steht_er_im_ergebnis():
 
     erg = gleiche_aus(k, loese, pruefe_lagerung=lambda sperren: sperren[0].size > 0)
     assert erg.anliegend.all() and erg.zug_rest == pytest.approx(2.0)
+
+
+class TestGrobeZwischenloesungen:
+    """`gleiche_aus` mit `loese_grob` (16.12.2026): grob nachführen, genau abschließen."""
+
+    @staticmethod
+    def _kontakt_und_loeser(ziel: np.ndarray, genau_anders: np.ndarray | None = None):
+        """Ein Kontakt, der von jeder Menge aus einen Knoten auf `ziel` zu bewegt.
+
+        `genau_anders`: Die genaue Lösung führt zu dieser Menge statt zu `ziel` (eine grobe
+        Lösung hätte den Unterschied übersehen).
+        """
+        n = ziel.size
+        k = Bolzenkontakt(np.arange(n), np.stack([np.diag([1.0, 0, 0])] * n), np.eye(3)[[0] * n])
+        aufrufe: list[tuple[str, tuple[bool, ...]]] = []
+
+        def zustand(menge, soll):
+            falsch = np.flatnonzero(menge != soll)
+            druck = np.ones(n)
+            abstand = np.zeros(n)
+            if falsch.size:
+                i = falsch[0]
+                if menge[i]:
+                    druck[i] = -1.0
+                else:
+                    abstand[i] = -1.0
+            return Kontaktzustand(druck, abstand)
+
+        def grob(menge, start):
+            aufrufe.append(("grob", tuple(menge)))
+            return np.ones(3 * n), zustand(menge, ziel)
+
+        def genau(menge, start):
+            aufrufe.append(("genau", tuple(menge)))
+            soll = ziel if genau_anders is None else genau_anders
+            return np.full(3 * n, 2.0), zustand(menge, soll)
+
+        return k, grob, genau, aufrufe
+
+    def test_grob_bis_zum_stillstand_dann_einmal_genau(self):
+        ziel = np.array([True, False, False, True])
+        k, grob, genau, aufrufe = self._kontakt_und_loeser(ziel)
+        erg = gleiche_aus(k, genau, loese_grob=grob)
+        assert [a for a, _ in aufrufe] == ["grob", "grob", "grob", "genau"]
+        assert aufrufe[-1][1] == tuple(ziel)
+        assert np.array_equal(erg.anliegend, ziel) and erg.loesungen == 4
+        assert np.all(erg.u == 2.0)  # das Ergebnis kommt aus der genauen Lösung
+
+    def test_aendert_die_genaue_loesung_die_menge_geht_es_genau_weiter(self):
+        ziel = np.array([True, False, False, True])
+        anders = np.array([True, False, False, False])
+        k, grob, genau, aufrufe = self._kontakt_und_loeser(ziel, anders)
+        erg = gleiche_aus(k, genau, loese_grob=grob)
+        assert [a for a, _ in aufrufe] == ["grob", "grob", "grob", "genau", "genau"]
+        assert np.array_equal(erg.anliegend, anders) and erg.loesungen == 5
+
+    def test_ohne_grob_wie_bisher(self):
+        ziel = np.array([True, False, True])
+        k, _, genau, aufrufe = self._kontakt_und_loeser(ziel)
+        erg = gleiche_aus(k, genau)
+        assert {a for a, _ in aufrufe} == {"genau"} and erg.loesungen == len(aufrufe) == 2
+
+    def test_genau_darf_zu_einer_grob_gesehenen_menge_zurueck(self):
+        """Grob gesehene Mengen zählen nicht als Pendeln, wenn die genaue Lösung dorthin führt."""
+        ziel = np.array([True, False, False, True])
+        anders = np.array([True, False, True, True])  # grob schon einmal durchlaufen
+        k, grob, genau, aufrufe = self._kontakt_und_loeser(ziel, anders)
+        erg = gleiche_aus(k, genau, loese_grob=grob)
+        assert [a for a, _ in aufrufe] == ["grob", "grob", "grob", "genau", "genau"]
+        assert np.array_equal(erg.anliegend, anders)

@@ -126,6 +126,25 @@ parallelen Loeser (0,15 bis 0,26 s je Schritt gemessen) hoechstens rund 5 bis
 9 Minuten. Konvergiert CG, kostet die höhere Grenze nichts.
 """
 
+KONTAKT_ZWISCHENTOLERANZ = 1e-4
+"""CG-Toleranz für die Zwischenmengen des Bolzenkontakts (`loese_tetraeder_kontakt`).
+
+Die Zwischenlösungen entscheiden nur, welche Wandknoten anliegen; das Ergebnis kommt aus einer
+genauen Schlusslösung bei `ITERATIV_TOLERANZ` (`fem/kontakt.gleiche_aus`, `loese_grob`). Gemessen
+am U-Halter 1,2 mm (gespeichertes Netz, 442.550 Tetraeder, 10 Mengen, 16.12.2026):
+
+| Zwischenlösungen | Mengen wie genau | CG | Lösen gesamt | Auslastung |
+|---|---|---|---|---|
+| 1e-8 (bisher) | -- | 616 s | 1108 s | 1,0946468681408 |
+| 1e-6 | alle 10 | 458 s | 995 s | 1,0946468681458 |
+| 1e-4 | alle 10 | 313 s | 850 s | 1,0946468681411 |
+
+Das Rauschen der groben Lösung (relativ 1e-4) liegt über `fem/kontakt.KONTAKT_TOLERANZ` (1e-6);
+dass es dort keine Knoten falsch löst, ist am U-Halter gemessen, nicht allgemein gezeigt [A].
+Wo doch, führt die genaue Schlusslösung genau weiter nach; das Ergebnis bleibt richtig, nur
+die Zahl der Lösungen steigt.
+"""
+
 
 def quadernetz(
     abmessungen_mm: Vektor3, teilung: int | Sequence[int]
@@ -960,6 +979,8 @@ def loese_tetraeder_mehrere(
     schraeg: tuple[np.ndarray, np.ndarray] | None = None,
     reaktionspunkte: np.ndarray | None = None,
     starts: Sequence[np.ndarray | None] | None = None,
+    toleranz: float | None = None,
+    vorrat: dict[str, Any] | None = None,
 ) -> list[TetErgebnis]:
     """Loest das Gleichgewicht fuer mehrere Lastfaelle mit **einer** Matrix und **einer** Zerlegung.
 
@@ -984,6 +1005,12 @@ def loese_tetraeder_mehrere(
         starts: Je Lastfall ein Startvektor über alle Freiheitsgrade (in xyz) oder None, nur für
             den iterativen Löser; die direkten brauchen keinen. Er ändert die Zahl der Schritte,
             nicht die Toleranz. Gelagerte Anteile fallen beim Verkleinern weg.
+        toleranz: Nur iterativ: die CG-Toleranz dieses Aufrufs, sonst `ITERATIV_TOLERANZ`.
+        vorrat: Nur iterativ: ein Wörterbuch, in dem der Aufbau (kondensierte Matrix, AMG,
+            Reaktionszeilen) für den nächsten Aufruf liegen bleibt. Ist es gefüllt, wird nichts
+            neu gebaut. Der Aufrufer leert es, sobald sich Basis, Material, Federn, Lager oder
+            Reaktionspunkte ändern; andere Sperren als die gespeicherten sind ein Fehler.
+            Gebraucht vom Bolzenkontakt für die genaue Schlusslösung derselben Menge.
 
     **Der iterative Loeser** ist CG mit algebraischem Mehrgitter
     (`fem.loeser.AmgLoeser`, pyamg smoothed aggregation mit dessen
@@ -1041,12 +1068,22 @@ def loese_tetraeder_mehrere(
             f"Es braucht je Lastfall einen Startvektor oder None: {len(fs)} Lastfälle, "
             f"{len(starts)} Startvektoren."
         )
-    k = steifigkeitsmatrix(basis, c_matrix)
+    if toleranz is None:
+        toleranz = ITERATIV_TOLERANZ
+    elif not np.isfinite(toleranz) or toleranz <= 0.0:
+        raise ValueError(
+            f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
+        )
+    if verfahren != "iterativ":
+        vorrat = None
+    wieder = vorrat is not None and "amg" in vorrat
+    k = None if wieder else steifigkeitsmatrix(basis, c_matrix)
     gestuetzt = gesperrt
     if federn is not None:
         import scipy.sparse as sp_feder
 
-        k = (k + sp_feder.csr_matrix(federn)).tocsr()
+        if k is not None:
+            k = (k + sp_feder.csr_matrix(federn)).tocsr()
         gestuetzt = np.union1d(gesperrt, np.flatnonzero(sp_feder.csr_matrix(federn).diagonal()))
     drehung = None
     if schraeg is not None and len(schraeg[0]):
@@ -1054,7 +1091,8 @@ def loese_tetraeder_mehrere(
         drehung, bolzen = drehung_der_sperren(basis.N, schraeg)
         if np.intersect1d(np.asarray(schraeg[0]), gesperrt // 3).size:
             raise ValueError("Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.")
-        k = (drehung.T @ k @ drehung).tocsr()
+        if k is not None:
+            k = (drehung.T @ k @ drehung).tocsr()
         fs = [drehung.T @ f for f in fs]
         gesperrt = np.union1d(gesperrt, bolzen)
         gestuetzt = np.union1d(gestuetzt, bolzen)
@@ -1064,7 +1102,19 @@ def loese_tetraeder_mehrere(
         reaktions_dofs = (
             3 * np.asarray(reaktionspunkte, dtype=np.int64)[:, None] + np.arange(3)[None, :]
         ).ravel()
-        reaktions_zeilen = k[reaktions_dofs].tocsr()
+        if wieder:
+            assert vorrat is not None
+            reaktions_zeilen = vorrat.get("reaktions_zeilen")
+            if reaktions_zeilen is None or reaktions_zeilen.shape[0] != reaktions_dofs.size:
+                raise ValueError(
+                    "Der Vorrat des iterativen Lösers passt nicht zu diesem Aufruf: Die "
+                    "Reaktionspunkte haben sich geändert."
+                )
+        else:
+            assert k is not None
+            reaktions_zeilen = k[reaktions_dofs].tocsr()
+            if vorrat is not None:
+                vorrat["reaktions_zeilen"] = reaktions_zeilen
     iterationen: list[int | None] = [None] * len(fs)
     residuen: list[float | None] = [None] * len(fs)
     if verfahren == "superlu":
@@ -1079,7 +1129,7 @@ def loese_tetraeder_mehrere(
             loesungen.append(u)
     elif verfahren == "iterativ":
         # Die Matrix geht an den Löser über, der sie nach dem Verkleinern freigibt.
-        uebergabe = [k]
+        uebergabe = [] if k is None else [k]
         del k
         anfaenge = None
         if starts is not None:
@@ -1091,7 +1141,9 @@ def loese_tetraeder_mehrere(
                 else drehung.T @ np.asarray(start, dtype=np.float64)
                 for start in starts
             ]
-        einzeln = _loese_iterativ(basis, uebergabe, fs, gesperrt, gestuetzt, drehung, anfaenge)
+        einzeln = _loese_iterativ(
+            basis, uebergabe, fs, gesperrt, gestuetzt, drehung, anfaenge, toleranz, vorrat
+        )
         loesungen = [e[0] for e in einzeln]
         iterationen = [e[1] for e in einzeln]
         residuen = [e[2] for e in einzeln]
@@ -1183,8 +1235,13 @@ def _loese_iterativ(
     gestuetzt: np.ndarray | None = None,
     drehung: Any | None = None,
     starts: Sequence[np.ndarray | None] | None = None,
+    toleranz: float = ITERATIV_TOLERANZ,
+    vorrat: dict[str, Any] | None = None,
 ) -> list[tuple[np.ndarray, int, float]]:
     """CG mit AMG auf der kondensierten Matrix; siehe `loese_tetraeder`.
+
+    Mit `vorrat` (siehe `loese_tetraeder_mehrere`) bleibt der Aufbau für den nächsten Aufruf
+    liegen; ist er schon gefüllt, ist `uebergabe` leer und es wird nichts gebaut.
 
     Das Mehrgitter wird einmal aufgebaut und fuer alle rechten Seiten benutzt. Je Lastfall gibt es
     die Verschiebung ueber alle Freiheitsgrade, die CG-Schritte und das echte relative Residuum.
@@ -1205,20 +1262,30 @@ def _loese_iterativ(
     """
     from voxwerk.fem.loeser import ParallelerAmgLoeser
 
-    k = uebergabe.pop()
-    frei = np.setdiff1d(np.arange(basis.N), gesperrt)
-    if not any(np.any(f[frei]) for f in fs):
-        return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
-    moden = tet_starrkoerpermoden(basis)
-    if drehung is not None:
-        moden = drehung.T @ moden  # im System der Bolzenlager (`drehung_der_sperren`)
-    moden = np.ascontiguousarray(moden[frei])
-    anker = _verankerte_freie(k, frei, gesperrt if gestuetzt is None else gestuetzt)
-    zeilen = k[frei]
-    del k
-    a = zeilen[:, frei].tocsr()
-    del zeilen
-    amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
+    if vorrat is not None and "amg" in vorrat:
+        if not np.array_equal(vorrat["gesperrt"], gesperrt):
+            raise ValueError(
+                "Der Vorrat des iterativen Lösers passt nicht zu diesem Aufruf: Die Sperren "
+                "haben sich geändert. Der Aufrufer muss ihn vorher leeren."
+            )
+        amg, a, anker, frei = vorrat["amg"], vorrat["a"], vorrat["anker"], vorrat["frei"]
+    else:
+        k = uebergabe.pop()
+        frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        if not any(np.any(f[frei]) for f in fs):
+            return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
+        moden = tet_starrkoerpermoden(basis)
+        if drehung is not None:
+            moden = drehung.T @ moden  # im System der Bolzenlager (`drehung_der_sperren`)
+        moden = np.ascontiguousarray(moden[frei])
+        anker = _verankerte_freie(k, frei, gesperrt if gestuetzt is None else gestuetzt)
+        zeilen = k[frei]
+        del k
+        a = zeilen[:, frei].tocsr()
+        del zeilen
+        amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
+        if vorrat is not None:
+            vorrat.update(amg=amg, a=a, anker=anker, frei=frei, gesperrt=gesperrt)
     ergebnisse: list[tuple[np.ndarray, int, float]] = []
     for nummer, f in enumerate(fs):
         u = np.zeros(basis.N)
@@ -1227,9 +1294,11 @@ def _loese_iterativ(
             continue
         start = None if starts is None else starts[nummer]
         try:
-            u[frei] = amg.solve(f[frei], start=None if start is None else start[frei])
+            u[frei] = amg.solve(
+                f[frei], start=None if start is None else start[frei], toleranz=toleranz
+            )
         except RuntimeError as fehler:
-            raise _iterativ_fehler(amg, a, anker) from fehler
+            raise _iterativ_fehler(amg, a, anker, toleranz) from fehler
         assert amg.iterationen is not None and amg.residuum is not None
         ergebnisse.append((u, int(amg.iterationen), float(amg.residuum)))
     return ergebnisse
@@ -1244,7 +1313,9 @@ def _verankerte_freie(k: Any, frei: np.ndarray, gestuetzt: np.ndarray) -> np.nda
     return np.flatnonzero(an_lager[frei])
 
 
-def _iterativ_fehler(amg: Any, a: Any, anker: np.ndarray) -> RuntimeError:
+def _iterativ_fehler(
+    amg: Any, a: Any, anker: np.ndarray, toleranz: float = ITERATIV_TOLERANZ
+) -> RuntimeError:
     """Die Meldung, wenn der iterative Loeser nicht konvergiert (mit der Ursachenfrage).
 
     Gezählt wird an der kondensierten Matrix `a`: Eine Komponente ohne Stelle aus `anker`
@@ -1257,7 +1328,7 @@ def _iterativ_fehler(amg: Any, a: Any, anker: np.ndarray) -> RuntimeError:
         "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
         f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
         f"von {amg.residuum:.3e} statt höchstens "
-        f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:.3e}. Es wird nicht auf SuperLU "
+        f"{RESIDUUM_FAKTOR * toleranz:.3e}. Es wird nicht auf SuperLU "
         "ausgewichen. Abhilfe: PARDISO installieren, ausdrücklich loeser='superlu' "
         "wählen (braucht bei feinem Netz sehr viel Speicher) oder mit größerer "
         "mindestkante_mm nachweisen. Ein schlecht angebundener Netzteil (Insel, "
@@ -1849,6 +1920,13 @@ def loese_tetraeder_kontakt(
     gemeinsamen Matrix 1235 s, aber 10,1 GB. Die Reaktion an den Bolzenpunkten kommt aus
     ihren Zeilen der Matrix (`reaktionspunkte`).
 
+    **Iterativ: grob nachführen, genau abschließen (16.12.2026).** Die Zwischenmengen rechnet
+    CG nur bis `KONTAKT_ZWISCHENTOLERANZ`; steht die Menge still, rechnet es dieselbe Menge
+    mit dem schon gebauten AMG (`vorrat`) bis `ITERATIV_TOLERANZ` nach (`gleiche_aus`,
+    `loese_grob`). Gemessen am U-Halter 1,2 mm (gespeichertes Netz, 10 Mengen): Lösen
+    1108 auf 850 s ohne die Wiederverwendung, Auslastung relativ 3e-13 gleich, dieselben Mengen.
+    Die direkten Löser rechnen jede Menge genau; dort wäre eine Nachrechnung verschenkt.
+
     Args:
         kontakt: Der `fem/kontakt.Bolzenkontakt` auf den Punkten des Netzes.
         anfaenge: Je Lastfall eine Anfangsmenge (etwa aus dem Voxelmodell) oder None für alle
@@ -1871,11 +1949,23 @@ def loese_tetraeder_kontakt(
     def haelt(sperren) -> bool:
         return freie_starrkoerperbewegung(punkte, gestuetzt, sperren) is None
 
+    iterativ = loeser == "iterativ"
+    if loeser == "automatisch":
+        try:
+            import pypardiso  # noqa: F401
+        except ImportError:
+            iterativ = True
+
     ergebnisse: list[tuple[TetErgebnis, int, float]] = []
     for nummer, kraft in enumerate(kraefte):
         zuletzt: dict[str, TetErgebnis] = {}
+        # Der Aufbau der letzten Menge; geleert, sobald eine andere Menge kommt, und damit
+        # vor dem nächsten Aufbau (die Speicherspitze bleibt die einer Lösung).
+        vorrat: dict[str, Any] = {}
 
-        def loese(anliegend, start, kraft=kraft, zuletzt=zuletzt):
+        def loese(anliegend, start, toleranz=None, kraft=kraft, zuletzt=zuletzt, vorrat=vorrat):
+            if "menge" in vorrat and not np.array_equal(vorrat["menge"], anliegend):
+                vorrat.clear()
             ergebnis = loese_tetraeder_mehrere(
                 basis,
                 c_matrix,
@@ -1886,7 +1976,11 @@ def loese_tetraeder_kontakt(
                 schraeg=kontakt.sperren(anliegend),
                 reaktionspunkte=kontakt.knoten,
                 starts=[start],
+                toleranz=toleranz,
+                vorrat=vorrat if iterativ else None,
             )[0]
+            if iterativ:
+                vorrat["menge"] = np.array(anliegend, dtype=bool)
             zuletzt["ergebnis"] = ergebnis
             an_punkten = ergebnis.verschiebung.reshape(-1, 3)[kontakt.knoten]
             return ergebnis.verschiebung, Kontaktzustand(
@@ -1897,6 +1991,19 @@ def loese_tetraeder_kontakt(
         anfang = None if anfaenge is None else anfaenge[nummer]
         if anfang is not None and not haelt(kontakt.sperren(anfang)):
             anfang = None
-        ausgleich = gleiche_aus(kontakt, loese, anfang, haelt)
+        try:
+            ausgleich = gleiche_aus(
+                kontakt,
+                loese,
+                anfang,
+                haelt,
+                loese_grob=(
+                    (lambda m, u, loese=loese: loese(m, u, KONTAKT_ZWISCHENTOLERANZ))
+                    if iterativ
+                    else None
+                ),
+            )
+        finally:
+            vorrat.clear()
         ergebnisse.append((zuletzt["ergebnis"], ausgleich.loesungen, ausgleich.zug_rest))
     return ergebnisse

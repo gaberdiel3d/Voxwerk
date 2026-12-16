@@ -230,3 +230,20 @@ class TestKandidaten:
         AmgLoeser(a, moden)
         assert len(aufrufe) == 1
         assert "improve_candidates" not in aufrufe[0]
+
+
+class TestToleranzJeLoesung:
+    def test_grobe_toleranz_braucht_weniger_schritte(self) -> None:
+        _, _, _, _, a, moden, f = _kragarm()
+        loeser = ParallelerAmgLoeser(a, moden, toleranz=1e-10, maxit=500)
+        loeser.solve(f, toleranz=1e-4)
+        grob = loeser.iterationen
+        assert loeser.residuum <= 1e-3
+        loeser.solve(f)
+        assert loeser.residuum <= 1e-9 and loeser.iterationen > grob
+
+    def test_falsche_toleranz_je_loesung_wird_abgelehnt(self) -> None:
+        _, _, _, _, a, moden, f = _kragarm()
+        loeser = ParallelerAmgLoeser(a, moden)
+        with pytest.raises(ValueError, match="Toleranz"):
+            loeser.solve(f, toleranz=0.0)

@@ -13487,3 +13487,47 @@ lässt dafür reichlich Platz, und ein Verfehlen der Toleranz bleibt ein Fehler,
 - Aufräumen: nichts übrig. Das Messskript liegt im Scratchpad.
 - Richtigkeit: Tests zu Löser, Nachweis, Kontakt, Bolzenlager und Tetraeder-FE: 255 bestanden,
   1 übersprungen. Neu sind die zwei Tests `TestKandidaten`. ruff sauber.
+
+### Bolzenkontakt am Netz: grobe Zwischenmengen, genaue Schlusslösung (16.12.2026)
+
+**Was.** Der iterative Nachweis mit Bolzenkontakt führt die Kontaktmenge mit CG-Toleranz
+`KONTAKT_ZWISCHENTOLERANZ` = 1e-4 nach (`fem/kontakt.gleiche_aus`, neues Argument
+`loese_grob`). Steht die Menge still, wird dieselbe Menge bei 1e-8 nachgerechnet. Dafür nutzt die
+Schlusslösung den AMG-Aufbau der letzten groben Lösung weiter (`loese_tetraeder_mehrere`,
+neue Argumente `toleranz` und `vorrat`; `ParallelerAmgLoeser.solve(toleranz=...)`).
+- Ändert die genaue Lösung die Menge noch, geht es nur noch genau weiter.
+- Das Ergebnis ist immer eine genaue Lösung mit stillstehender Menge.
+- Die direkten Löser (PARDISO, SuperLU) rechnen wie bisher jede Menge genau.
+- Freigegeben vom Nutzer („mach das was am besten ist“).
+
+**Gemessen** (U-Halter 1,2 mm, gespeichertes Netz mit 442.550 Tetraedern, Nachweis allein):
+- Protokoll je Lösung: Bei 1e-4 und 1e-6 entstehen in **jedem** der 10 Schritte dieselben Mengen
+  wie bei 1e-8. Gelöst bzw. angelegt werden 3444/0, 535/165, 319/112 … 4/0, 0/0 Knoten; die
+  Endmenge hat 7673 von 12129 Knoten.
+
+| | Lösungen | AMG-Aufbau | CG | Lösen gesamt | Spitze | Auslastung |
+|---|---|---|---|---|---|---|
+| bisher (alles 1e-8) | 10 | 337 s | 616 s | 1108 s | 8,33 GB | 1,0946468681408 |
+| grob 1e-6, ohne Wiederverwendung | 11 | 368 s | 458 s | 995 s | – | 1,0946468681458 |
+| grob 1e-4, ohne Wiederverwendung | 11 | 369 s | 313 s | 850 s | – | 1,0946468681411 |
+| **grob 1e-4, Schlusslösung mit demselben AMG** | 10 + 1 | 335 s | 314 s | **802 s** | 8,22 GB | 1,0946468681411 |
+
+- Die Meldung „Bolzenkontakt nach n Lösungen“ zählt die Schlusslösung mit; am U-Halter jetzt 11.
+
+**Weniger Lösungen: untersucht, nichts gefunden.** Nach der ersten Lösung liegen 1183 Knoten zu
+viel an. Danach wandert der Rand der Anlage Schritt für Schritt nach. Die später gelösten Knoten
+hatten nach Lösung 1 Drücke von 0,02 % bis 17 % des Höchstwerts, mitten unter den
+bleibenden; eine Schwelle trennt sie nicht. Die Anfangsmenge aus dem Voxelmodell ist schon eingebaut
+(Produktlauf: 7 statt 10 Lösungen).
+
+**Angenommen und offen.**
+- Dass das Rauschen bei 1e-4 (über `KONTAKT_TOLERANZ` 1e-6) keine Knoten falsch löst, ist nur am
+  U-Halter gemessen [A]. Wenn doch, rechnet der Nachweis länger, aber nicht falsch.
+- Weg A und feste Lager sind nicht betroffen.
+
+**Durchsicht.**
+- Aufräumen: nichts übrig. Die Messskripte liegen im Scratchpad.
+- Richtigkeit: Tests zu Kontakt, Löser, Nachweis, Bolzenlager, Tetraeder-FE, Eichsatz und
+  Übersetzung: 364 und 100 bestanden, 24 übersprungen. Neu sind
+  `TestGrobeZwischenloesungen` (4), `TestToleranzJeLoesung` (2), Vorrat-Tests (2); geändert ist
+  `test_iterativ_mit_startvektor_gleich_direkt` (zählt Aufbauten und Toleranzen). ruff sauber.
