@@ -3287,13 +3287,15 @@ VORLAGEN: dict[str, str] = {
     "'{0}' enthält kein Dreiecksnetz.": "'{0}' contains no triangle mesh.",
     "{0} relativ (echtes Residuum höchstens {1})": "{0} relative (true residual at most {1})",
     (
-        "ITERATIV_TOLERANZ: CG mit AMG (pyamg, smoothed aggregation mit dessen "
-        "Vorgabeparametern, Starrkörpermoden als Nahnullraum, Keim {0}) bricht "
+        "ITERATIV_TOLERANZ: CG mit p-Mehrgitter (quadratische auf lineare "
+        "Ansätze, darunter AMG aus pyamg, smoothed aggregation mit "
+        "Starrkörpermoden als Nahnullraum, Keim {0}) bricht "
         "ab, wenn das Residuum so weit unter der Last liegt; gilt, wenn ohne "
         "PARDISO iterativ gerechnet wird."
     ): (
-        "ITERATIV_TOLERANZ: CG with AMG (pyamg, smoothed aggregation with its "
-        "default parameters, rigid body modes as near null space, seed {0}) "
+        "ITERATIV_TOLERANZ: CG with p-multigrid (quadratic to linear shape "
+        "functions, below that AMG from pyamg, smoothed aggregation with rigid "
+        "body modes as near null space, seed {0}) "
         "stops when the residual is this far below the load; applies when "
         "calculating iteratively without PARDISO."
     ),

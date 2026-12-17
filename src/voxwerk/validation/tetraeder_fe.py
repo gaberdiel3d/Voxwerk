@@ -1283,6 +1283,61 @@ def komponenten_ohne_lager(k: Any, gesperrt: np.ndarray) -> tuple[int, int, int,
     return int(anzahl), int(groessen.size), int(groessen.min()), int(groessen.max())
 
 
+def eckenuebertragung(
+    basis: Basis, frei: np.ndarray, drehung: Any | None
+) -> tuple[Any, np.ndarray]:
+    """Die Übertragung von linearen auf quadratische Ansätze für das p-Mehrgitter.
+
+    Ein lineares Feld hat an der Kantenmitte das Mittel seiner beiden Ecken; das ist die ganze
+    Übertragung, exakt und ohne Geometrie. Mit `drehung` (Bolzenpunkte in ihrem eigenen System,
+    `drehung_der_sperren`) gilt sie zwischen den gedrehten Freiheitsgraden: T^T P T_Ecken.
+
+    Grobunbekannte sind nur die **freien** Eckfreiheitsgrade; an einem gesperrten ist das grobe
+    Feld null wie das feine. Jede Grobunbekannte kommt damit in einer Zeile allein vor, P hat
+    vollen Spaltenrang, und die Galerkin-Matrix ist positiv definit, wenn die feine es ist.
+
+    Returns:
+        P als CSR, Form (freie Freiheitsgrade, Grobunbekannte), und je Grobunbekannter ihre Stelle
+        in `frei`.
+    """
+    import scipy.sparse as sp
+
+    ecken = np.ascontiguousarray(basis.nodal_dofs.T)  # (nv, 3): Spalte 3v + d
+    kanten = basis.edge_dofs
+    nv = ecken.shape[0]
+    enden = (
+        3 * np.asarray(basis.mesh.edges, dtype=np.int64)[None, :, :] + np.arange(3)[:, None, None]
+    )
+    zeilen = np.concatenate([ecken.ravel(), np.repeat(kanten[:, None, :], 2, axis=1).ravel()])
+    spalten = np.concatenate([np.arange(3 * nv), enden.ravel()])
+    werte = np.concatenate([np.ones(3 * nv), np.full(enden.size, 0.5)])
+    p = sp.csr_matrix((werte, (zeilen, spalten)), shape=(basis.N, 3 * nv))
+    if drehung is not None:
+        t = sp.csr_matrix(drehung)
+        p = (t.T @ p @ t[ecken.ravel()][:, ecken.ravel()]).tocsr()
+    stelle = np.full(basis.N, -1, dtype=np.int64)
+    stelle[frei] = np.arange(frei.size)
+    an_ecken = stelle[ecken.ravel()]
+    grob = np.flatnonzero(an_ecken >= 0)
+    return p[frei][:, grob].tocsr(), an_ecken[grob]
+
+
+def _baue_iterativen_loeser(
+    basis: Basis, a: Any, moden: np.ndarray, frei: np.ndarray, drehung: Any | None
+) -> Any:
+    """p-Mehrgitter bei quadratischen Ansätzen; ohne Kantenmitten oder ohne freie Ecke gibt es
+    keinen Grobraum, dann AMG auf der ganzen Matrix."""
+    from voxwerk.fem.loeser import ParallelerAmgLoeser, PMehrgitterLoeser
+
+    if basis.edge_dofs.size:
+        p, ecken = eckenuebertragung(basis, frei, drehung)
+        if 0 < p.shape[1] < p.shape[0]:
+            return PMehrgitterLoeser(
+                a, p, moden[ecken], toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT
+            )
+    return ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
+
+
 def _loese_iterativ(
     basis: Basis,
     uebergabe: list[Any],
@@ -1304,7 +1359,8 @@ def _loese_iterativ(
 
     Seit dem 26.11.2026 `ParallelerAmgLoeser` statt `AmgLoeser`: dieselbe pyamg-Hierarchie, das
     feinste Niveau und das CG aber parallel (Wandwinkel2: Loesen 194,5 auf 47,4 s, Messung bei
-    `fem.loeser.NACHWEIS_GLAETTUNGSGRAD`).
+    `fem.loeser.NACHWEIS_GLAETTUNGSGRAD`). Seit dem 17.12.2026 bei quadratischen Ansätzen
+    `PMehrgitterLoeser`: Das AMG läuft nur noch auf den Ecken des Netzes.
 
     `uebergabe` ist eine Liste mit der vollen Steifigkeit als einzigem Eintrag; sie wird
     entnommen und nach dem Verkleinern freigegeben, damit sie nicht neben der kondensierten
@@ -1316,8 +1372,6 @@ def _loese_iterativ(
     Raises:
         RuntimeError: wenn das CG die Toleranz nicht erreicht.
     """
-    from voxwerk.fem.loeser import ParallelerAmgLoeser
-
     if vorrat is not None and "amg" in vorrat:
         if not np.array_equal(vorrat["gesperrt"], gesperrt):
             raise ValueError(
@@ -1339,7 +1393,7 @@ def _loese_iterativ(
         del k
         a = zeilen[:, frei].tocsr()
         del zeilen
-        amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
+        amg = _baue_iterativen_loeser(basis, a, moden, frei, drehung)
         if vorrat is not None:
             vorrat.update(amg=amg, a=a, anker=anker, frei=frei, gesperrt=gesperrt)
     ergebnisse: list[tuple[np.ndarray, int, float]] = []

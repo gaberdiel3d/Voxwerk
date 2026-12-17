@@ -568,6 +568,10 @@ class ParallelerAmgLoeser:
         self._dinv = 1.0 / self._matrix.diagonal()
         self._lmax = lambda_max(self._a, self._dinv, np.random.default_rng(LOESER_KEIM))
 
+    def _grobkorrektur(self, r: np.ndarray) -> np.ndarray:
+        """Die genäherte Lösung auf dem nächstgröberen Niveau, symmetrisch."""
+        return np.asarray(self._grob @ r)
+
     def vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
         """Ein V-Zyklus z = M r: glätten, grob korrigieren, glätten."""
         if self.niveaus < 2:
@@ -577,7 +581,7 @@ class ParallelerAmgLoeser:
         grad = NACHWEIS_GLAETTUNGSGRAD
         x = tschebyschow(self._a, self._dinv, self._lmax, r, None, grad)
         rest = r - self._a @ x
-        x += self._p @ np.asarray(self._grob @ (self._r @ rest))
+        x += self._p @ self._grobkorrektur(self._r @ rest)
         return tschebyschow(self._a, self._dinv, self._lmax, r, x, grad)
 
     def solve(
@@ -629,6 +633,69 @@ class ParallelerAmgLoeser:
                 "Lager oder eine zu niedrige Iterationsgrenze."
             )
         return u
+
+
+class PMehrgitterLoeser(ParallelerAmgLoeser):
+    """CG auf dem P2-Netz mit p-Mehrgitter: glätten auf P2, AMG nur auf den Ecken (17.12.2026).
+
+    **Warum.** Quadratische Tetraeder haben rund siebenmal so viele Unbekannte wie ihr Netz
+    Eckfreiheitsgrade und vierzehnmal so viele Nichtnullen. Der einkernige pyamg-Aufbau auf der
+    ganzen Matrix war je Kontaktmenge der größte Posten. Hier ist die erste Vergröberung der
+    Wechsel auf lineare Ansätze (`uebertragung`, Galerkin `P^T K P`); erst diese kleine Matrix
+    geht an `ParallelerAmgLoeser`, dessen V-Zyklus die Grobkorrektur ist.
+
+    Glätter, CG und die Prüfung am echten Residuum sind die der Basisklasse. Der Vorkonditionierer
+    bleibt symmetrisch und positiv definit: derselbe Glätter davor und danach, R = P^T, und der
+    grobe V-Zyklus ist es selbst.
+
+    Gemessen am U-Halter 1,2 mm, ganzer Nachweis mit Bolzenkontakt: 725 auf 326 s (2,03 Mio.
+    Unbekannte, 11 Lösungen), am Original 1576 auf 583 s (5,96 Mio., 7 Lösungen); Auslastung bis
+    auf 4e-12 gleich.
+
+    Args:
+        uebertragung: P, Form (Unbekannte, Grobunbekannte), mit vollem Spaltenrang; sonst ist die
+            Grobmatrix singulär (`tetraeder_fe.eckenuebertragung` sichert das).
+        grobmoden: Die Starrkörpermoden an den Grobunbekannten.
+    """
+
+    def __init__(
+        self,
+        k: sp.spmatrix,
+        uebertragung: sp.spmatrix,
+        grobmoden: np.ndarray,
+        toleranz: float = STANDARD_TOLERANZ,
+        maxit: int = STANDARD_MAXIT,
+    ) -> None:
+        from voxwerk.fem.mehrgitter import lambda_max  # noqa: PLC0415
+        from voxwerk.fem.parallel import parallelisiere  # noqa: PLC0415
+
+        p = sp.csr_matrix(uebertragung)
+        if p.shape[0] != k.shape[0] or not 0 < p.shape[1] < p.shape[0]:
+            raise ValueError(
+                f"Die Übertragung des p-Mehrgitters muss {k.shape[0]} Zeilen und weniger Spalten "
+                f"als Zeilen haben, angegeben ist {p.shape}."
+            )
+        if not np.isfinite(toleranz) or toleranz <= 0.0:
+            raise ValueError(
+                f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
+            )
+        self._matrix = sp.csr_matrix(k)
+        r = p.T.tocsr()
+        self._grobloeser = ParallelerAmgLoeser(
+            (r @ (self._matrix @ p)).tocsr(), np.ascontiguousarray(grobmoden)
+        )
+        self.niveaus = 1 + self._grobloeser.niveaus
+        self._a = parallelisiere(self._matrix)
+        self._p, self._r = parallelisiere(p), parallelisiere(r)
+        self._toleranz = toleranz
+        self._maxit = maxit
+        self.iterationen = None
+        self.residuum = None
+        self._dinv = 1.0 / self._matrix.diagonal()
+        self._lmax = lambda_max(self._a, self._dinv, np.random.default_rng(LOESER_KEIM))
+
+    def _grobkorrektur(self, r: np.ndarray) -> np.ndarray:
+        return self._grobloeser.vorkonditioniere(r)
 
 
 LOESUNGSARTEN = ("zustand", "adjungiert")

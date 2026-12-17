@@ -3246,11 +3246,11 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     (
         "NACHWEIS_GLAETTUNGSGRAD: Auf dem feinsten Niveau glättet ein "
-        "Jacobi-Polynom dieses Grades parallel; die gröberen Niveaus rechnet "
-        "pyamg in einem V-Zyklus."
+        "Jacobi-Polynom dieses Grades parallel; die Grobkorrektur ist ein "
+        "V-Zyklus auf den Ecken des Netzes."
     ): (
         "NACHWEIS_GLAETTUNGSGRAD: on the finest level a Jacobi polynomial of "
-        "this degree smooths in parallel; pyamg calculates the coarser levels in a V-cycle."
+        "this degree smooths in parallel; the coarse correction is a V-cycle on the mesh corners."
     ),
     (
         "ITERATIV_MAXIT: Kommt das CG bis dahin nicht an, bricht der Nachweis "

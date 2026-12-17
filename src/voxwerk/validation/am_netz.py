@@ -912,15 +912,15 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
         "Toleranz des iterativen Nachweislösers": (
             f"{ITERATIV_TOLERANZ:g} relativ (echtes Residuum höchstens "
             f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:g})",
-            "ITERATIV_TOLERANZ: CG mit AMG (pyamg, smoothed aggregation mit dessen "
-            "Vorgabeparametern, Starrkörpermoden als Nahnullraum, Keim "
+            "ITERATIV_TOLERANZ: CG mit p-Mehrgitter (quadratische auf lineare Ansätze, darunter "
+            "AMG aus pyamg, smoothed aggregation mit Starrkörpermoden als Nahnullraum, Keim "
             f"{LOESER_KEIM}) bricht ab, wenn das Residuum so weit unter der Last liegt; "
             "gilt, wenn ohne PARDISO iterativ gerechnet wird.",
         ),
         "Glätter des iterativen Nachweislösers": (
             f"Tschebyschow Grad {NACHWEIS_GLAETTUNGSGRAD}",
             "NACHWEIS_GLAETTUNGSGRAD: Auf dem feinsten Niveau glättet ein Jacobi-Polynom "
-            "dieses Grades parallel; die gröberen Niveaus rechnet pyamg in einem V-Zyklus.",
+            "dieses Grades parallel; die Grobkorrektur ist ein V-Zyklus auf den Ecken des Netzes.",
         ),
         "Schrittgrenze des iterativen Nachweislösers": (
             f"{ITERATIV_MAXIT}",

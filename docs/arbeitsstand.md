@@ -13674,3 +13674,34 @@ eindeutig, die Menge nur bis auf diese Knoten. Damit hängt die Zahl der anliege
 - Richtigkeit: neue Tests (jede Stufe beginnt bei der Menge der vorigen; grob nur iterativ; gleiche Menge und Lösung
   wie ohne grob). Kontakt-, Bolzen-, Operator-, Festigkeits-, Netz-, Streben- und Speichertests: 391 bestanden. ruff
   sauber.
+
+### Nachweis am Netz: p-Mehrgitter statt AMG auf dem ganzen P2-Netz (17.12.2026)
+
+Punkt 6 der Codex-Analyse, vom Nutzer freigegeben. `fem.loeser.PMehrgitterLoeser` glättet auf dem quadratischen
+Netz nur noch (Tschebyschow Grad 1, wie bisher); die Grobkorrektur rechnet mit linearen Ansätzen auf den Ecken
+(Galerkin `P^T K P`), und nur diese Matrix bekommt den pyamg-Aufbau. `tetraeder_fe.eckenuebertragung` baut P im
+gedrehten System der Bolzenpunkte. Grobunbekannte sind nur freie Eckfreiheitsgrade: Jede steht in einer Zeile
+allein, die Grobmatrix ist damit bei jedem Lager positiv definit. Ohne Kantenmitten (P1) oder ohne freie Ecke bleibt
+es beim `ParallelerAmgLoeser`.
+
+**Vorversuch an einer festgehaltenen Matrix** (2.027.094 Unbekannte, 161,8 Mio. Nichtnullen, ohne Start bis 1e-8;
+dort mit allen Ecken als Grobraum): Aufbau 30,0 → 9,4 s, CG 181 → 86 Schritte, 95,2 → 39,8 s. Glättungsgrad 2 und 3:
+85 und 83 Schritte, aber 60,3 und 79,5 s; es bleibt bei Grad 1.
+
+**Gemessen, ganzer Nachweis** (abgelegtes Netz, Anfangsmenge wie im Produkt, dieselbe Maschine):
+
+| | Tetraeder | vorher | nachher | Auslastung vorher | nachher |
+|---|---|---|---|---|---|
+| optimiertes Teil | 452.646 | 725 s | 326 s | 0,9488416764431 | 0,9488416764462 |
+| Original | 1.425.615 | 1576 s | 583 s | 0,5611455570784 | 0,5611455570763 |
+
+Aufbau je Menge 30 bis 40 → 8 bis 9 s (Original 126 bis 156 → 26 bis 27 s). Alle Kontaktmengen in jedem Schritt
+gleich groß wie vorher. Arbeitssatz höchstens 5,10 und 14,51 GB.
+
+**Durchsicht.**
+- Analyse: Die Lösung ändert sich nur im Rahmen der Toleranz. Offen [A]: gemessen ist ein Bauteil in zwei Netzen; die
+  Schrittgrenze `ITERATIV_MAXIT` = 2000 stammt vom alten Löser und ist jetzt weiter weg als vorher. Frühere
+  Schrittzahlen und Aufbauzeiten des Nachweises (AMG am Netz, 15. und 16.12.) gelten nur noch für den alten Löser.
+- Aufräumen: Berichtstexte, Übersetzung und Konzept (Löser des Nachweises) nachgezogen.
+- Richtigkeit: `tests/test_p_mehrgitter.py` (lineare Felder exakt, Grobmatrix positiv definit, Drehung, Symmetrie,
+  gegen SuperLU mit und ohne Bolzenlager, P1 und fehlende freie Ecken).
