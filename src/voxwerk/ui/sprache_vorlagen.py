@@ -4500,6 +4500,14 @@ VORLAGEN: dict[str, str] = {
         "(NACHBARLAGEN + 2) x voxel size (here {0} mm)"
     ),
     "{0} x Diagonale": "{0} x diagonal",
+    "bis {0} x Tetraederkante": "up to {0} x tetrahedron edge",
+    "Das Nachweisnetz hat auch im {0}. Versuch einen Mangel: {1}.": (
+        "The verification mesh still has a defect after attempt {0}: {1}."
+    ),
+    "{0} entartete Tetraeder": "{0} degenerate tetrahedra",
+    "es liegt an einer Stelle {0} mm neben der Oberfläche des Bauteils": (
+        "in one place it lies {0} mm off the surface of the part"
+    ),
     "Tschebyschow Grad {0}": "Chebyshev degree {0}",
     ", {0} Iterationen, Restresiduum {1}": ", {0} iterations, residual {1}",
     "  Lastfall {0}: Auslastung {1} am Netz": "  Load case {0}: utilisation {1} on the mesh",

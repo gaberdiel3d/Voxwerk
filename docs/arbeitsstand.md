@@ -13758,3 +13758,51 @@ U-Halter 1,2 mm, Weg B, leerer Zwischenspeicher, Knopfdruck bis Ergebnis, Produk
   in der Streuung der Netze (siehe „Netzrauschen im Nachweis“).
 - **Das Vernetzen ist jetzt der größte Posten des Nachweises** und schwankt: dieselbe Dreieckszahl (61.116) brauchte
   564 und 741 s. Die Ursache ist nicht untersucht [A].
+
+### Vernetzen im Nachweis: 765 auf 223 s, weniger Streuung (17.12.2026)
+
+Anlass: Das Vernetzen war der größte Posten des Nachweises und schwankte. Zwei Ursachen, beide am U-Halter 1,2 mm
+(Haut 61.116 Dreiecke, Kante 2 mm) nachgemessen:
+- **fTetWild vernetzt den ganzen Begrenzungsquader** und wirft das Äußere am Ende weg: von 3,1 Mio. Tetraedern liegen
+  431.000 (14 %) im Bauteil.
+- **Die Vergröberung der Haut hinterlässt an Bohrungen Nadeldreiecke** (bis 48 mm lang, 0,04 bis 0,2 mm breit). fTetWild
+  hängt daran manchmal fest. Am selben Ort entstanden 247 entartete Tetraeder, an denen das CG nach 2000 Schritten
+  scheiterte. Das erklärt sehr wahrscheinlich auch den seltenen Löserausfall vom 16.12. (dort war das Netz nicht
+  abgelegt, deshalb [A]).
+
+Änderungen (`validation/ftetwild.py`, `validation/am_netz.py`): Größenfeld außerhalb des Bauteils bis zur doppelten Kante,
+innen und an der Haut unverändert (`AUSSEN_FAKTOR`, `AUSSEN_RASTER`, `AUSSEN_STEIGUNG`); `VEREINFACHEN` an; Kontrolle des
+fertigen Netzes (`netzmangel`: entartete Tetraeder, Abstand der Haut) mit höchstens einem neuen Versuch, danach steht
+der Mangel im Hinweis des Nachweises.
+
+| U-Halter, Netze nacheinander gerechnet | Vernetzen | Auslastung, Mittel ± Streuung | Netze |
+|---|---|---|---|
+| bisher | 765 s allein | 1,015 ± 0,076 (0,940 bis 1,142) | 7 |
+| Feld außen, ohne Vereinfachung | 491 bis 518 s (parallel) | 0,966 ± 0,027; ein fünftes Netz scheiterte | 4 |
+| Feld außen und Vereinfachung (eingebaut) | 224 s allein, im Produktcode 223 s mit Kontrolle (10 s) | 0,963 ± 0,020 (0,930 bis 0,996) | 7 |
+| dasselbe mit 1,4 mm Kante (Bezug) | 552 und 726 s (parallel) | 0,998 und 1,005 | 2 |
+
+Nachgiebigkeit überall innerhalb 0,2 %. Gegen die Lösung nach Heywood (Platte mit Loch, 6 Netze je Zeile):
+
+| Kante | bisher | neu |
+|---|---|---|
+| 2,5 mm | +0,5 ± 2,2 % | +0,9 ± 1,7 % |
+| 2,0 mm | +1,3 ± 2,6 % | +0,2 ± 2,3 % |
+| 1,25 mm | +1,8 ± 0,8 % | +0,1 ± 0,9 % |
+
+**Durchsicht.**
+- Analyse: Das neue Verfahren liest am U-Halter rund 4 % unter dem feineren Netz, das alte im Mittel 1 % darüber, einzeln
+  aber -6 bis +14 %. Angenommen [A]: Der Bezug ist mit demselben Verfahren und nur zwei Netzen gerechnet (ein Netz ohne
+  Vereinfachung war bei 1,4 mm nach 47 min nicht fertig und wurde abgebrochen); die Grenzen der Kontrolle (Güte 0,1,
+  2 Hüllen) stammen von einem Bauteil. Frühere Auslastungen am Netz bleiben gültig, sind aber in der Streuung nicht
+  vergleichbar; die Streuangaben in `VORSCHRIFT_UNGEEICHT` (bis ±15 %) gelten für das alte Verfahren.
+- Aufräumen: Die Begründung von `VEREINFACHEN` ersetzt. Alte Originale im Zwischenspeicher verfallen (Schlüssel enthält
+  Vereinfachung und Feld).
+- Richtigkeit: Die Kontrolle erkennt die beiden bekannten schlechten Netze (Span 1,18 mm, 247 entartete) und lässt die
+  guten durch. Tests vorher geschrieben: Feld, Kontrolle, neuer Versuch, Übersetzung.
+  Betroffene Tests: 309 bestanden; Eichsatz gegen CalculiX und Zwischenspeicher: 85 bestanden. ruff sauber. Volle Suite
+  nicht gelaufen.
+
+**Original in der Wartezeit** (`projekt._original_zuerst`): Ist das Netz des Originals fertig, das des Nachweises noch nicht,
+wird das Original zuerst gerechnet. Ergebnisse unverändert. Der Gewinn war mit bis zu 544 s erwartet; durch das schnellere
+Vernetzen wird er kleiner. Gemessen wird er in der Messreihe.

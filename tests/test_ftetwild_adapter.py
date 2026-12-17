@@ -33,9 +33,13 @@ import numpy as np
 import pytest
 
 from voxwerk.validation.ftetwild import (
+    AUSSEN_FAKTOR,
+    AUSSEN_RASTER,
     HUELLE_RELATIV,
     FTetWildFehlt,
+    _groessenfeld,
     ftetwild_benutzbar,
+    netzmangel,
     vernetze_tetraeder_ftetwild,
 )
 
@@ -168,6 +172,83 @@ class TestDasNetz:
         assert len(grob) < len(fein)
 
 
+def _u_teil():
+    """U aus einem 80-mm-Quader: in der Mitte ein 50 mm breiter leerer Raum."""
+    from shapely.geometry import Polygon
+
+    umriss = [(0, 0), (80, 0), (80, 80), (65, 80), (65, 15), (15, 15), (15, 80), (0, 80)]
+    return trimesh.creation.extrude_polygon(Polygon(umriss), 40.0)
+
+
+class TestDasGroessenfeld:
+    """Ausserhalb des Bauteils darf das Netz groeber sein; innen und an der Haut nie."""
+
+    def test_innen_und_an_der_haut_gilt_die_kante(self):
+        haut = _u_teil()
+        punkte, _tets, werte = _groessenfeld(haut.vertices, haut.faces, 2.0)
+        abstand = -trimesh.proximity.signed_distance(haut, punkte)  # aussen positiv
+        # Ein Tetraeder des Feldes reicht hoechstens eine Rasterdiagonale weit.
+        nah = abstand <= AUSSEN_RASTER * 2.0 * np.sqrt(3.0)
+        np.testing.assert_array_equal(werte[nah], 2.0)
+
+    def test_aussen_wird_es_groeber_aber_begrenzt(self):
+        haut = _u_teil()
+        _punkte, _tets, werte = _groessenfeld(haut.vertices, haut.faces, 2.0)
+        assert werte.max() == pytest.approx(AUSSEN_FAKTOR * 2.0)
+        assert werte.min() == 2.0
+
+    def test_das_feld_deckt_den_kasten_luckenlos(self):
+        haut = _u_teil()
+        punkte, tets, _werte = _groessenfeld(haut.vertices, haut.faces, 2.0)
+        assert tets.dtype == np.int32
+        assert np.all(punkte.min(axis=0) < haut.bounds[0])
+        assert np.all(punkte.max(axis=0) > haut.bounds[1])
+        volumen = _signiert(punkte, tets)
+        assert volumen.min() > 0.0
+        assert volumen.sum() == pytest.approx(np.prod(np.ptp(punkte, axis=0)))
+
+    def test_ohne_leeren_raum_kein_feld(self):
+        """Am kleinen Quader ist ausserhalb nichts weit genug weg: kein Feld, wie frueher."""
+        haut = _quader()
+        assert _groessenfeld(haut.vertices, haut.faces, 4.0) is None
+
+    def test_das_netz_innen_bleibt_fein(self):
+        """Das U mit Feld: Volumen, Guete und Kantenlaenge wie verlangt."""
+        haut = _u_teil()
+        knoten, tetraeder = _vernetze(haut, 4.0)
+        assert _signiert(knoten, tetraeder).sum() == pytest.approx(haut.volume, rel=1e-3)
+        assert _guete(knoten, tetraeder).min() > 0.1
+        kanten = np.linalg.norm(knoten[tetraeder[:, 0]] - knoten[tetraeder[:, 1]], axis=1)
+        assert kanten.mean() < 1.25 * 4.0
+        assert netzmangel(knoten, tetraeder, haut.vertices, haut.faces, 4.0) == ""
+
+
+class TestDerNetzmangel:
+    """Die Kontrolle nach dem Vernetzen: fehlender Span, entartete Tetraeder (17.12.2026)."""
+
+    def test_ein_gutes_netz_hat_keinen(self, quadernetz):
+        haut, knoten, tetraeder = quadernetz
+        assert netzmangel(knoten, tetraeder, haut.vertices, haut.faces, 2.0) == ""
+
+    def test_ein_fehlender_span_wird_gefunden(self, quadernetz):
+        """Alle Tetraeder an einer Ecke weg, wie der Span am U-Halter."""
+        haut, knoten, tetraeder = quadernetz
+        ecke = np.linalg.norm(knoten - [0.0, 0.0, 0.0], axis=1) < 2.5
+        rest = tetraeder[~ecke[tetraeder].any(axis=1)]
+        mangel = netzmangel(knoten, rest, haut.vertices, haut.faces, 2.0)
+        assert "mm neben der Oberfläche" in mangel
+
+    def test_ein_entartetes_tetraeder_wird_gefunden(self, quadernetz):
+        haut, knoten, tetraeder = quadernetz
+        knoten = knoten.copy()
+        innen = np.setdiff1d(np.arange(len(knoten)), _randknoten(tetraeder))[0]
+        a, b, c = next([k for k in t if k != innen] for t in tetraeder if innen in t)
+        mitte = knoten[[a, b, c]].mean(axis=0)
+        knoten[innen] = mitte + 1e-6 * (knoten[innen] - mitte)
+        mangel = netzmangel(knoten, tetraeder, haut.vertices, haut.faces, 2.0)
+        assert "entartete Tetraeder" in mangel
+
+
 class TestDieEingabepruefung:
     """Fehlerhafte Eingaben werden vor dem Aufruf abgelehnt, mit deutscher Meldung.
 
@@ -216,6 +297,64 @@ class TestDieEingabepruefung:
         haut = _quader()
         with pytest.raises(ValueError, match="nicht dicht"):
             vernetze_tetraeder_ftetwild(haut.vertices, haut.faces[1:], 2.0)
+
+
+class TestNeuVernetzenBeiMangel:
+    """`vernetze_fuer_nachweis` vernetzt ein mangelhaftes Netz neu und sagt, was bleibt."""
+
+    @staticmethod
+    def _lauf(monkeypatch, tmp_path, maengel):
+        from voxwerk.validation import am_netz, ftetwild
+
+        haut = _quader()
+        stl = tmp_path / "ergebnis.stl"
+        haut.export(str(stl))
+        netze = [(np.full((4, 3), float(i)), np.array([[0, 1, 2, 3]])) for i in range(9)]
+        aufrufe = []
+
+        def vernetze(*_a):
+            aufrufe.append(1)
+            mangel = maengel[len(aufrufe) - 1]
+            if isinstance(mangel, Exception):
+                raise mangel
+            return netze[len(aufrufe) - 1]
+
+        monkeypatch.setattr(ftetwild, "vernetze_tetraeder_ftetwild", vernetze)
+        monkeypatch.setattr(ftetwild, "netzmangel", lambda *_a: maengel[len(aufrufe) - 1])
+        knoten, _tets, hinweis = am_netz.vernetze_fuer_nachweis(2.0, stl)
+        return len(aufrufe), knoten[0, 0], hinweis
+
+    def test_ein_gutes_netz_wird_genommen(self, monkeypatch, tmp_path):
+        assert self._lauf(monkeypatch, tmp_path, [""]) == (1, 0.0, "")
+
+    def test_nach_einem_mangel_gilt_das_zweite(self, monkeypatch, tmp_path):
+        assert self._lauf(monkeypatch, tmp_path, ["Mangel", ""]) == (2, 1.0, "")
+
+    def test_ein_abbruch_zaehlt_als_mangel(self, monkeypatch, tmp_path):
+        assert self._lauf(monkeypatch, tmp_path, [RuntimeError("leer"), ""]) == (2, 1.0, "")
+
+    def test_bleibt_der_mangel_steht_er_im_hinweis(self, monkeypatch, tmp_path):
+        anzahl, _k, hinweis = self._lauf(monkeypatch, tmp_path, ["Mangel A", "Mangel B"])
+        assert anzahl == 2
+        assert "auch im 2. Versuch" in hinweis and "Mangel B" in hinweis
+
+    def test_scheitern_beide_kommt_der_fehler(self, monkeypatch, tmp_path):
+        with pytest.raises(RuntimeError, match="zwei"):
+            self._lauf(monkeypatch, tmp_path, [RuntimeError("eins"), RuntimeError("zwei")])
+
+    def test_der_hinweis_wird_uebersetzt(self):
+        from voxwerk.ui import sprache
+
+        vorher = sprache.sprache()
+        sprache.setze_sprache("en")
+        try:
+            text = sprache.uebersetze(
+                "Das Nachweisnetz hat auch im 2. Versuch einen Mangel: 12 entartete Tetraeder."
+            )
+        finally:
+            sprache.setze_sprache(vorher)
+        assert "attempt 2" in text
+        assert "degenerate" in text and "Tetraeder" not in text
 
 
 class TestOhnePytetwild:

@@ -217,6 +217,13 @@ dasselbe Netz braucht 9,7 GB Prozessspitze, die im Zusammenbau der Matrix
 liegt. Ob 1,0 und 1,25 mm damit durchführbar werden, ist nicht gemessen.
 """
 
+VERNETZUNGEN_HOECHSTENS = 2
+"""So oft wird ein mangelhaftes Nachweisnetz höchstens erzeugt (`_vernetze_geprueft`).
+
+Am U-Halter hatte eines von sechs Netzen einen Mangel (17.12.2026). Ein dritter Versuch kostete
+an einem Bauteil, dessen Form den Mangel jedes Mal auslöst, nur Zeit.
+"""
+
 ORDNUNG = 2
 """Quadratische Tetraeder. Lineare sind bei Biegung zu steif."""
 
@@ -909,6 +916,11 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
             "so weit (relativ zur Diagonale des Begrenzungsquaders) von der Oberfläche, "
             "auf der nachgewiesen wird; das Volumen stimmt deshalb nur auf diese Hülle.",
         ),
+        "Netz im leeren Raum um das Bauteil": (
+            f"bis {ftetwild.AUSSEN_FAKTOR:g} x Tetraederkante",
+            "AUSSEN_FAKTOR: fTetWild vernetzt auch den Raum um das Bauteil und verwirft ihn am "
+            "Ende; dort darf das Netz so viel gröber sein. Im Bauteil gilt die Tetraederkante.",
+        ),
         "Toleranz des iterativen Nachweislösers": (
             f"{ITERATIV_TOLERANZ:g} relativ (echtes Residuum höchstens "
             f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:g})",
@@ -935,7 +947,7 @@ def vernetze_fuer_nachweis(
 ) -> tuple[np.ndarray, np.ndarray, str]:
     """Das Tetraedernetz des Nachweises: Haut vergröbern, mit fTetWild vernetzen.
 
-    Gibt Knoten, Tetraeder und den Hinweis zur Vergröberung zurück (leer, wenn keiner). Eigene
+    Gibt Knoten, Tetraeder und den Hinweis zu Vergröberung und Netz (leer, wenn keiner). Eigene
     Funktion, damit `rechne_projekt` sie **vorab in einem eigenen Prozess** starten kann, sobald
     die STL geschrieben ist (`nachweis_am_netz(netz_vorab=...)`): fTetWild nutzt im Mittel 1,7
     von 12 Kernen; gemessen am Fontblock 155 s Wanduhr, 262 s Rechenzeit (29.11.2026).
@@ -947,7 +959,6 @@ def vernetze_fuer_nachweis(
     Raises:
         OSError, RuntimeError, ValueError: wenn das Netz nicht entsteht (der Satz nennt den Grund).
     """
-    from voxwerk.validation.ftetwild import vernetze_tetraeder_ftetwild
     from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
 
     groesse = nachweisnetzgroesse(voxelkante_mm, mindestkante_mm)
@@ -962,8 +973,38 @@ def vernetze_fuer_nachweis(
         vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
         netzhinweis = _vergroeberungshinweis(vorbereitet)
         haut_knoten, haut_flaechen = _lies_haut(vorbereitet.pfad)
-    knoten, tetraeder = vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
-    return knoten, tetraeder, netzhinweis
+    knoten, tetraeder, mangel = _vernetze_geprueft(haut_knoten, haut_flaechen, groesse)
+    return knoten, tetraeder, " ".join(t for t in (netzhinweis, mangel) if t)
+
+
+def _vernetze_geprueft(
+    haut_knoten: np.ndarray, haut_flaechen: np.ndarray, groesse: float
+) -> tuple[np.ndarray, np.ndarray, str]:
+    """Vernetzt und prüft; bei einem Mangel neu, höchstens `VERNETZUNGEN_HOECHSTENS` Mal.
+
+    fTetWild gibt jedes Mal ein anderes Netz, ein Mangel (`ftetwild.netzmangel`) trifft deshalb
+    meist nicht zweimal. Bleibt er, gilt das letzte Netz, und der Hinweis nennt den Mangel.
+    """
+    from voxwerk.validation import ftetwild
+
+    netz: tuple[np.ndarray, np.ndarray] | None = None
+    mangel = ""
+    for versuch in range(1, VERNETZUNGEN_HOECHSTENS + 1):
+        try:
+            netz = ftetwild.vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
+        except ftetwild.FTetWildFehlt:
+            raise
+        except RuntimeError:
+            if versuch == VERNETZUNGEN_HOECHSTENS and netz is None:
+                raise
+            continue
+        mangel = ftetwild.netzmangel(*netz, haut_knoten, haut_flaechen, groesse)
+        if not mangel:
+            return *netz, ""
+    assert netz is not None  # sonst hätte der letzte Versuch geworfen
+    return *netz, (
+        f"Das Nachweisnetz hat auch im {VERNETZUNGEN_HOECHSTENS}. Versuch einen Mangel: {mangel}."
+    )
 
 
 def nachweis_am_netz(

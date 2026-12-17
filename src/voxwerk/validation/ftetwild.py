@@ -56,12 +56,46 @@ Ohne diese Stufe entstehen die Splitter, die das Gmsh-Netz hatte; gemessen
 ist nur mit ihr.
 """
 
-VEREINFACHEN = False
-"""fTetWild vereinfacht die Eingabehaut nicht vorab (`simplify`).
+VEREINFACHEN = True
+"""fTetWild vereinfacht die Eingabehaut vorab innerhalb seiner Huelle (`simplify`).
 
-Die Haut kommt bereits auf die Nachweiskante vergroebert an
-(`validation.netz_vergroebern`); eine zweite, unkontrollierte Vereinfachung
-würde die Geometrie ohne Ausweis veraendern. Gemessen ist nur so.
+Bis zum 17.12.2026 aus. Die Vergroeberung davor (`validation.netz_vergroebern`) laesst an
+Bohrungen Nadeldreiecke stehen (U-Halter: bis 48 mm lang, 0,04 bis 0,2 mm breit). fTetWild
+bleibt daran manchmal haengen: 1342 statt rund 500 s, danach Tetraeder fast ohne Volumen, an
+denen der iterative Loeser scheiterte; mit 1,4-mm-Kante war es nach 47 min nicht fertig. Mit
+Vereinfachung (61.116 auf 15.276 Dreiecke) sind die Nadeln weg. Gemessen am U-Halter
+(docs/arbeitsstand.md, "Vernetzen im Nachweis"): 224 statt 765 s, Streuung der Auslastung
+1,4 statt 7 %.
+"""
+
+AUSSEN_FAKTOR = 2.0
+"""Wie viel groeber das Netz im leeren Raum um das Bauteil werden darf, als Vielfaches der Kante.
+
+fTetWild vernetzt den ganzen Begrenzungsquader und wirft das Aeussere am Ende weg; am U-Halter
+lagen nur 14 % der 3,1 Mio. Tetraeder im Bauteil. Mehr als 2 bringt kaum Zeit (4, 6 und 20 mm:
+467, 477 und 404 s) und facettiert Rundungen groeber, weil fTetWild bis kurz vor Schluss mit der
+groessten Kante arbeitet.
+"""
+
+AUSSEN_RASTER = 2.5
+"""Rasterweite des Groessenfeldes als Vielfaches der Kante (so gemessen)."""
+
+AUSSEN_STEIGUNG = 1.0
+"""Zunahme der erlaubten Kante je mm Abstand vom Bauteil (so gemessen)."""
+
+GUETE_MINDEST = 0.1
+"""Unter dieser Guete q = 12 (3V)^(2/3) / Summe l^2 gilt ein Tetraeder als entartet.
+
+Gemessen am U-Halter: 23 brauchbare Netze ohne ein einziges unter 0,3; das eine, an dem der
+Loeser scheiterte, hatte 247 unter 0,1.
+"""
+
+ABWEICHUNG_HUELLEN = 2.0
+"""So viele Huellen darf die Eingabehaut hoechstens neben dem fertigen Netz liegen.
+
+fTetWild haelt nur das Netz an der Haut, nicht umgekehrt: Ein Span an einer scharfen Kante kann
+ganz fehlen. Gemessen am U-Halter (Huelle 0,31 mm): gute Netze hoechstens 0,29 mm, das eine mit
+fehlendem Span 0,74 bis 1,05 mm.
 """
 
 
@@ -167,6 +201,125 @@ def positiv_orientiert(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
     return elemente
 
 
+def _groessenfeld(
+    knoten: np.ndarray, flaechen: np.ndarray, kante: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Erlaubte Kantenlaenge im Begrenzungsquader: innen und an der Haut `kante`, aussen mehr.
+
+    Ein regelmaessiges Raster, jeder Wuerfel in sechs Tetraeder geteilt (Kuhn). Groeber wird ein
+    Rasterpunkt nur, wenn er **ausserhalb** liegt und weiter als eine Rasterdiagonale von der Haut
+    weg ist; jedes Feldtetraeder, das das Bauteil beruehrt, traegt so an allen Ecken genau `kante`.
+
+    Returns:
+        Punkte (n, 3), Tetraeder (m, 4, int32) und Wert je Punkt; None, wenn nirgends groeber
+        vernetzt werden darf (kompaktes oder kleines Bauteil).
+    """
+    import trimesh
+    from scipy.spatial import cKDTree
+
+    raster = AUSSEN_RASTER * kante
+    unten, oben = knoten.min(axis=0), knoten.max(axis=0)
+    # fTetWild vernetzt etwas mehr als den Begrenzungsquader; das Feld muss ihn ueberdecken.
+    rand = 0.15 * float(np.linalg.norm(oben - unten))
+    unten, oben = unten - rand, oben + rand
+    anzahl = np.ceil((oben - unten) / raster).astype(int) + 1
+    achsen = [unten[i] + raster * np.arange(anzahl[i]) for i in range(3)]
+    z, y, x = np.meshgrid(achsen[2], achsen[1], achsen[0], indexing="ij")
+    punkte = np.column_stack([x.ravel(), y.ravel(), z.ravel()])
+
+    # Abstand zur dicht abgetasteten Haut; minus Abtastweite ist er nie zu gross.
+    ecken, dreiecke = trimesh.remesh.subdivide_to_size(
+        knoten, flaechen, max_edge=kante, max_iter=30
+    )
+    wolke = np.vstack([ecken, ecken[dreiecke].mean(axis=1)])
+    abstand = cKDTree(wolke).query(punkte, workers=-1)[0] - kante
+    frei = raster * math.sqrt(3.0)
+    weit = np.flatnonzero(abstand > frei)
+    haut = trimesh.Trimesh(knoten, flaechen, process=False)
+    aussen = weit[~haut.contains(punkte[weit])] if len(weit) else weit
+    if len(aussen) == 0:
+        return None
+    werte = np.full(len(punkte), kante)
+    werte[aussen] = np.minimum(
+        AUSSEN_FAKTOR * kante, kante + AUSSEN_STEIGUNG * (abstand[aussen] - frei)
+    )
+
+    k, j, i = np.meshgrid(*(np.arange(n - 1) for n in anzahl[::-1]), indexing="ij")
+    ecke = (i + anzahl[0] * (j + anzahl[1] * k)).ravel()
+    schritt = (1, int(anzahl[0]), int(anzahl[0] * anzahl[1]))
+    tetraeder = np.vstack(
+        [
+            np.column_stack(
+                [ecke, ecke + schritt[a], ecke + schritt[a] + schritt[b], ecke + sum(schritt)]
+            )
+            for a in range(3)
+            for b in range(3)
+            if a != b
+        ]
+    )
+    return punkte, positiv_orientiert(punkte, tetraeder).astype(np.int32), werte
+
+
+def netzmangel(
+    knoten: np.ndarray,
+    tetraeder: np.ndarray,
+    haut_knoten: np.ndarray,
+    haut_flaechen: np.ndarray,
+    elementgroesse_mm: float,
+) -> str:
+    """Was am fertigen Netz nicht stimmt; leer, wenn es brauchbar ist.
+
+    Geprueft werden entartete Tetraeder (`GUETE_MINDEST`) und der groesste Abstand der Eingabehaut
+    zum Rand des Netzes (`ABWEICHUNG_HUELLEN`), abgetastet mit der halben Kante. fTetWild selbst
+    meldet beides nicht.
+    """
+    import trimesh
+    from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray, vtk_to_numpy
+    from vtkmodules.vtkCommonCore import vtkDoubleArray, vtkPoints
+    from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+    from vtkmodules.vtkFiltersCore import vtkImplicitPolyDataDistance
+
+    ecken = knoten[tetraeder]
+    a, b, c = (ecken[:, i] - ecken[:, 0] for i in (1, 2, 3))
+    volumen = np.abs(np.einsum("ij,ij->i", a, np.cross(b, c))) / 6.0
+    quadrate = sum(
+        np.sum((ecken[:, i] - ecken[:, j]) ** 2, axis=1) for i in range(4) for j in range(i)
+    )
+    guete = 12.0 * (3.0 * volumen) ** (2.0 / 3.0) / quadrate
+    entartet = int(np.count_nonzero(guete < GUETE_MINDEST))
+    if entartet:
+        return f"{entartet} entartete Tetraeder"
+
+    seiten = tetraeder[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3)
+    _einzeln, stelle, anzahl = np.unique(
+        np.sort(seiten, axis=1), axis=0, return_index=True, return_counts=True
+    )
+    rand = seiten[stelle[anzahl == 1]]
+    proben, _dreiecke = trimesh.remesh.subdivide_to_size(
+        haut_knoten, haut_flaechen, max_edge=elementgroesse_mm / 2.0, max_iter=30
+    )
+    punkte = vtkPoints()
+    punkte.SetData(numpy_to_vtk(np.ascontiguousarray(knoten), deep=True))
+    zellen = vtkCellArray()
+    zellen.ImportLegacyFormat(
+        numpy_to_vtkIdTypeArray(
+            np.column_stack([np.full(len(rand), 3), rand]).astype(np.int64).ravel(), deep=True
+        ),
+    )
+    oberflaeche = vtkPolyData()
+    oberflaeche.SetPoints(punkte)
+    oberflaeche.SetPolys(zellen)
+    messung = vtkImplicitPolyDataDistance()
+    messung.SetInput(oberflaeche)
+    werte = vtkDoubleArray()
+    messung.FunctionValue(numpy_to_vtk(np.ascontiguousarray(proben), deep=True), werte)
+    abstand = float(np.abs(vtk_to_numpy(werte)).max())
+    huelle = HUELLE_RELATIV * float(np.linalg.norm(np.ptp(haut_knoten, axis=0)))
+    if abstand > ABWEICHUNG_HUELLEN * huelle:
+        return f"es liegt an einer Stelle {abstand:.2f} mm neben der Oberfläche des Bauteils"
+    return ""
+
+
 def vernetze_tetraeder_ftetwild(
     haut_knoten: Any, haut_flaechen: Any, elementgroesse_mm: float
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -175,7 +328,8 @@ def vernetze_tetraeder_ftetwild(
     Args:
         haut_knoten: Knoten der Haut in mm, Form (n, 3).
         haut_flaechen: Dreiecke als nullbasierte Knotennummern, Form (m, 3).
-        elementgroesse_mm: Angestrebte Tetraederkante in mm (`edge_length_abs`).
+        elementgroesse_mm: Angestrebte Tetraederkante im Bauteil in mm. Der leere Raum darum wird
+            groeber vernetzt, wo es geht (`_groessenfeld`).
 
     Returns:
         Knoten (float64, Form (k, 3)) und Tetraeder (int64, Form (t, 4)),
@@ -199,10 +353,21 @@ def vernetze_tetraeder_ftetwild(
         )
     from pytetwild.pytetwild import tetrahedralize
 
+    feld = _groessenfeld(knoten, flaechen, kante)
+    if feld is None:
+        groessen: dict[str, Any] = {"edge_length_abs": kante}
+    else:
+        # fTetWild beachtet das Feld nur unterhalb von `edge_length_abs`.
+        groessen = {
+            "edge_length_abs": AUSSEN_FAKTOR * kante,
+            "bg_vertices": feld[0],
+            "bg_tets": feld[1],
+            "bg_values": feld[2],
+        }
     roh_knoten, roh_tetraeder = tetrahedralize(
         knoten,
         flaechen.astype(np.int32),
-        edge_length_abs=kante,
+        **groessen,
         optimize=OPTIMIEREN,
         simplify=VEREINFACHEN,
         epsilon=HUELLE_RELATIV,

@@ -3177,6 +3177,15 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Exclusion zone around fixture and force on the mesh"
     ),
     "Hülle des Nachweisvernetzers": "Envelope of the verification mesher",
+    "Netz im leeren Raum um das Bauteil": "Mesh in the empty space around the part",
+    (
+        "AUSSEN_FAKTOR: fTetWild vernetzt auch den Raum um das Bauteil und verwirft ihn am "
+        "Ende; dort darf das Netz so viel gröber sein. Im Bauteil gilt die Tetraederkante."
+    ): (
+        "AUSSEN_FAKTOR: fTetWild also meshes the space around the part and discards it at "
+        "the end; the mesh may be this much coarser there. Inside the part the tetrahedron "
+        "edge applies."
+    ),
     "Toleranz des iterativen Nachweislösers": "Tolerance of the iterative verification solver",
     "Glätter des iterativen Nachweislösers": "Smoother of the iterative verification solver",
     "Schrittgrenze des iterativen Nachweislösers": (

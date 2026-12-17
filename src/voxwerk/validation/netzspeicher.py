@@ -140,6 +140,9 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
             ftetwild.HUELLE_RELATIV,
             ftetwild.OPTIMIEREN,
             ftetwild.VEREINFACHEN,
+            ftetwild.AUSSEN_FAKTOR,
+            ftetwild.AUSSEN_RASTER,
+            ftetwild.AUSSEN_STEIGUNG,
             tet_version,
         ],
     }
