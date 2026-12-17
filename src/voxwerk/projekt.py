@@ -1067,6 +1067,7 @@ def _schreibe_netzspannung(
     mit_original: bool = True,
     original_anfang: dict | None = None,
     original_vorab=None,
+    original_fertig: dict | None = None,
 ) -> None:
     """Legt die Spannung am Tetraedernetz ab (Original und optimiert), für die Spannungsansicht.
 
@@ -1081,6 +1082,9 @@ def _schreibe_netzspannung(
     nach einer gescheiterten Rechnung, aber ohne Warnung, denn die Wahl war ausdrücklich. Die
     Ansicht „Spannung Original“ gibt es dann nicht, bis `rechne_original_spannung` (Knopf im
     Fenster) das Feld liefert.
+
+    `original_fertig`: das schon gerechnete Feld (`_original_zuerst`); leer heißt gescheitert,
+    die Warnung steht dann schon. None: es wird hier geholt oder gerechnet.
     """
     feld_original: dict = {}
     # **Zwischenspeicher** (`validation/netzspeicher.py`): Das Original hängt nicht vom Ergebnis
@@ -1089,13 +1093,15 @@ def _schreibe_netzspannung(
     # die Rechnung.
     speicherschluessel = None
     abgelegt = None
-    if mit_original:
+    if mit_original and original_fertig is None:
         speicherschluessel = original_schluessel(konfiguration, aufbau)  # None: ohne Speicher
         abgelegt = (
             None if speicherschluessel is None else netzspeicher.lade_original(speicherschluessel)
         )
     if not mit_original:
         melde("  Spannung am Original: nicht gerechnet (abgewählt)")
+    elif original_fertig is not None:
+        feld_original = original_fertig
     elif abgelegt is not None:
         melde("  Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)")
         feld_original = abgelegt
@@ -1151,6 +1157,20 @@ def _operator_kontaktmengen(aufgabe, operator) -> dict | None:
     return {
         lastfall.nummer: operator.kontaktmenge(i) for i, lastfall in enumerate(aufgabe.lastfaelle)
     }
+
+
+def _original_zuerst(nachweis_vorab, original_vorab) -> bool:
+    """Ob das Original in der Wartezeit auf das Nachweisnetz gerechnet wird.
+
+    Das Original hängt nicht vom Ergebnis ab. Gemessen am U-Halter (17.12.2026): Nach der
+    Festigkeitsprüfung wartete der Lauf 741 s auf das Netz des Nachweises, während das des
+    Originals längst bereitlag; seine Rechnung dauert 544 s. Nur wenn das eine Netz noch
+    entsteht und das andere fertig ist, sonst wäre nichts gewonnen. None (kein Vorab-Netz,
+    etwa weil das Original im Zwischenspeicher liegt): nein.
+    """
+    if nachweis_vorab is None or original_vorab is None:
+        return False
+    return original_vorab.done() and not nachweis_vorab.done()
 
 
 def _rechne_original(
@@ -2104,6 +2124,18 @@ def rechne_projekt(
     # Lauf.
     nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
     feld_optimiert: dict = {}
+    original_fertig = None
+    if _original_zuerst(nachweis_vorab, original_vorab):
+        original_fertig = _rechne_original(
+            aufgabe,
+            konfiguration,
+            aufbau,
+            warnungen,
+            melde,
+            original_schluessel(konfiguration, aufbau),
+            original_anfang,
+            netz_vorab=original_vorab,
+        )
     if not kein_nachweis:
         melde("\nNachweis am fertigen Netz ...")
         nachweis = nachweis_am_netz(
@@ -2139,6 +2171,7 @@ def rechne_projekt(
                 mit_original=not kein_original,
                 original_anfang=original_anfang,
                 original_vorab=original_vorab,
+                original_fertig=original_fertig,
             )
         hoeher = nachweis.abweichung_auslastung
         if nachweis.gelaufen and hoeher is not None and hoeher > 0.0:

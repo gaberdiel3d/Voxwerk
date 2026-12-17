@@ -40,10 +40,13 @@ def konfig(tmp_path: Path) -> Path:
     return tmp_path / "lauf.yaml"
 
 
-def _ersatz(aufrufe: list):
+def _ersatz(aufrufe: list, namen: list | None = None):
     def ersatz(*args, spannungsfeld=None, **kwargs):
         vorab = kwargs.get("netz_vorab")
         aufrufe.append(vorab)
+        if namen is not None:  # nur das Original hat keinen Vergleichswert des Entwurfs
+            original = kwargs["nachgiebigkeit_entwurf"] is None
+            namen.append("Original" if original else "Nachweis")
         if isinstance(vorab, Future):
             vorab.result()  # wie der echte Nachweis: das Netz abholen
         if spannungsfeld is not None:
@@ -64,11 +67,12 @@ def _ersatz(aufrufe: list):
 
 def test_das_original_bekommt_ein_vorab_netz(konfig, monkeypatch):
     aufrufe: list = []
-    monkeypatch.setattr(modul, "nachweis_am_netz", _ersatz(aufrufe))
+    namen: list = []
+    monkeypatch.setattr(modul, "nachweis_am_netz", _ersatz(aufrufe, namen))
     modul.rechne_projekt(konfig, konfig.parent / "aus", iterationen=3, melde=lambda _z: None)
-    assert len(aufrufe) == 2  # Nachweis, dann Original
-    original = aufrufe[1]
-    assert isinstance(original, Future) and original is not aufrufe[0]
+    assert sorted(namen) == ["Nachweis", "Original"]  # die Reihenfolge hängt an den Netzen
+    original = aufrufe[namen.index("Original")]
+    assert isinstance(original, Future) and aufrufe[0] is not aufrufe[1]
     knoten, tetraeder, _ = original.result()
     assert len(tetraeder) > 0 and knoten.shape[1] == 3
 
@@ -120,3 +124,56 @@ def test_der_hintergrund_wird_auch_bei_einem_fehler_beendet(konfig, monkeypatch)
     with pytest.raises(RuntimeError, match="Probe"):
         modul.rechne_projekt(konfig, konfig.parent / "aus", iterationen=3, melde=lambda _z: None)
     assert beendet == [True]
+
+
+def _future(fertig: bool) -> Future:
+    zukunft: Future = Future()
+    if fertig:
+        zukunft.set_result(None)
+    return zukunft
+
+
+@pytest.mark.parametrize(
+    ("nachweis", "original", "erwartet"),
+    [(False, True, True), (True, True, False), (False, False, False), (True, False, False)],
+)
+def test_original_nur_in_der_wartezeit_zuerst(nachweis, original, erwartet):
+    assert modul._original_zuerst(_future(nachweis), _future(original)) is erwartet
+
+
+def test_ohne_vorab_netz_nie_zuerst():
+    assert not modul._original_zuerst(None, _future(True))
+    assert not modul._original_zuerst(_future(False), None)
+
+
+@pytest.mark.parametrize("zuerst", [True, False])
+def test_beide_reihenfolgen_legen_beide_felder_ab(konfig, monkeypatch, zuerst):
+    from voxwerk.strength.netzspannung import lies_netzspannung
+
+    namen: list = []
+    monkeypatch.setattr(modul, "nachweis_am_netz", _ersatz([], namen))
+    monkeypatch.setattr(modul, "_original_zuerst", lambda *_a: zuerst)
+    ziel = konfig.parent / "aus"
+    modul.rechne_projekt(konfig, ziel, iterationen=3, melde=lambda _z: None)
+    assert namen == (["Original", "Nachweis"] if zuerst else ["Nachweis", "Original"])
+    bild = lies_netzspannung(ziel / "spannung_netz.npz")
+    assert bild.feld("original") is not None and bild.feld("optimiert") is not None
+
+
+def test_scheitert_das_vorgezogene_original_bleibt_der_nachweis(konfig, monkeypatch):
+    """Ein gescheitertes Original wird nicht ein zweites Mal gerechnet."""
+    namen: list = []
+    ersatz = _ersatz([], namen)
+
+    def halb(*a, **k):
+        ergebnis = ersatz(*a, **k)
+        if namen[-1] == "Original":
+            raise RuntimeError("Probe: Original gescheitert")
+        return ergebnis
+
+    monkeypatch.setattr(modul, "nachweis_am_netz", halb)
+    monkeypatch.setattr(modul, "_original_zuerst", lambda *_a: True)
+    ziel = konfig.parent / "aus"
+    modul.rechne_projekt(konfig, ziel, iterationen=3, melde=lambda _z: None)
+    assert namen == ["Original", "Nachweis"]
+    assert (ziel / "spannung_netz.npz").exists()
