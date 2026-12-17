@@ -548,7 +548,7 @@ class ParallelerAmgLoeser:
         # Toleranz 1e-8. Vom Nutzer freigegeben.
         self._hierarchie = _sa_hierarchie(pyamg, self._matrix, moden, improve_candidates=None)
         self.niveaus = len(self._hierarchie.levels)
-        self._a = parallelisiere(self._matrix)
+        self._a = self._a_glaetter = parallelisiere(self._matrix)
         self._toleranz = toleranz
         self._maxit = maxit
         self.iterationen: int | None = None
@@ -579,10 +579,13 @@ class ParallelerAmgLoeser:
         from voxwerk.fem.mehrgitter import tschebyschow  # noqa: PLC0415
 
         grad = NACHWEIS_GLAETTUNGSGRAD
-        x = tschebyschow(self._a, self._dinv, self._lmax, r, None, grad)
-        rest = r - self._a @ x
+        a = self._a_glaetter
+        r = r.astype(self._dinv.dtype, copy=False)
+        x = tschebyschow(a, self._dinv, self._lmax, r, None, grad)
+        rest = r - a @ x
         x += self._p @ self._grobkorrektur(self._r @ rest)
-        return tschebyschow(self._a, self._dinv, self._lmax, r, x, grad)
+        x = tschebyschow(a, self._dinv, self._lmax, r, x, grad)
+        return x.astype(np.float64, copy=False)
 
     def solve(
         self,
@@ -635,6 +638,15 @@ class ParallelerAmgLoeser:
         return u
 
 
+NACHWEIS_VORKONDITIONIERER = np.float32
+"""Zahlenart, in der `PMehrgitterLoeser` auf dem P2-Netz glättet (17.12.2026).
+
+Das Matrixprodukt hängt an der Speicherbandbreite, und drei der vier Produkte je CG-Schritt
+gehören zum Vorkonditionierer. Wie im Voxel-Mehrgitter (`mehrgitter.EINFACHER_ZYKLUS`) bleiben CG
+und die Prüfung am Residuum in float64; die Genauigkeit der Lösung hängt nicht daran.
+"""
+
+
 class PMehrgitterLoeser(ParallelerAmgLoeser):
     """CG auf dem P2-Netz mit p-Mehrgitter: glätten auf P2, AMG nur auf den Ecken (17.12.2026).
 
@@ -685,17 +697,27 @@ class PMehrgitterLoeser(ParallelerAmgLoeser):
             (r @ (self._matrix @ p)).tocsr(), np.ascontiguousarray(grobmoden)
         )
         self.niveaus = 1 + self._grobloeser.niveaus
-        self._a = parallelisiere(self._matrix)
-        self._p, self._r = parallelisiere(p), parallelisiere(r)
+        self._a = self._a_glaetter = parallelisiere(self._matrix)
+        genau = NACHWEIS_VORKONDITIONIERER
+        if genau != np.float64:
+            # Nur die Werte doppelt, die Indexlisten geteilt (Zuweisung statt Konstruktor, der
+            # kopiert).
+            einfach = sp.csr_matrix(self._matrix.shape, dtype=genau)
+            einfach.data = self._matrix.data.astype(genau)
+            einfach.indices, einfach.indptr = self._matrix.indices, self._matrix.indptr
+            self._a_glaetter = parallelisiere(einfach)
+        self._p, self._r = parallelisiere(p.astype(genau)), parallelisiere(r.astype(genau))
         self._toleranz = toleranz
         self._maxit = maxit
         self.iterationen = None
         self.residuum = None
-        self._dinv = 1.0 / self._matrix.diagonal()
-        self._lmax = lambda_max(self._a, self._dinv, np.random.default_rng(LOESER_KEIM))
+        dinv = 1.0 / self._matrix.diagonal()
+        self._lmax = lambda_max(self._a, dinv, np.random.default_rng(LOESER_KEIM))
+        self._dinv = dinv.astype(genau)
 
     def _grobkorrektur(self, r: np.ndarray) -> np.ndarray:
-        return self._grobloeser.vorkonditioniere(r)
+        z = self._grobloeser.vorkonditioniere(r.astype(np.float64, copy=False))
+        return z.astype(self._dinv.dtype, copy=False)
 
 
 LOESUNGSARTEN = ("zustand", "adjungiert")

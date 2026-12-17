@@ -120,13 +120,18 @@ class TestLoeser:
         assert loeser.residuum <= 1e-10
 
     @pytest.mark.parametrize("schraeg", [False, True])
-    def test_vorkonditionierer_symmetrisch_und_positiv(self, schraeg) -> None:
+    @pytest.mark.parametrize(("genau", "schranke"), [(np.float64, 1e-10), (np.float32, 1e-6)])
+    def test_vorkonditionierer_symmetrisch_und_positiv(
+        self, monkeypatch, genau, schranke, schraeg
+    ) -> None:
+        """Die Formel selbst in float64; in float32 bleibt dessen Rundung (gemessen 5e-8)."""
+        monkeypatch.setattr(loeser_modul, "NACHWEIS_VORKONDITIONIERER", genau)
         *_, a, moden, _, p, ecken = _system(schraeg)
         loeser = PMehrgitterLoeser(a, p, moden[ecken])
         rng = np.random.default_rng(3)
         v, w = rng.standard_normal((2, a.shape[0]))
         links, rechts = v @ loeser.vorkonditioniere(w), w @ loeser.vorkonditioniere(v)
-        assert abs(links - rechts) <= 1e-10 * max(abs(links), abs(rechts))
+        assert abs(links - rechts) <= schranke * max(abs(links), abs(rechts))
         assert v @ loeser.vorkonditioniere(v) > 0.0
 
     def test_nicht_mehr_schritte_als_amg_auf_dem_ganzen_netz(self) -> None:
@@ -146,6 +151,33 @@ class TestLoeser:
             PMehrgitterLoeser(a, p, moden)
         with pytest.raises(ValueError, match="Toleranz"):
             PMehrgitterLoeser(a, p, moden[ecken], toleranz=-1.0)
+
+
+class TestEinfacheGenauigkeit:
+    """Der Vorkonditionierer rechnet auf P2 in float32, CG und Residuum in float64."""
+
+    def test_nur_der_vorkonditionierer_ist_einfach(self) -> None:
+        *_, a, moden, f, p, ecken = _system()
+        loeser = PMehrgitterLoeser(a, p, moden[ecken])
+        assert loeser._a_glaetter.dtype == np.float32
+        assert loeser._a.dtype == np.float64
+        assert loeser.vorkonditioniere(f).dtype == np.float64
+
+    def test_die_indexlisten_sind_geteilt(self) -> None:
+        """Nur die Werte liegen doppelt (4 statt 8 Byte mehr je Nichtnull)."""
+        *_, a, moden, _, p, ecken = _system()
+        loeser = PMehrgitterLoeser(a, p, moden[ecken])
+        assert np.shares_memory(loeser._a_glaetter.indices, loeser._matrix.indices)
+
+    def test_gleich_viele_schritte_und_volle_genauigkeit(self, monkeypatch) -> None:
+        *_, a, moden, f, p, ecken = _system()
+        einfach = PMehrgitterLoeser(a, p, moden[ecken], toleranz=1e-10, maxit=500)
+        monkeypatch.setattr(loeser_modul, "NACHWEIS_VORKONDITIONIERER", np.float64)
+        doppelt = PMehrgitterLoeser(a, p, moden[ecken], toleranz=1e-10, maxit=500)
+        assert doppelt._a_glaetter.dtype == np.float64
+        u, v = einfach.solve(f), doppelt.solve(f)
+        assert abs(einfach.iterationen - doppelt.iterationen) <= 1
+        assert np.linalg.norm(u - v) <= 1e-8 * np.linalg.norm(v)
 
 
 class TestImNachweis:
