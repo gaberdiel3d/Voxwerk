@@ -36,7 +36,6 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     # hier oben haette das zunichtegemacht.
     from skfem import Basis, FacetBasis
 
-from voxwerk.fem.kontakt import KONTAKT_ZWISCHENTOLERANZ
 from voxwerk.fem.lasten import Vektor3
 from voxwerk.fem.loeser import STANDARD_TOLERANZ
 
@@ -2031,7 +2030,7 @@ def loese_tetraeder_kontakt(
     ihren Zeilen der Matrix (`reaktionspunkte`).
 
     **Iterativ: grob nachführen, genau abschließen (16.12.2026).** Die Zwischenmengen rechnet
-    CG nur bis `KONTAKT_ZWISCHENTOLERANZ`; steht die Menge still, rechnet es dieselbe Menge
+    CG nur bis `fem/kontakt.zwischentoleranz`; steht die Menge still, rechnet es dieselbe Menge
     mit dem schon gebauten AMG (`vorrat`) bis `ITERATIV_TOLERANZ` nach (`gleiche_aus`,
     `loese_grob`). Gemessen am U-Halter 1,2 mm (gespeichertes Netz, 10 Mengen): Lösen
     1108 auf 850 s ohne die Wiederverwendung, Auslastung relativ 3e-13 gleich, dieselben Mengen.
@@ -2107,11 +2106,7 @@ def loese_tetraeder_kontakt(
                 loese,
                 anfang,
                 haelt,
-                loese_grob=(
-                    (lambda m, u, loese=loese: loese(m, u, KONTAKT_ZWISCHENTOLERANZ))
-                    if iterativ
-                    else None
-                ),
+                loese_grob=loese if iterativ else None,
             )
         finally:
             vorrat.clear()

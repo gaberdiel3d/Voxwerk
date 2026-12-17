@@ -926,11 +926,7 @@ class FEOperator:
                 loese,
                 anfang,
                 self.lagerung_haelt,
-                loese_grob=(
-                    (lambda m, u, loese=loese: loese(m, u, KONTAKT_ZWISCHENTOLERANZ))
-                    if grob
-                    else None
-                ),
+                loese_grob=loese if grob else None,
             )
             self._kontakt_gedaechtnis[nummer] = ausgleich.anliegend
             self._kontakt_zugrest[nummer] = ausgleich.zug_rest

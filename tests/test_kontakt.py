@@ -20,6 +20,7 @@ from voxwerk.fem.kontakt import (
     gleiche_aus,
     kontaktzustand,
     nachgefuehrt,
+    zwischentoleranz,
 )
 from voxwerk.fem.operator import FEOperator, simp_skalierung
 from voxwerk.fem.schraeg import bolzenprojektoren
@@ -271,7 +272,9 @@ class TestAmNetz:
         # Dieselben Mengen wie direkt, dazu die genaue Schlusslösung ohne neuen Aufbau.
         assert zahl == direkt[1] + 1 and direkt[1] >= 2 and zug == 0.0
         assert len(aufbauten) == direkt[1]
-        assert toleranzen == [tf.KONTAKT_ZWISCHENTOLERANZ] * direkt[1] + [tf.ITERATIV_TOLERANZ]
+        # Höchstens 35 Punkte kippen: die erste Menge bei 1e-2, danach 1e-3 oder 1e-4.
+        assert toleranzen[0] == 1e-2 and toleranzen[-1] == tf.ITERATIV_TOLERANZ
+        assert set(toleranzen[1:-1]) <= {1e-3, 1e-4} and len(toleranzen) == direkt[1] + 1
         u, v = ergebnis.verschiebung, direkt[0].verschiebung
         assert np.abs(u - v).max() <= 1e-6 * np.abs(v).max()
         assert ergebnis.residuum <= 10 * tf.ITERATIV_TOLERANZ
@@ -394,7 +397,7 @@ class TestGrobeZwischenloesungen:
                     abstand[i] = -1.0
             return Kontaktzustand(druck, abstand)
 
-        def grob(menge, start):
+        def grob(menge, start, toleranz):
             aufrufe.append(("grob", tuple(menge)))
             return np.ones(3 * n), zustand(menge, ziel)
 
@@ -436,6 +439,49 @@ class TestGrobeZwischenloesungen:
         erg = gleiche_aus(k, genau, loese_grob=grob)
         assert [a for a, _ in aufrufe] == ["grob", "grob", "grob", "genau", "genau"]
         assert np.array_equal(erg.anliegend, anders)
+
+    @pytest.mark.parametrize(
+        ("gekippt", "toleranz"),
+        [(None, 1e-2), (3000, 1e-2), (101, 1e-2), (100, 1e-3), (21, 1e-3), (20, 1e-4), (1, 1e-4)],
+    )
+    def test_zwischentoleranz_nach_gekippten_knoten(self, gekippt, toleranz):
+        assert zwischentoleranz(gekippt) == toleranz
+
+    def test_die_staffel_folgt_der_menge(self):
+        n = 200
+        k = Bolzenkontakt(np.arange(n), np.stack([np.diag([1.0, 0, 0])] * n), np.eye(3)[[0] * n])
+        folge = iter([150, 50, 10, 0])  # so viele Knoten lösen sich je Lösung
+        toleranzen = []
+
+        def zustand(menge, los):
+            druck = np.ones(n)
+            druck[np.flatnonzero(menge)[:los]] = -1.0
+            return np.ones(3 * n), Kontaktzustand(druck, np.zeros(n))
+
+        def grob(menge, start, toleranz):
+            toleranzen.append(toleranz)
+            return zustand(menge, {150: 110, 50: 50, 10: 10, 0: 0}[next(folge)])
+
+        erg = gleiche_aus(k, lambda m, u: zustand(m, 0), loese_grob=grob)
+        assert toleranzen == [1e-2, 1e-2, 1e-3, 1e-4] and erg.loesungen == 5
+
+    def test_grobes_pendeln_ist_kein_fehler_sondern_wird_genau_geloest(self):
+        """Das Rauschen einer groben Lösung kann eine Menge zurückkippen (17.12.2026)."""
+        ziel = np.array([True, False, True])
+        k, _, genau, aufrufe = self._kontakt_und_loeser(ziel)
+
+        def grob(menge, start, toleranz):
+            aufrufe.append(("grob", tuple(menge)))
+            druck, abstand = np.ones(3), np.zeros(3)
+            if menge[0]:
+                druck[0] = -1.0
+            else:
+                abstand[0] = -1.0
+            return np.ones(9), Kontaktzustand(druck, abstand)
+
+        erg = gleiche_aus(k, genau, loese_grob=grob)
+        assert np.array_equal(erg.anliegend, ziel)
+        assert [a for a, _ in aufrufe][:3] == ["grob", "grob", "genau"]
 
 
 class TestGrobAmVoxelgitter:

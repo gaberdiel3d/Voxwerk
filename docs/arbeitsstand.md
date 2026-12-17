@@ -13705,3 +13705,35 @@ gleich groß wie vorher. Arbeitssatz höchstens 5,10 und 14,51 GB.
 - Aufräumen: Berichtstexte, Übersetzung und Konzept (Löser des Nachweises) nachgezogen.
 - Richtigkeit: `tests/test_p_mehrgitter.py` (lineare Felder exakt, Grobmatrix positiv definit, Drehung, Symmetrie,
   gegen SuperLU mit und ohne Bolzenlager, P1 und fehlende freie Ecken).
+
+### p-Mehrgitter in float32, gestaffelte Zwischentoleranzen im Kontakt (17.12.2026)
+
+Punkte 7a und 5 der Codex-Analyse, vom Nutzer freigegeben, einzeln gemessen (dieselben Netze und Anfangsmengen wie
+beim p-Mehrgitter).
+- **float32** (`loeser.NACHWEIS_VORKONDITIONIERER`): `PMehrgitterLoeser` glättet und überträgt in float32; CG, Residuum
+  und die Grobkorrektur bleiben float64. Die Indexlisten sind geteilt, doppelt liegen nur die Werte.
+- **Staffel** (`kontakt.KONTAKT_STAFFEL`, `zwischentoleranz`): erste Menge und mehr als 100 gekippte Knoten 1e-2, mehr als
+  20 1e-3, sonst 1e-4 wie bisher. Gilt am Netz und am Voxelgitter.
+- **Wiederholt sich eine Menge beim groben Nachführen**, geht es genau weiter statt mit „pendelt“ abzubrechen. Ein Fehler
+  ist erst eine Wiederholung unter genauen Lösungen. Der Abbruch war schon mit 1e-4 möglich, ist aber nie aufgetreten.
+
+| U-Halter 1,2 mm | p-Mehrgitter | + float32 | + Staffel | Auslastung zuletzt |
+|---|---|---|---|---|
+| Nachweis am Netz | 326 s | 283 s | 257 s | 0,9488416764426 |
+| Original | 583 s | 547 s | 499 s | 0,5611455570759 |
+| Festigkeit am Voxelgitter | 207 s | (nicht betroffen) | 173 s | 0,7575673336 |
+
+CG je Schritt durch float32: 494 → 378 ms, am Original 1594 → 1342 ms, Schrittzahlen gleich. Zugesagter Speicher
+höchstens 6,98 und 16,41 GB; der Arbeitssatz ist durch float32 nicht gestiegen (5,10 und 14,5 GB).
+
+**Durchsicht.**
+- Analyse: Gleich viele Lösungen wie ohne Staffel; am Original endet die Menge bei 5012 statt 5011 Knoten (einer ohne
+  nennenswerten Druck), Auslastung bis auf 6e-12 gleich. Angenommen [A]: Die Stufen 100 und 20 passen auch für andere
+  Bauteile; sonst steigt nur die Zahl der Lösungen.
+- Frühere Befunde: Die Speicherschätzung des Nachweises (`optimize/speichergrenze.py`, 2,5 GB plus 18 kB je Tetraeder vom
+  13.12.) stammt vom alten Löser und liegt jetzt deutlich zu hoch (Schätzung 10,6 und 28,2 GB gegen 6,98 und 16,41).
+  Nicht geändert: gemessen ist erst ein Bauteil. **Vorgemerkt.**
+- Richtigkeit: neue Tests für beide Zahlenarten (Symmetrie, geteilte Indexlisten, Schrittzahl), für die Staffel und das
+  grobe Pendeln.
+- Volle Suite: 6252 bestanden, 26 übersprungen, 1 Fehler (zwei Meldungen ohne englische Fassung, eine davon seit dem
+  Zusammenbau vom 16.12.); nachgetragen, Übersetzungstests grün. ruff sauber.

@@ -67,6 +67,13 @@ Wo doch, führt die genaue Schlusslösung genau weiter nach; das Ergebnis bleibt
 die Zahl der Lösungen steigt.
 """
 
+KONTAKT_STAFFEL = ((100, 1e-2), (20, 1e-3))
+"""Gröbere Toleranz, solange viele Knoten kippen: (mehr als so viele, Toleranz); darunter gilt
+`KONTAKT_ZWISCHENTOLERANZ`. Die erste Menge rechnet mit der gröbsten. Gemessen am Netz des U-Halters
+1,2 mm (17.12.2026, p-Mehrgitter): ganzer Nachweis 283 auf 258 s, am Original 547 auf 500 s;
+gleich viele Lösungen, Auslastung bis auf 6e-12 gleich. Die Stufen sind an diesem Bauteil
+gewählt [A]."""
+
 
 @dataclass(frozen=True)
 class Bolzenkontakt:
@@ -231,12 +238,24 @@ class Ausgleich:
     die beste Lösung mit regulärer Matrix, und der Aufrufer meldet es."""
 
 
+def zwischentoleranz(gekippt: int | None) -> float:
+    """Die CG-Toleranz der nächsten Zwischenlösung nach der Zahl der zuletzt gekippten Knoten
+    (None vor der ersten Lösung).
+
+    Kippen noch Hunderte Knoten, entscheidet die grobe Verteilung des Drucks; erst nahe am
+    Stillstand zählt der einzelne Knoten (`KONTAKT_STAFFEL`, dort die Messung).
+    """
+    if gekippt is None:
+        return KONTAKT_STAFFEL[0][1]
+    return next((tol for ab, tol in KONTAKT_STAFFEL if gekippt > ab), KONTAKT_ZWISCHENTOLERANZ)
+
+
 def gleiche_aus(
     kontakt: Bolzenkontakt,
     loese: Callable[[np.ndarray, np.ndarray | None], tuple[np.ndarray, Kontaktzustand]],
     anliegend: np.ndarray | None = None,
     pruefe_lagerung: Callable[[Sperren], bool] | None = None,
-    loese_grob: Callable[[np.ndarray, np.ndarray | None], tuple[np.ndarray, Kontaktzustand]]
+    loese_grob: Callable[[np.ndarray, np.ndarray | None, float], tuple[np.ndarray, Kontaktzustand]]
     | None = None,
 ) -> Ausgleich:
     """Führt die Kontaktmenge nach, bis sie stillsteht.
@@ -252,22 +271,28 @@ def gleiche_aus(
         loese: (anliegend, Startvektor) -> (u, Kontaktzustand). Rechnet mit den Sperren
             `kontakt.sperren(anliegend)`.
         anliegend: Die Anfangsmenge; ohne Angabe alle (Weg A).
-        loese_grob: Wie `loese`, aber mit gröberer Toleranz, oder None.
+        loese_grob: (anliegend, Startvektor, Toleranz) -> wie `loese`, aber nur bis zu dieser
+            Toleranz (`zwischentoleranz`), oder None.
 
     Returns:
         `Ausgleich.loesungen` zählt alle Lösungen, grobe und genaue.
 
     Raises:
         ValueError: wenn die Menge nach `KONTAKT_HOECHSTSCHRITTE` Lösungen nicht stillsteht oder
-            eine schon gesehene Menge wiederkehrt (sie pendelt).
+            eine schon genau gerechnete Menge wiederkehrt (sie pendelt).
     """
     menge = kontakt.alle_anliegend() if anliegend is None else np.asarray(anliegend, dtype=bool)
     gesehen: set[bytes] = set()
     u: np.ndarray | None = None
+    gekippt: int | None = None
     grob = loese_grob is not None
     for schritt in range(1, KONTAKT_HOECHSTSCHRITTE + 1):
         gesehen.add(np.packbits(menge).tobytes())
-        u, zustand = (loese_grob if grob else loese)(menge, u)
+        if grob:
+            assert loese_grob is not None
+            u, zustand = loese_grob(menge, u, zwischentoleranz(gekippt))
+        else:
+            u, zustand = loese(menge, u)
         neu = nachgefuehrt(
             kontakt, menge, zustand, float(np.max(np.abs(u), initial=0.0)), pruefe_lagerung
         )
@@ -284,10 +309,18 @@ def gleiche_aus(
                 anliegend=menge, u=u, loesungen=schritt, zug_rest=float(-zustand.druck[zug].sum())
             )
         if np.packbits(neu).tobytes() in gesehen:
+            if grob:
+                # Kann das Rauschen der groben Lösung sein: genau weiter. Erst wenn auch die
+                # genauen Lösungen eine Menge wiederholen, pendelt der Kontakt wirklich.
+                grob = False
+                gesehen.clear()
+                menge = neu
+                continue
             raise ValueError(
                 "Der Kontakt am Bolzenlager kommt nicht zur Ruhe: Die Menge der anliegenden "
                 f"Wandknoten pendelt (nach {schritt} Lösungen). Bitte die Lager prüfen."
             )
+        gekippt = int(np.count_nonzero(neu != menge))
         menge = neu
     raise ValueError(
         f"Der Kontakt am Bolzenlager steht nach {KONTAKT_HOECHSTSCHRITTE} Lösungen noch nicht "

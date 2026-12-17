@@ -3300,6 +3300,13 @@ VORLAGEN: dict[str, str] = {
         "calculating iteratively without PARDISO."
     ),
     "fTetWild ist nicht benutzbar ({0})": "fTetWild is not usable ({0})",
+    (
+        "Die Übertragung des p-Mehrgitters muss {0} Zeilen und weniger Spalten als Zeilen "
+        "haben, angegeben ist {1}."
+    ): "The p-multigrid transfer must have {0} rows and fewer columns than rows; {1} was given.",
+    "Die Drehung braucht je Punkt ein 3x3-System: {0} Punkte, Systeme der Form {1}.": (
+        "The rotation needs one 3x3 system per point: {0} points, systems of shape {1}."
+    ),
     "  Lastfall {0}: Löser {1}{2}": "  Load case {0}: solver {1}{2}",
     (
         "Das Lager '{0}' trifft das fertige Netz nicht: Kein Knoten liegt näher "
