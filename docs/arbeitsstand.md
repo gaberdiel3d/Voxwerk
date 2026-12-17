@@ -13737,3 +13737,24 @@ höchstens 6,98 und 16,41 GB; der Arbeitssatz ist durch float32 nicht gestiegen 
   grobe Pendeln.
 - Volle Suite: 6252 bestanden, 26 übersprungen, 1 Fehler (zwei Meldungen ohne englische Fassung, eine davon seit dem
   Zusammenbau vom 16.12.); nachgetragen, Übersetzungstests grün. ruff sauber.
+
+### Gesamtlauf nach p-Mehrgitter, float32 und Staffel (17.12.2026)
+
+U-Halter 1,2 mm, Weg B, leerer Zwischenspeicher, Knopfdruck bis Ergebnis, Produkt-Voreinstellungen:
+
+| Phase | 16.12. früh | 16.12. spät | 17.12. | Spitze 17.12. |
+|---|---|---|---|---|
+| Aufbau | in Optimierung | in Optimierung | 12 s | 0,7 GB |
+| Optimierung | 2102 s | 2140 s | 1965 s | 6,9 GB |
+| Nachbearbeitung | – | – | 25 s | 3,3 GB |
+| Streben | 525 s (2 Runden) | 341 s (1 Runde, zurückgenommen) | 503 s (2 Runden) | 7,8 GB |
+| Festigkeit | 416 s | 441 s | 251 s | 7,6 GB |
+| Nachweis am Netz | 1395 s | 1009 s | 931 s | 5,7 GB |
+| davon Vernetzen / Rechnen | 564 / 831 s | 460 / 549 s | 741 / 190 s | |
+| Spannung am Original | 2678 s | 1823 s | 544 s | 15,0 GB |
+| Gesamt | 7152 s | 5791 s | 4232 s | 15,0 GB (vorher 21,0) |
+
+- Optimierung bitgleich (102 Iterationen, 1680,2648 N·mm). Auslastung Voxelgitter 0,757, am Netz 0,940, Original 0,548:
+  in der Streuung der Netze (siehe „Netzrauschen im Nachweis“).
+- **Das Vernetzen ist jetzt der größte Posten des Nachweises** und schwankt: dieselbe Dreieckszahl (61.116) brauchte
+  564 und 741 s. Die Ursache ist nicht untersucht [A].
