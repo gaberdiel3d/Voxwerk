@@ -13996,3 +13996,16 @@ Messung des Gesamtlaufs.
 **4. Richtigkeit.** Neue Tests `test_nachrechnung.py` (Empfehlung, Status) und `test_weiterrechnen.py` (Warmstart,
 Kennung, Dialog mit Massen, Fenster). Volle Suite: 6264 bestanden, 26 übersprungen (47 min; die Massenzeilen des
 Dialogs kamen danach, ihre 23 Tests in `test_weiterrechnen.py` grün). ruff check/format: sauber.
+
+### Release 0.10.0 (18./19.12.2026)
+
+- GitHub-Release v0.10.0 (Tag auf f96bb12) mit beiden Setups und den Notizen aus `docs/release_0.10.0.md`.
+- **Windows-Update gemessen:** Die installierte Probefassung (0.0.0 vom 08.12.) fand 0.10.0 über `frage_neueste`,
+  lud das Setup (bytegleich mit `dist/`), `/SILENT` lief durch; danach 0.10.0 installiert, Popup-Modul vorhanden,
+  Voxwerk neu gestartet. Der Klick auf "Nach Updates suchen" im Fenster selbst ist nicht nachgestellt.
+- **Linux-Setup frisch in WSL Ubuntu 24.04:** 117 s, Rückgabe 0, Prüfung "ok", Version 0.10.0, Fenster lief 25 s
+  ohne Abbruch (MESA/EGL-Warnungen von WSLg). Bedient wurde das Fenster nicht; ein Update von einer älteren
+  Linux-Installation aus ist ungeprüft.
+- Discord: Release-Post per lokalem Webhook (die Action brach mit curl-Code 3 ab, Adresse im Secret vermutlich mit
+  Leerzeichen/Zeilenumbruch; Action seitdem bereinigt, d372286), Anleitungen 1, 5, 9 (de/en) aktualisiert,
+  Ankündigungen "Im nächsten Update" gelöscht.
