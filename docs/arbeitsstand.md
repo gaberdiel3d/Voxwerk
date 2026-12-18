@@ -13937,3 +13937,62 @@ Kern messen (bitgleich bis auf Rundung), danach Rückfrage. Dieses Update wird z
 
 *Angenommen und offen:* Die Streuung eines einzelnen Netzes am Höchstwert ist an kleinen Querschnitten (drei Elemente
 über die Dicke) größer als am U-Halter gemessen. Der Nachweis ist ohnehin als ungeeicht ausgewiesen.
+
+### Produktläufe vor dem Update (18.12.2026)
+
+Alle mit den Produkt-Voreinstellungen, Zeit von Knopfdruck bis Ergebnis (Skripte und Protokolle unter `update/` im
+Scratchpad).
+
+| Bauteil | Gesamt | Phasen | Ergebnis |
+|---|---|---|---|
+| U-Halter mit Bolzen, 1,2 mm | 3652 s (17.12.: 4232 s) | Optimierung 1937, Nachbearbeitung + Streben 460, Festigkeit 310, Nachweis 276, Original 663 s | Optimierung bitgleich (102 It., 1680,2648 N·mm); Auslastung Voxel 0,757, Netz 0,955 (vorher 0,940), Original 0,558; Spitze 15,53 GB im Original (17.12.: 15,0 GB) |
+| Kopfhalter, 1,75 mm | 2784 s | Optimierung ~885 s, alte Nachrechnung 1410 s | Auslastung 5,099, Netz 17,62, Original 1,19, voller Entwurfsraum 0,493; alle drei Durchläufe 10,244 |
+| x-Achse Prüfteil | 156 s | | Torsion 0,032, bestanden |
+| x-Achse Lastarten | 232 s | | beanstandet wie in der alten Reihe (Mindestdicke 53 Stellen); Netzmangel 0,55 mm |
+| Wandwinkel, 0,8 mm | 13951 s | Optimierung 87,8 min (136 It., b1n ab It. ~50), Nachbearbeitung + Festigkeit 4,8 min, Nachrechnung 136,7 min (3 Durchläufe), Nachweis + Original 3,2 min | Auslastung 3,465, Netz 5,957, voller Entwurfsraum 0,118, Original 0,153; Durchläufe 44 % -> 3,296, 22 % -> 4,295, 11 % -> 4,347; Spitze 9,5 GB |
+
+Der Wandwinkel bei 0,6 mm wurde abgebrochen: Er braucht rund 31 GB und lagerte bei 15,6 GB freiem Speicher aus. Das
+Urteil am U-Halter (beanstandet: loses Teil an lager1) ist seit 16.12. bekannt.
+
+**Die 10,244 am Kopfhalter.** Gemessen (Skripte `kopf/` im Scratchpad): Das rohe Feld an der Schwelle 0,5 hat sein
+Maximum 10,247 an Element 578339 bei (53,38; 125,12; 107,62) mm, dem First eines dachförmigen 45°-Hohlraums. Der
+Überhangfilter ("ohne Stützen") lässt dort oben einen Spalt von einem Voxel. Geglättet an 0,5: 11,40 (Spiegelseite),
+geglättet an der Exportschwelle 0,4232: 6,42, ausgeliefert (gefüllte Hohlräume): 5,099. Durchlauf 1 nachgestellt:
+581 s, 150 Iterationen, Volumen 0,455, wieder 10,2439 am selben Element; das Dach bleibt, die 65 713 zusätzlichen
+Elemente landen woanders. Die automatische Nachrechnung bewertete also das rohe Feld, nicht das ausgelieferte Teil,
+und mehr Material änderte am Spalt nichts.
+
+### Nachrechnung ersetzt durch Empfehlung mit Rückfrage (18.12.2026, Entscheidung des Nutzers)
+
+Die automatischen Durchläufe sind entfernt: Sie kosteten am Wandwinkel 137 min neben 88 min Optimierung, liefen ohne
+Rückfrage und ohne Fortschrittsanzeige und fanden am Kopfhalter nichts. Stattdessen (Konzept, Ablauf Schritt 5, M6 und
+Vorgaben angepasst):
+- `optimize/nachrechnung.py::empfehle_reduktion`: ein Schritt der bisherigen Formel V·(1+0,5(r−1)), abgerundet auf
+  ganze Prozent, immer unter der bestellten Reduktion, mindestens 5 %. Verlangt die Formel den ganzen Entwurfsraum,
+  gilt die Mitte (V+1)/2. Keine Empfehlung, wenn schon der volle Entwurfsraum nicht hält oder die Reduktion an der
+  Untergrenze steht. Ergebnis in `status.json` (Schlüssel `empfehlung`) und im Bericht (Zeile "empfohlene Reduktion",
+  als Schätzung ausgewiesen).
+- Fenster: Nach dem Lauf erscheint die Rückfrage (`ui/qt/rueckfrage.py`): Text, Schieber und Eingabefeld auf die
+  Empfehlung voreingestellt, darunter Ausgangsmasse, Zielmasse (in g, kg oder lb tippbar, der Schieber folgt auf
+  ganze Prozent wie im Hauptfenster) und erwartetes Bauteil, Knöpfe "Abbrechen und Eingaben überarbeiten" und
+  "Weiter mit neuen Werten". Weiter
+  rechnet ab dem letzten Ergebnis (Warmstart aus `checkpoint.npz`), mit neuer Volumenschranke und so vielen weiteren
+  Iterationen wie eingestellt. Der Haken heißt jetzt "Bei überschrittener Festigkeit nachfragen" (Projektoption
+  `nachrechnung` bleibt als Name).
+- Kommandozeile: nur der Hinweis im Protokoll; `--keine-nachrechnung` bei `rechne` entfällt, neu ist
+  `--weiter-ab LAUFORDNER`. Weiterrechnen setzt voraus, dass die Aufgabe ohne den Abschnitt `ziel` gleich ist
+  (neuer Kennungsschlüssel `aufgabe_ohne_ziel`; ältere Läufe werden mit klarer Meldung abgewiesen).
+
+**1. Analyse.** *Gemessen:* Kosten der alten Nachrechnung (oben), Kopfhalter-Befund. *Angenommen und offen:* Die
+Empfehlung ist eine Schätzung aus einem Formelschritt, nicht nachgerechnet; ob ein Lauf mit ihr hält, zeigt erst der
+Lauf. Ein Warmstart verteilt das Material anders als ein Neustart mit derselben Reduktion (nicht verglichen). Ob
+Dachspalten des Überhangfilters behandelt werden müssen, ist offen. *Frühere Befunde, die nicht mehr unbesehen gelten:*
+alle Angaben zu "bis zu drei Durchläufen" im Arbeitsstand; der Bericht enthält keinen "Vorschlag" mehr.
+**2. Aufräumen.** Entfernt: `Durchlauf`, `Vorschlag`, `rechne_nach`, `baue_laeufer`, `beurteile`,
+`naechster_schritt`, `aufgabe_mit_volumenanteil`, `verhaeltnis`, `HOECHSTENS_DURCHLAEUFE`, die zugehörigen
+Übersetzungen und `tests/test_pruefeld.py` (geplante Prüffeld-Umstellung durch diese Entscheidung überholt).
+**3. Optimierung.** Wandwinkel: 137 min Nachrechnung entfallen, sofern der Nutzer nicht weiterrechnet; keine neue
+Messung des Gesamtlaufs.
+**4. Richtigkeit.** Neue Tests `test_nachrechnung.py` (Empfehlung, Status) und `test_weiterrechnen.py` (Warmstart,
+Kennung, Dialog mit Massen, Fenster). Volle Suite: 6264 bestanden, 26 übersprungen (47 min; die Massenzeilen des
+Dialogs kamen danach, ihre 23 Tests in `test_weiterrechnen.py` grün). ruff check/format: sauber.

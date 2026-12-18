@@ -1956,13 +1956,6 @@ VORLAGEN: dict[str, str] = {
         "Without an interval no bracketing is possible."
     ),
     (
-        "Die Nachrechnung käme auf einen Volumenanteil von {0}, also {1} Prozent "
-        "Gewichtsreduktion. Erlaubt sind {2} bis {3} Prozent."
-    ): (
-        "The recalculation would arrive at a volume fraction of {0}, i.e. {1} "
-        "percent weight reduction. Allowed are {2} to {3} percent."
-    ),
-    (
         "Die Festigkeitsbedingung in der Schleife war nicht erfüllbar (G = {0} "
         "bei einer Grenze von 1). Der Nachweis hält ({1}), aber der Entwurf kann "
         "deutlich schlechter sein als der beste erreichbare -- der Optimierer "
@@ -1972,12 +1965,6 @@ VORLAGEN: dict[str, str] = {
         "limit of 1). The verification check passes ({1}), but the design can be "
         "considerably worse than the best achievable -- the optimiser traded "
         "stiffness against a constraint it could not meet."
-    ),
-    "Die Zahl der Nachrechnungen kann nicht negativ sein: {0}.": (
-        "The number of recalculations cannot be negative: {0}."
-    ),
-    "Ein Durchlauf braucht mindestens eine Iteration, angegeben sind {0}.": (
-        "A pass needs at least one iteration (received {0})."
     ),
     "Der Bedingungswert G ist keine brauchbare Zahl: {0}.": (
         "The constraint value G is not a usable number: {0}."
@@ -2825,9 +2812,6 @@ VORLAGEN: dict[str, str] = {
         "1.0): at the target volume the constraint could not be met. A design "
         "without the constraint is delivered; the suggested reduction is in the "
         "Strength section."
-    ),
-    "Die Festigkeit hält in keinem der gerechneten Durchläufe. {0}": (
-        "None of the runs met the strength criterion. {0}"
     ),
     "Iteration {0}, zurückgenommen in Iteration {1}": "iteration {0}, withdrawn in iteration {1}",
     (
@@ -4401,9 +4385,6 @@ VORLAGEN: dict[str, str] = {
         "The stress on the original on the mesh failed: {0}"
     ),
     "  GESCHEITERT: {0}": "  FAILED: {0}",
-    "  Durchlauf {0}: {1} % Reduktion, Auslastung {2} -- {3}": (
-        "  Pass {0}: {1} % reduction, utilisation {2} -- {3}"
-    ),
     "{0} ({1} aktiv)": "{0} ({1} active)",
     "{0} beanstandete Stelle(n)": "{0} spot(s) with findings",
     "{0} Tetraeder": "{0} tetrahedra",
@@ -4425,7 +4406,6 @@ VORLAGEN: dict[str, str] = {
     "{0} -> {1} ({2}-fach)": "{0} -> {1} ({2} times)",
     "Vorhergesagt bei {0}": "predicted at {0}",
     "{0} Merkmale": "{0} features",
-    "Durchlauf {0}": "Pass {0}",
     "STEP-Export nach '{0}' ...": "STEP export to '{0}' ...",
     "Die Ausnahmemaske braucht einen Wert je Element ({0}), angegeben sind {1}.": (
         "The exclusion mask needs one value per element ({0}) (received {1})."
@@ -4754,5 +4734,54 @@ VORLAGEN: dict[str, str] = {
     ),
     "Elemente der Form {0}: erwartet sind 8 (C3D8) oder 10 (C3D10) Knoten je Element.": (
         "Elements of shape {0}: 8 (C3D8) or 10 (C3D10) nodes per element are expected."
+    ),
+    "Die Auslastung ist keine brauchbare Zahl: {0}.": (
+        "The utilisation is not a usable number: {0}."
+    ),
+    "Die Festigkeit hält nicht: Auslastung {0} bei {1} % Gewichtsreduktion (Grenze 1,0).": (
+        "The strength is not sufficient: utilisation {0} at {1} % weight reduction (limit 1.0)."
+    ),
+    (
+        "Weniger Gewichtsreduktion geht nicht: Die Reduktion steht schon an der Untergrenze von "
+        "{0} %. Ändern müssen sich Last, Werkstoff, Lagerung, Druckausrichtung oder Entwurfsraum."
+    ): (
+        "A lower weight reduction is not possible: the reduction is already at the lower limit "
+        "of {0} %. Load, material, fixtures, print orientation or design space must change."
+    ),
+    "{0} Empfohlen sind {1} % Gewichtsreduktion. Das ist eine Schätzung: {2}": (
+        "{0} Recommended: {1} % weight reduction. This is an estimate: {2}"
+    ),
+    "\nWeiter ab '{0}' mit {1} % Gewichtsreduktion, Iteration {2} bis höchstens {3}:": (
+        "\nContinuing from '{0}' with {1} % weight reduction, iteration {2} to at most {3}:"
+    ),
+    (
+        "Ab dem Lauf '{0}' lässt sich nicht weiterrechnen: Ihm fehlt der gespeicherte "
+        "Optimiererstand ({1}). Bitte neu rechnen."
+    ): (
+        "Cannot continue from run '{0}': its saved optimiser state ({1}) is missing. Please "
+        "calculate again."
+    ),
+    "Der Lauf '{0}' gehört nicht zu dieser Aufgabe: ": "Run '{0}' does not belong to this task: ",
+    (
+        "Der Lauf '{0}' ist älter als das Weiterrechnen mit neuem Ziel; ob sich außer der "
+        "Gewichtsreduktion nichts geändert hat, lässt sich an ihm nicht prüfen. Bitte neu rechnen."
+    ): (
+        "Run '{0}' is older than continuing with a new target; whether nothing but the weight "
+        "reduction has changed cannot be checked on it. Please calculate again."
+    ),
+    (
+        "Der Lauf mit Festigkeitsbedingung wurde verworfen (G = {0} bei einer Grenze von 1,0): "
+        "Beim bestellten Volumen war die Bedingung nicht einzuhalten. Abgeliefert ist ein Entwurf "
+        "ohne Bedingung."
+    ): (
+        "The run with strength constraint was discarded (G = {0} at a limit of 1.0): the "
+        "constraint could not be met at the requested volume. Delivered is a design without "
+        "the constraint."
+    ),
+    "statt der bestellten {0} %. {1} Das Ziel der Konfiguration bleibt unverändert.": (
+        "instead of the requested {0} %. {1} The target of the configuration stays unchanged."
+    ),
+    "Die Empfehlung des Laufs ließ sich nicht lesen: {0}": (
+        "The recommendation of the run could not be read: {0}"
     ),
 }

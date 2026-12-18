@@ -122,7 +122,7 @@ auch fuer zierlichere Bauteile [A]. Der Fontblock widerlegt sie: 676 Schritte
 Residuum faellt stetig um eine Größenordnung je rund 100 Schritte; nach 500
 stand es bei 5e-7 ueber der Abnahmegrenze, und der Nachweis fiel aus. 2000
 (= `STANDARD_MAXIT`) ist gut das Dreifache davon. Ein Fehlschlag kostet mit dem
-parallelen Loeser (0,15 bis 0,26 s je Schritt gemessen) hoechstens rund 5 bis
+parallelen Loeser (0,15 bis 0,26 s je Schritt gemessen) höchstens rund 5 bis
 9 Minuten. Konvergiert CG, kostet die höhere Grenze nichts.
 """
 

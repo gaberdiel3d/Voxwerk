@@ -370,7 +370,6 @@ class TestFestigkeitsbedingungInDerSchleife:
             ziel,
             iterationen=3,
             kein_nachweis=True,
-            keine_nachrechnung=True,
             kein_original=True,
             melde=lambda _z: None,
         )
@@ -409,39 +408,34 @@ class TestFestigkeitsbedingungInDerSchleife:
             projekt.parent / "ergebnis",
             iterationen=3,
             kein_nachweis=True,
-            keine_nachrechnung=True,
             kein_original=True,
             melde=meldungen.append,
         )
         assert not any("Lauf verworfen" in m for m in meldungen)
 
-    def test_die_nachrechnung_folgt_dem_schalter(self, projekt_mit_lastplatte: Path, monkeypatch):
-        """Die Nachrechnung rechnet ohne Bedingung, wenn der Lauf ohne sie rechnet.
-
-        Sie stand auf `mit_festigkeit=True` und rechnete bis zu dreimal 150 Iterationen mit
-        der Bedingung, die im Hauptlauf aus ist (Kopfhalter: über drei Stunden ohne Ende).
-        """
+    def test_haelt_die_festigkeit_nicht_steht_die_empfehlung_im_status(
+        self, projekt_mit_lastplatte: Path
+    ):
+        """Nutzerentscheidung 18.12.2026: keine automatischen Durchläufe mehr, sondern eine
+        Empfehlung im `status.json` (für die Rückfrage im Fenster) und im Protokoll."""
         from voxwerk import projekt as modul
+        from voxwerk.optimize.nachrechnung import lies_empfehlung
 
         projekt = projekt_mit_lastplatte
         projekt.write_text(
             projekt.read_text(encoding="utf-8").replace("-50]", "-50000]"), encoding="utf-8"
         )
-        aufrufe: list[dict] = []
-        echt = modul.baue_laeufer
-
-        def merke(*args, **kwargs):
-            aufrufe.append(kwargs)
-            return echt(*args, **kwargs)
-
-        monkeypatch.setattr(modul, "baue_laeufer", merke)
+        meldungen: list[str] = []
+        ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(
             projekt,
-            projekt.parent / "ergebnis",
+            ziel,
             iterationen=3,
             kein_nachweis=True,
             kein_original=True,
-            melde=lambda _z: None,
+            melde=meldungen.append,
         )
-        assert aufrufe, "die Nachrechnung muss ausgelöst worden sein"
-        assert all(a.get("mit_festigkeit") is False for a in aufrufe)
+        empfehlung = lies_empfehlung(ziel)
+        assert empfehlung is not None and empfehlung.auslastung > 1.0
+        assert any("Die Festigkeit hält nicht" in m for m in meldungen)
+        assert not any("Durchlauf" in m for m in meldungen)

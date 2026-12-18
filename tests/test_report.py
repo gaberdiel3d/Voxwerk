@@ -759,122 +759,67 @@ class TestAbschnittFestigkeit:
         assert "keine Festigkeitsprüfung" in festigkeit.hinweis
 
 
-class TestAbschnittFestigkeitMitVorschlag:
-    """Konzept, "Bericht": "... Zahl der Neuberechnungen mit geringerer
-    Reduktion und die vorgeschlagene Reduktion."
-
-    Das war der offene Punkt des Abschnitts, solange es die
-    Volumen-Nachrechnung nicht gab.
-    """
+class TestAbschnittFestigkeitMitEmpfehlung:
+    """Hält die Festigkeit nicht, steht die empfohlene geringere Reduktion im Abschnitt
+    (Nutzerentscheidung 18.12.2026; vorher die Durchläufe der automatischen Nachrechnung)."""
 
     def pruefung(self, mittel: float):
         return TestAbschnittFestigkeit().pruefung(mittel)
 
-    def durchlauf(self, anteil: float, index: float, g: float | None = None):
-        from voxwerk.optimize.nachrechnung import Durchlauf
+    def empfehlung(self, empfohlen: int | None = 54):
+        from voxwerk.optimize.nachrechnung import GRUND_FORMEL, GRUND_VOLL_REICHT_NICHT, Empfehlung
 
-        return Durchlauf(
-            volumenanteil=anteil,
-            ergebnis=object(),
-            pruefung=self.pruefung(index),
-            auslastung=index,
-            g_max=g,
-            r=index,
+        return Empfehlung(
+            auslastung=1.2,
+            auslastung_voll=0.4 if empfohlen is not None else 1.3,
+            reduktion_bestellt=60.0,
+            reduktion_empfohlen=empfohlen,
+            eingeschachtelt=False,
+            grund=GRUND_FORMEL if empfohlen is not None else GRUND_VOLL_REICHT_NICHT,
         )
 
-    def vorschlag(self, *durchlaeufe, grund: str = "Grund"):
-        from voxwerk.optimize.nachrechnung import Vorschlag
-
-        return Vorschlag(tuple(durchlaeufe), grund)
-
-    def test_die_zahl_der_neuberechnungen_steht_da(self):
-        v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 0.9))
-        zeilen = {
-            z.name: z
-            for z in baue_bericht(
-                werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v
-            )
-            .abschnitt("Festigkeit")
-            .zeilen
-        }
-        assert zeilen["Neuberechnungen"].wert == "1"
-
-    def test_die_vorgeschlagene_reduktion_steht_da(self):
-        """Nicht das Volumen, sondern die **Reduktion** -- das ist die
-        Groesse, die der Nutzer eingegeben hat."""
-        v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 0.9))
-        zeilen = {
-            z.name: z
-            for z in baue_bericht(
-                werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v
-            )
-            .abschnitt("Festigkeit")
-            .zeilen
-        }
-        assert "56" in zeilen["vorgeschlagene Reduktion"].wert
-
-    def test_jeder_durchlauf_wird_aufgefuehrt(self):
-        """Damit der Nutzer den Weg sieht und nicht nur das Ziel."""
-        v = self.vorschlag(
-            self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 1.05), self.durchlauf(0.49, 0.95)
+    def bericht(self, empfehlung=None, **zusatz):
+        return baue_bericht(
+            werkstoff=WERKSTOFF,
+            festigkeitspruefung=self.pruefung(1.2),
+            empfehlung=empfehlung,
+            **zusatz,
         )
-        text = als_html(
-            baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
-        )
-        for anteil in ("60", "56", "51"):
-            assert anteil in text
 
-    def test_haelt_keiner_wird_das_gesagt_und_nicht_verschwiegen(self):
-        v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 1.1), grund="Schluss")
-        bericht = baue_bericht(
-            werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v
-        )
+    def test_die_empfohlene_reduktion_steht_da(self):
+        """Nicht das Volumen, sondern die **Reduktion** -- das ist die Größe, die der Nutzer
+        eingegeben hat; dazu, dass sie geschätzt ist."""
+        zeilen = {z.name: z for z in self.bericht(self.empfehlung()).abschnitt("Festigkeit").zeilen}
+        assert zeilen["empfohlene Reduktion"].wert == "54 %"
+        assert "60 %" in zeilen["empfohlene Reduktion"].anmerkung
+        assert "nicht nachgerechnet" in zeilen["empfohlene Reduktion"].anmerkung
+
+    def test_hilft_kein_material_wird_das_gesagt(self):
+        bericht = self.bericht(self.empfehlung(None))
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
-        assert "keine" in zeilen["vorgeschlagene Reduktion"].wert.lower()
-        assert any("Schluss" in w for w in bericht.warnungen)
+        assert zeilen["empfohlene Reduktion"].wert == "keine"
+        assert any("vollständig gefüllte Entwurfsraum" in w for w in bericht.warnungen)
 
-    def test_der_grund_steht_im_bericht(self):
-        v = self.vorschlag(self.durchlauf(0.40, 0.9), grund="Der erste Lauf hält.")
-        text = als_html(
-            baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
-        )
-        assert "Der erste Lauf hält." in text
+    def test_der_satz_ueber_die_fehlende_bedingung_bleibt(self):
+        """Die Bedingung lief nicht mit; auch mit Empfehlung nicht."""
+        hinweis = self.bericht(self.empfehlung()).abschnitt("Festigkeit").hinweis
+        assert "nicht Teil der Optimierung" in hinweis
 
-    def test_mit_vorschlag_faellt_der_satz_ueber_die_fehlende_bedingung_weg(self):
-        """Sie fehlt dann nicht mehr. Stehen zu lassen waere falsch."""
-        v = self.vorschlag(self.durchlauf(0.40, 0.9))
-        hinweis = (
-            baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
-            .abschnitt("Festigkeit")
-            .hinweis
-        )
-        assert "nicht Teil der Optimierung" not in hinweis
+    def test_ohne_empfehlung_fehlt_die_zeile(self):
+        zeilen = {z.name for z in self.bericht().abschnitt("Festigkeit").zeilen}
+        assert "empfohlene Reduktion" not in zeilen
 
     def test_ein_verworfener_lauf_wird_berichtet(self):
         """Sonst sieht ein Lauf mit eingeschalteter Bedingung aus wie einer
         ohne -- und der Nutzer erfaehrt nicht, dass die Bedingung bei seinem
-        Zielvolumen nicht einzuhalten war."""
-        v = self.vorschlag(self.durchlauf(0.40, 1.2))
-        bericht = baue_bericht(
-            werkstoff=WERKSTOFF,
-            festigkeitspruefung=self.pruefung(1.2),
-            vorschlag=v,
-            verworfenes_g=1.168,
-        )
+        Zielvolumen nicht einzuhalten war. Auch ohne Empfehlung."""
+        bericht = self.bericht(verworfenes_g=1.168)
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
         assert "1,168" in zeilen["verworfener Lauf"].anmerkung
         assert any("verworfen" in w.lower() for w in bericht.warnungen)
 
     def test_ohne_verworfenen_lauf_fehlt_die_zeile(self):
-        v = self.vorschlag(self.durchlauf(0.40, 0.9))
-        zeilen = {
-            z.name
-            for z in baue_bericht(
-                werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9), vorschlag=v
-            )
-            .abschnitt("Festigkeit")
-            .zeilen
-        }
+        zeilen = {z.name for z in self.bericht(self.empfehlung()).abschnitt("Festigkeit").zeilen}
         assert "verworfener Lauf" not in zeilen
 
 

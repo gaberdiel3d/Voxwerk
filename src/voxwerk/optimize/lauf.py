@@ -406,7 +406,7 @@ def fuehre_lauf_aus(
         mindestgroesse_robust: Ob der Lauf auf die reduziert robuste
             Formulierung b1n umschalten kann (Konzept, "Mindestgroesse";
             `optimize/robust.py`). **Das Produkt schaltet sie ein**
-            (`projekt.rechne_projekt`, `nachrechnung.baue_laeufer`).
+            (`projekt.rechne_projekt`).
             Voreinstellung dieser Funktion ist `False`, also der Lauf wie vor
             ihrem Einbau: Die kleinen, filterueberlasteten Pruefaufgaben der
             Tests erodieren bei der Umschaltung fast leer (gemessen c am

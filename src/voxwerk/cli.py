@@ -93,7 +93,6 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         getattr(args, "ausgabe", None),
         lage=args.lage,
         iterationen=args.iterationen,
-        keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
         kein_nachweis=getattr(args, "kein_nachweis", False),
         # Voreinstellung seit dem 24.11.2026: nicht rechnen (wie im Fenster); nur `--mit-original`
         # oder die Einstellung des Projekts schalten es ein.
@@ -102,6 +101,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
         fortsetzung=fortsetzung,
+        warmstart_aus=getattr(args, "weiter_ab", None),
         melde=print,
         je_iteration=_fortschritt if args.fortschritt else None,
     )
@@ -458,7 +458,8 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     pa.add_argument(
         "--keine-nachrechnung",
         action="store_true",
-        help="bei Überschreitung der zulässigen Auslastung keine Nachrechnung starten",
+        help="im Fenster nach einem Lauf, dessen Festigkeit nicht hält, nicht nach einer "
+        "geringeren Gewichtsreduktion fragen",
     )
     pa.set_defaults(fkt=projekt_anlegen)
 
@@ -583,11 +584,11 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "Schalter die Einstellung 'original_spannung')",
     )
     r.add_argument(
-        "--keine-nachrechnung",
-        dest="keine_nachrechnung",
-        action="store_true",
-        help="bei überschrittener Festigkeit keine geringere Reduktion vorschlagen "
-        "(spart bis zu drei weitere Läufe)",
+        "--weiter-ab",
+        dest="weiter_ab",
+        metavar="LAUFORDNER",
+        help="ab dem Optimiererstand dieses Laufs weiterrechnen, etwa mit der empfohlenen "
+        "geringeren Gewichtsreduktion; geändert haben darf sich nur die Reduktion",
     )
     r.add_argument(
         "--ueberschreiben",
@@ -608,7 +609,7 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     r.set_defaults(
         fkt=rechne,
         fortschritt=True,
-        keine_nachrechnung=False,
+        weiter_ab=None,
         kein_nachweis=False,
         kein_original=False,
         mit_original=False,
@@ -794,7 +795,6 @@ def _projekt_oeffnen(args) -> None:
         args.mit_original = (
             bool(getattr(args, "mit_original", False)) or bool(o.original_spannung)
         ) and not bool(getattr(args, "kein_original", False))
-        args.keine_nachrechnung = bool(args.keine_nachrechnung) or not o.nachrechnung
     elif args.fkt is fortsetze and getattr(args, "ausgabe", None) is None:
         letzter = letzter_lauf(projekt)
         if letzter is None:

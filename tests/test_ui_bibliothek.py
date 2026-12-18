@@ -261,7 +261,7 @@ class TestOptimierung:
         fenster._generieren()
         assert aufgerufen[0]["iterationen"] == 30
         assert aufgerufen[0]["kein_nachweis"] is True
-        assert aufgerufen[0]["keine_nachrechnung"] is True
+        assert "keine_nachrechnung" not in aufgerufen[0]  # seit 18.12.2026 eine Rückfrage danach
 
     def test_null_iterationen_heisst_voreinstellung(
         self, fenster, konfig: Path, tmp_path: Path, monkeypatch

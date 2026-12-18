@@ -309,12 +309,10 @@ KATALOG: dict[str, str] = {
     "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet ist "
     "die Prüfung am binarisierten Voxelmodell; sie prüft die Auslastung, hat sie"
     " aber nicht herbeigeführt. Entschieden wird am fertigen Netz (Nachweis am "
-    "fertigen Netz). Auch eine Neuberechnung mit geringerer Gewichtsreduktion "
-    "hat nicht stattgefunden.": (  # noqa: E501
+    "fertigen Netz).": (
         "The strength condition was **not part of the optimisation**. The check was computed "
         "on the binarised voxel model; it checks the utilisation but did not bring it about. "
-        "The decision is made on the finished mesh (check on the finished mesh). No "
-        "recalculation with a lower weight reduction took place either."
+        "The decision is made on the finished mesh (check on the finished mesh)."
     ),
     "kein gesonderter Steifigkeitsvergleich gerechnet -- die Nachgiebigkeit am "
     "fertigen Netz steht unter „Nachweis am fertigen Netz“": (  # noqa: E501
@@ -836,7 +834,62 @@ KATALOG: dict[str, str] = {
     "Einstellung gespeichert": "Setting saved",
     "Iterationsgrenze": "Iteration limit",
     "Voreinstellung": "Default",
-    "Nachrechnen bei überschrittener Festigkeit": "Recalculate when strength is exceeded",
+    "Bei überschrittener Festigkeit nachfragen": "Ask when the strength is exceeded",
+    (
+        "Hält die Festigkeit nicht, fragt das Programm nach dem Lauf, ob mit einer geringeren "
+        "Gewichtsreduktion ab diesem Ergebnis weitergerechnet werden soll. Die empfohlene "
+        "Reduktion ist eine Schätzung; du kannst sie ändern."
+    ): (
+        "If the strength is not sufficient, the program asks after the run whether to continue "
+        "from this result with a lower weight reduction. The recommended reduction is an "
+        "estimate; you can change it."
+    ),
+    "Festigkeit hält nicht": "Strength not sufficient",
+    "Abbrechen und Eingaben überarbeiten": "Cancel and revise inputs",
+    "Weiter mit neuen Werten": "Continue with new values",
+    "Mit weniger Gewichtsreduktion ab diesem Ergebnis weiterrechnen?": (
+        "Continue from this result with less weight reduction?"
+    ),
+    "empfohlene Reduktion": "recommended reduction",
+    (
+        "Geschätzt mit der Formel V · (1 + 0,5 · (Auslastung − 1)) aus der Auslastung dieses "
+        "Laufs; nicht nachgerechnet."
+    ): (
+        "Estimated with the formula V · (1 + 0.5 · (utilisation − 1)) from the utilisation of "
+        "this run; not recalculated."
+    ),
+    (
+        "Die Formel verlangte mehr als den ganzen Entwurfsraum. Der volle Entwurfsraum hält, die "
+        "bestellte Reduktion nicht; empfohlen ist die Mitte dazwischen. Nicht nachgerechnet."
+    ): (
+        "The formula asked for more than the whole design space. The full design space holds, "
+        "the requested reduction does not; the midpoint between them is recommended. Not "
+        "recalculated."
+    ),
+    (
+        "  Das Ziel der Konfiguration bleibt unverändert. Zum Weiterrechnen ab diesem Ergebnis "
+        "die Reduktion ändern und neu starten (im Fenster: Rückfrage nach dem Lauf)."
+    ): (
+        "  The target of the configuration stays unchanged. To continue from this result, change "
+        "the reduction and start again (in the window: question after the run)."
+    ),
+    (
+        ". Weiterrechnen ab einem Lauf geht nur, wenn sich außer der Gewichtsreduktion nichts "
+        "geändert hat; sonst neu rechnen."
+    ): (
+        ". Continuing from a run is only possible if nothing but the weight reduction has "
+        "changed; otherwise calculate again."
+    ),
+    (
+        "Weiterrechnen ab einem Lauf geht nicht zugleich mit Fortsetzen oder neu Fertigstellen."
+    ): "Continuing from a run cannot be combined with resuming or finishing again.",
+    (
+        "ab dem Optimiererstand dieses Laufs weiterrechnen, etwa mit der empfohlenen geringeren "
+        "Gewichtsreduktion; geändert haben darf sich nur die Reduktion"
+    ): (
+        "continue from the optimiser state of this run, e.g. with the recommended lower weight "
+        "reduction; only the reduction may have changed"
+    ),
     "Nachweis am fertigen Netz": "Verification on the finished mesh",
     "Spannung am Original rechnen": "Calculate stress on the original",
     "Spannung am Original jetzt rechnen ...": "Calculate stress on the original now ...",
@@ -2434,23 +2487,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Stützstrukturen und rechnen Sie erneut."
     ): ("Check another print orientation or allow support structures and calculate again."),
     (
-        "Die Nachrechnung müsste mehr Material vorschlagen, als der Entwurfsraum "
-        "hergibt, oder weniger, als eine Gewichtsreduktion sein kann."
-    ): (
-        "The recalculation would have to propose more material than the design "
-        "space provides, or less than a weight reduction can be."
-    ),
-    (
-        "Eine geringere Gewichtsreduktion hält die Festigkeit ein. Gefunden "
-        "wurde sie durch Einschachteln, weil die Schrittformel über den "
-        "Entwurfsraum hinausgeschossen ist -- der Vorschlag ist deshalb auf das "
-        "erreichte Intervall genau und nicht feiner."
-    ): (
-        "A smaller weight reduction meets the strength requirement. It was found "
-        "by bracketing, because the step formula overshot the design space -- "
-        "the suggestion is therefore exact to the interval reached and not finer."
-    ),
-    (
         "Schon der vollständig gefüllte Entwurfsraum hält die Festigkeit nicht "
         "ein. Mehr Material kann es also nicht richten -- die Last, der "
         "Werkstoff, die Lagerung oder der Entwurfsraum selbst müssen sich ändern."
@@ -2458,9 +2494,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Even the completely filled design space does not meet the strength "
         "requirement. More material cannot fix it -- the load, the material, the "
         "fixtures or the design space itself must change."
-    ),
-    "Ein Vorschlag braucht mindestens den ersten Lauf. Ohne ihn gäbe es nichts zu beurteilen.": (
-        "A suggestion needs at least the first run. Without it there would be nothing to assess."
     ),
     (
         "Eine Iterationszeit ist null oder negativ. Entweder wurde nicht "
@@ -2639,9 +2672,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "The minimum thickness is required, but there is no measurement on the "
         "mesh (program error)."
     ),
-    "\nDie Festigkeit hält nicht. Nachrechnung mit geringerer Reduktion ...": (
-        "\nThe strength does not hold. Recalculation with a smaller reduction ..."
-    ),
     "auf Wunsch uebersprungen (--kein-nachweis)": "skipped on request (--kein-nachweis)",
     (
         "Das Bauteil ist kein STEP; die geschützten Bereiche kommen aus den "
@@ -2682,9 +2712,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ): (
         "  The run itself is fine; report and files are created. Whether the "
         "result holds, however, is **unknown**."
-    ),
-    "  Nachrechnung abgeschaltet (--keine-nachrechnung).": (
-        "  Recalculation switched off (--keine-nachrechnung)."
     ),
     "Iterationen (höchstens)": "Iterations (at most)",
     "Projektionsschärfe beta": "Projection sharpness beta",
@@ -2907,12 +2934,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "provisional [A]: measured deviations on three parts"
     ),
     "in der Spanne": "within the range",
-    "keine -- es hält keiner der gerechneten Durchläufe": (
-        "none -- none of the calculated runs holds"
-    ),
-    "ein **Vorschlag**; das Ziel der Konfiguration bleibt unverändert": (
-        "a **suggestion**; the target of the configuration stays unchanged"
-    ),
     "das Ziel der Konfiguration bleibt unverändert": (
         "the target of the configuration stays unchanged"
     ),
@@ -3668,8 +3689,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "skip the stress calculation on the original part (default)"
     ),
     (
-        "bei Überschreitung der zulässigen Auslastung keine Nachrechnung starten"
-    ): "skip recalculation if the utilisation limit is exceeded",
+        "im Fenster nach einem Lauf, dessen Festigkeit nicht hält, nicht nach einer geringeren "
+        "Gewichtsreduktion fragen"
+    ): "in the window, do not ask for a lower weight reduction after a run whose strength fails",
     "Inhalt einer Projektdatei und Vergleich mit den Bibliotheken": (
         "contents of a project file and comparison with the libraries"
     ),

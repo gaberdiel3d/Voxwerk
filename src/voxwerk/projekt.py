@@ -73,11 +73,9 @@ from voxwerk.optimize import (
 )
 from voxwerk.optimize.ablauf import Ablaufergebnis, fuehre_festigkeitslauf_aus
 from voxwerk.optimize.nachrechnung import (
-    baue_laeufer,
-    beurteile,
+    empfehle_reduktion,
     nachgiebigkeit_vollstaendig_gefuellt,
     pruefe_vollen_entwurfsraum,
-    rechne_nach,
 )
 from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from voxwerk.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
@@ -181,10 +179,11 @@ FESTIGKEIT_IN_SCHLEIFE = False
 Aus seit 19.11.2026: Gemessen am Kragarm (3 mm, 1.500 N) senkt sie die Auslastung am binarisierten
 Ergebnis um 0 bis 5 Prozent und kostet 50 bis 60 Prozent Laufzeit; bei hoher Reduktion kommt es
 zum zweiten Lauf. Am Kopfhalter wirkt sie gar nicht (`docs/arbeitsstand.md`). Die Festigkeit prueft
-der Nachweis am fertigen Ergebnis, die Nachrechnung verringert dann die Reduktion."""
+der Nachweis am fertigen Ergebnis; hält sie nicht, empfiehlt der Lauf eine geringere Reduktion
+(`nachrechnung.empfehle_reduktion`)."""
 
 # **Was am Ende eines Laufs noch nicht gesagt werden kann.** M6 ist beisammen
-# -- Bedingung, Nachweis und Nachrechnung laufen --, und der unabhaengige
+# -- Bedingung, Nachweis und Empfehlung laufen --, und der unabhaengige
 # Nachweis auf dem Tetraedernetz gibt es seit M3. Er vergleicht aber nur
 # **Was auch der Nachweis am Netz nicht leistet.** Er rechnet mit derselben
 # Festigkeitsformel und demselben Werkstoff wie die Optimierung -- unabhaengig
@@ -310,6 +309,7 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
     if marker is not None:
         kennung["marker"] = marker
     kennung["aufgabe"] = _aufgaben_hash(pfad)
+    kennung["aufgabe_ohne_ziel"] = _aufgaben_hash(pfad, ohne_ziel=True)
     return kennung
 
 
@@ -318,16 +318,21 @@ NUR_NACHBEARBEITUNG = ("feldglaettung_voxel", "glaettungsschritte")
 fertiger Lauf noch zur Aufgabe und lässt sich neu fertigstellen (`fertigstellen_aus`)."""
 
 
-def _aufgaben_hash(pfad: Path) -> str:
+def _aufgaben_hash(pfad: Path, *, ohne_ziel: bool = False) -> str:
     """Ein Hash über die Konfiguration ohne die Felder aus `NUR_NACHBEARBEITUNG`.
 
     Über die gelesenen Daten, nicht den Text: Die Datei schreibt das Fenster bei jedem Lauf neu,
     die Felder sollen dabei nur ihren Wert, nicht die Aufgabe ändern.
+
+    `ohne_ziel`: auch ohne den Abschnitt `ziel` -- damit prüft „Weiterrechnen ab einem Lauf“
+    (`warmstart_aus`), dass sich außer der Gewichtsreduktion nichts geändert hat.
     """
     import hashlib
     import json
 
     daten = lies_yaml(pfad)
+    if ohne_ziel:
+        daten.pop("ziel", None)
     experte = daten.get("experte")
     if isinstance(experte, dict):
         daten["experte"] = {n: w for n, w in experte.items() if n not in NUR_NACHBEARBEITUNG}
@@ -351,6 +356,29 @@ def _entwurf_zum_fertigstellen(quelle: Path) -> tuple[Checkpoint, list[Protokoll
             "28.11.2026 tragen ihn nicht; dann hilft nur neu rechnen."
         )
     return lies_checkpoint(datei), lies_protokoll(quelle / VERLAUF_JSONL)
+
+
+def _stand_zum_weiterrechnen(quelle: Path) -> Checkpoint:
+    """Der Optimiererstand eines fertigen Laufs, ab dem mit anderem Ziel weitergerechnet wird.
+
+    Raises:
+        ValueError: ohne `checkpoint.npz` oder bei einem Lauf, der den Hash ohne Ziel nicht trägt
+            (älter als der 18.12.2026); dann ließe sich nicht prüfen, ob nur das Ziel anders ist.
+    """
+    datei = quelle / CHECKPOINT_NPZ
+    if not datei.is_file():
+        raise ValueError(
+            f"Ab dem Lauf '{quelle.name}' lässt sich nicht weiterrechnen: Ihm fehlt der "
+            f"gespeicherte Optimiererstand ({CHECKPOINT_NPZ}). Bitte neu rechnen."
+        )
+    stand = lies_checkpoint(datei)
+    if "aufgabe_ohne_ziel" not in stand.kennung:
+        raise ValueError(
+            f"Der Lauf '{quelle.name}' ist älter als das Weiterrechnen mit neuem Ziel; ob sich "
+            "außer der Gewichtsreduktion nichts geändert hat, lässt sich an ihm nicht prüfen. "
+            "Bitte neu rechnen."
+        )
+    return stand
 
 
 def _marker_hash(konfiguration) -> str | None:
@@ -1477,7 +1505,6 @@ def rechne_projekt(
     *,
     lage: str | None = None,
     iterationen: int | None = None,
-    keine_nachrechnung: bool = False,
     kein_nachweis: bool = False,
     kein_original: bool = False,
     ueberschreiben: bool = False,
@@ -1487,6 +1514,7 @@ def rechne_projekt(
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
     fertigstellen_aus: str | Path | None = None,
+    warmstart_aus: str | Path | None = None,
     aufraeumen: contextlib.ExitStack,
 ) -> int:
     """Rechnet ein Projekt von der Konfiguration bis zum Bericht.
@@ -1503,8 +1531,12 @@ def rechne_projekt(
     nimmt dessen Entwurf (`entwurf.npz`, sonst `checkpoint.npz`) und Verlauf, rechnet nur den
     Abschluss (`schleife.optimiere`, `abschluss_verlauf`) und danach alles wie sonst -- mit den
     Nachbearbeitungswerten dieser Konfiguration (Rundung, Glättungsschritte). Alles andere muss
-    gleich sein (Kennung, ohne den Hash der Datei; `_aufgaben_hash`). Die Nachrechnung mit
-    geringerer Reduktion entfällt, sie wäre eine neue Optimierung.
+    gleich sein (Kennung, ohne den Hash der Datei; `_aufgaben_hash`).
+
+    `warmstart_aus`: der Ordner eines fertigen Laufs, dessen Festigkeit nicht hielt („Weiter mit
+    neuen Werten“, Nutzer 18.12.2026). Der Lauf beginnt bei dessen Optimiererstand
+    (`checkpoint.npz`) und bekommt die volle Iterationsgrenze obendrauf; geändert haben darf sich
+    nur das Ziel (`_aufgaben_hash(..., ohne_ziel=True)`).
     """
     lauf_beginn = time.perf_counter()
     pfad = Path(konfigurationsdatei)
@@ -1515,7 +1547,15 @@ def rechne_projekt(
             raise ValueError("Fortsetzen und neu fertigstellen gehen nicht zugleich.")
         quelle = Path(fertigstellen_aus)
         fortsetzung, verlauf_alt = _entwurf_zum_fertigstellen(quelle)
-        keine_nachrechnung = True
+    weiter_ab: Path | None = None
+    if warmstart_aus is not None:
+        if fortsetzung is not None:
+            raise ValueError(
+                "Weiterrechnen ab einem Lauf geht nicht zugleich mit Fortsetzen oder neu "
+                "Fertigstellen."
+            )
+        weiter_ab = Path(warmstart_aus)
+        fortsetzung = _stand_zum_weiterrechnen(weiter_ab)
     konfiguration = _lies(pfad)
     konfigurierter_stuetzmodus = konfiguration.drucker.stuetzmodus_wirksam
     if stuetzmodus is not None:
@@ -1536,7 +1576,7 @@ def rechne_projekt(
     _pruefe_lage(konfiguration, lage)
 
     ziel = _ausgabeordner(ausgabe, pfad)
-    if fortsetzung is None and not ueberschreiben:
+    if (fortsetzung is None or weiter_ab is not None) and not ueberschreiben:
         _pruefe_frei(ziel)
     ziel.mkdir(parents=True, exist_ok=True)
 
@@ -1578,7 +1618,31 @@ def rechne_projekt(
     # Aeltere Dateien ohne diese Angabe gelten nicht als abweichend.
     kennung["mindestgroesse"] = kennung_von_b1n(konstanten)
 
-    if quelle is not None and fortsetzung is not None:
+    if weiter_ab is not None and fortsetzung is not None:
+        # **Weiterrechnen mit neuem Ziel:** Nur `ziel` darf anders sein; Hash der Datei und
+        # Aufgabenhash enthalten es, der Hash ohne Ziel nicht.
+        vergleich = {n: w for n, w in kennung.items() if n not in ("konfiguration", "aufgabe")}
+        abweichungen = fortsetzung.passt_zu(vergleich) + _alte_ueberhangregel(
+            fortsetzung.kennung, kennung, aufgabe.drucker.ueberhangwinkel_grad
+        )
+        if abweichungen:
+            raise ValueError(
+                f"Der Lauf '{weiter_ab.name}' gehört nicht zu dieser Aufgabe: "
+                + "; ".join(abweichungen)
+                + ". Weiterrechnen ab einem Lauf geht nur, wenn sich außer der "
+                "Gewichtsreduktion nichts geändert hat; sonst neu rechnen."
+            )
+        # Die Schranke von b1n gehört zum alten Ziel; sie wird mit dem neuen gesetzt (Gl. 13).
+        fortsetzung = fortsetzung._replace(
+            umschaltung=None
+            if fortsetzung.umschaltung is None
+            else fortsetzung.umschaltung.neue_schranke()
+        )
+        # Die volle Iterationsgrenze obendrauf: Sie zählt absolut ab dem Anfang des alten Laufs.
+        konstanten = replace(
+            konstanten, max_iterationen=fortsetzung.iteration + konstanten.max_iterationen
+        )
+    elif quelle is not None and fortsetzung is not None:
         # Neu fertigstellen: Die Datei darf sich in den Nachbearbeitungswerten unterscheiden, die
         # Aufgabe nicht. Ein Entwurf ohne den Aufgabenhash (älter) muss ganz gleich sein.
         vergleich = (
@@ -1647,7 +1711,13 @@ def rechne_projekt(
             f"{konstanten.max_iterationen}. Es ist nichts mehr zu rechnen -- setze die "
             "Obergrenze mit --iterationen höher; sie zählt vom Anfang, nicht ab hier."
         )
-    if quelle is None:
+    if weiter_ab is not None:
+        melde(
+            f"\nWeiter ab '{weiter_ab.name}' mit "
+            f"{aufgabe.ziel.gewichtsreduktion_prozent:g} % Gewichtsreduktion, Iteration {ab} bis "
+            f"höchstens {konstanten.max_iterationen}:"
+        )
+    elif quelle is None:
         melde(
             f"\nLauf, Iteration {ab} bis höchstens {konstanten.max_iterationen}:"
             if ab
@@ -1867,8 +1937,7 @@ def rechne_projekt(
     warnungen.extend(warnungen_zur_abdeckung(abdeckung))
     # **Das Netz des Nachweises entsteht in einem eigenen Prozess** (29.11.2026): fTetWild nutzt
     # rund 1,7 Kerne; Festigkeitsprüfung und Netzprüfungen laufen daneben. Ein Faden genügte nicht
-    # (siehe `vernetze_fuer_nachweis`). Die STL ändert sich danach nicht mehr (auch die
-    # Nachrechnung schreibt sie nicht neu).
+    # (siehe `vernetze_fuer_nachweis`). Die STL ändert sich danach nicht mehr.
     nachweis_vorab = None
     hintergrund = None
     if not kein_nachweis and ftetwild_benutzbar() is None:
@@ -1958,7 +2027,7 @@ def rechne_projekt(
     # **Die Auslastung "vorher".** Konzept, Oberflaeche: "Kennzahlen vorher
     # und nachher (Masse, Steifigkeit, **Auslastungsbereich**)". Sie kostet
     # eine Festigkeitspruefung am vollstaendig gefuellten Entwurfsraum --
-    # dieselbe Groesse, mit der die Nachrechnung gleich darunter fragt, ob
+    # dieselbe Groesse, mit der die Empfehlung gleich darunter fragt, ob
     # mehr Material ueberhaupt helfen kann. Deshalb wird sie **hier** einmal
     # gerechnet und dort hineingegeben, statt zweimal.
     #
@@ -2019,10 +2088,8 @@ def rechne_projekt(
         warnungen.append(f"Das Spannungsbild konnte nicht berechnet werden: {fehler}")
         melde(f"  Spannungsbild nicht berechnet: {fehler}")
 
-    # Die Nachlaeufe am Voxelmodell sind fertig; den Speicher der Optimierung **vor** der
-    # Nachrechnung freigeben (und damit auch vor dem Nachweis). Sonst lebte der Operator des
-    # Hauptlaufs neben jedem Durchlauf der Nachrechnung (gemessen 10.12.2026: 17,7 GB je Million
-    # Elemente in der Nachrechnung gegen 4,8 in der Schleife).
+    # Die Nachlaeufe am Voxelmodell sind fertig; den Speicher der Optimierung **vor** dem
+    # Nachweis freigeben.
     # Die Kontaktmengen am Bolzen (Weg B) sind klein; sie geben dem Nachweis am Netz den Anfang.
     # Am Netz beginnt der Kontakt bei den Mengen des binarisierten Teils (Festigkeitsprüfung,
     # entscheidende Stufe), ohne sie bei denen der Optimierung; das Original bei denen des
@@ -2047,41 +2114,22 @@ def rechne_projekt(
     vorlage = None
     lauf, ablauf = gib_optimierung_frei(lauf, ablauf)
 
-    # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
-    # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
-    # Gewichtsreduktion neu (Warmstart) und schlaegt dem Nutzer die hoechste
-    # Reduktion vor, die hält." Sie kostet im schlimmsten Fall drei weitere
-    # Laeufe; `--keine-nachrechnung` schaltet sie ab, damit ein langer Lauf
-    # nicht unversehens vervierfacht wird.
-    vorschlag = None
-    if festigkeit is not None and not festigkeit.in_ordnung and not keine_nachrechnung:
-        melde("\nDie Festigkeit hält nicht. Nachrechnung mit geringerer Reduktion ...")
-        erster = beurteile(aufgabe, ergebnis, pruefung=festigkeit)
-        vorschlag = rechne_nach(
-            aufgabe,
-            erster,
-            baue_laeufer(
-                konstanten=konstanten,
-                verfahren="automatisch",
-                mit_festigkeit=FESTIGKEIT_IN_SCHLEIFE,
-            ),
-            auslastung_voll=vorher_auslastung,
-        )
-        melde(f"  {vorschlag.grund}")
-        for nummer, d in enumerate(vorschlag.durchlaeufe[1:], start=1):
-            melde(
-                f"  Durchlauf {nummer}: {d.gewichtsreduktion_prozent:.1f} % Reduktion, "
-                f"Auslastung {d.auslastung:.3f} -- {'hält' if d.haelt else 'überschritten'}"
-            )
-        if vorschlag.empfohlen is not None:
-            melde(
-                f"  Vorschlag: {vorschlag.empfohlen.gewichtsreduktion_prozent:.1f} % "
-                f"Gewichtsreduktion statt der bestellten "
-                f"{aufgabe.ziel.gewichtsreduktion_prozent:.1f} %. Das Ziel der "
-                "Konfiguration bleibt unverändert."
-            )
-    elif festigkeit is not None and not festigkeit.in_ordnung:
-        melde("  Nachrechnung abgeschaltet (--keine-nachrechnung).")
+    # **Die Empfehlung** (Nutzerentscheidung 18.12.2026, ersetzt die automatische Nachrechnung):
+    # Hält die Festigkeit nicht, schätzt der Lauf **eine** geringere Reduktion mit der Formel des
+    # Konzepts. Neu gerechnet wird nur auf Wunsch des Nutzers (Fenster: Rückfrage nach dem Lauf,
+    # "Weiter" rechnet ab diesem Ergebnis; Kommandozeile: `--weiter-ab`). Gemessen vorher: am
+    # Wandwinkel 137 min automatische Nachrechnung neben 88 min Optimierung.
+    empfehlung = None
+    if festigkeit is not None and not festigkeit.in_ordnung:
+        empfehlung = empfehle_reduktion(aufgabe, festigkeit.auslastung(), vorher_auslastung)
+        if empfehlung is not None:
+            melde(f"\n{empfehlung.text()}")
+            if empfehlung.reduktion_empfohlen is not None:
+                melde(
+                    "  Das Ziel der Konfiguration bleibt unverändert. Zum Weiterrechnen ab diesem "
+                    "Ergebnis die Reduktion ändern und neu starten (im Fenster: Rückfrage nach "
+                    "dem Lauf)."
+                )
 
     # Zwei verschiedene Messungen am fertigen Netz (Begruendung bei
     # `_duenne_stellen`). Die Groesse der Merkmale (`miss_am_netz`) ist Auskunft
@@ -2319,7 +2367,7 @@ def rechne_projekt(
         festigkeitspruefung=festigkeit,
         festigkeit_gescheitert=festigkeit_gescheitert,
         werkstoff=aufgabe.material,
-        vorschlag=vorschlag,
+        empfehlung=empfehlung,
         verworfenes_g=ablauf.verworfenes_g,
         warnungen=warnungen,
         urteil=urteil,
@@ -2352,7 +2400,9 @@ def rechne_projekt(
     except Exception as fehler:  # noqa: BLE001 -- die Kurzfassung darf den Lauf nicht kosten
         melde(f"  Kurzfassung des Berichts nicht geschrieben: {fehler}")
 
-    schreibe_status(ziel / STATUS_JSON, urteil)
+    schreibe_status(
+        ziel / STATUS_JSON, urteil, None if empfehlung is None else empfehlung.als_json()
+    )
 
     melde(f"\nGeschrieben nach '{ziel}':")
     for name in (

@@ -209,15 +209,19 @@ class Gesamturteil:
         }
 
 
-def schreibe_status(pfad: Path | str, urteil: Gesamturteil) -> Path:
+def schreibe_status(pfad: Path | str, urteil: Gesamturteil, empfehlung: dict | None = None) -> Path:
     """Legt `status.json` ab und gibt den Pfad zurueck.
 
     Mit Umlauten statt `\\u00f6`-Folgen: Die Datei soll sich auch von
     Hand lesen lassen.
+
+    `empfehlung`: die geringere Gewichtsreduktion, wenn die Festigkeit nicht hält
+    (`nachrechnung.Empfehlung.als_json`); das Fenster liest sie nach dem Lauf für die Rückfrage.
     """
     ziel = Path(pfad)
     ziel.parent.mkdir(parents=True, exist_ok=True)
-    ziel.write_text(
-        json.dumps(urteil.als_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    daten = urteil.als_json()
+    if empfehlung is not None:
+        daten["empfehlung"] = empfehlung
+    ziel.write_text(json.dumps(daten, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return ziel

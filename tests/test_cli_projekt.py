@@ -129,11 +129,11 @@ class TestRechnen:
             ]
         )
         shutil.rmtree(konfig.parent)  # das Projekt traegt alles selbst
-        assert haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"]) in LAUF_ENDET
+        assert haupt(["rechne", str(projekt), "--still"]) in LAUF_ENDET
         # Der Lauf entsteht im Arbeitsordner und steckt danach in der Projektdatei (nicht daneben).
         lauf1 = pd.ergebnisordner(projekt) / "lauf_001"
         assert (lauf1 / "bericht.html").is_file()
-        assert haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"]) in LAUF_ENDET
+        assert haupt(["rechne", str(projekt), "--still"]) in LAUF_ENDET
         assert (pd.ergebnisordner(projekt) / "lauf_002" / "bericht.html").is_file()
         with zipfile.ZipFile(projekt) as z:
             namen = set(z.namelist())
@@ -156,7 +156,7 @@ class TestRechnen:
                 "--kein-nachweis",
             ]
         )
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        haupt(["rechne", str(projekt), "--still"])
         verlauf = pd.ergebnisordner(projekt) / "lauf_001" / "verlauf.jsonl"
         assert len(verlauf.read_text(encoding="utf-8").splitlines()) == 3  # Iterationen laut Datei
 
@@ -183,7 +183,7 @@ class TestRechnen:
         )
         bib.schreibe_maschine("Prusa", dataclasses.replace(original, schichthoehe_mm=0.3))
         capsys.readouterr()
-        assert haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"]) in LAUF_ENDET
+        assert haupt(["rechne", str(projekt), "--still"]) in LAUF_ENDET
         aus = capsys.readouterr().out
         assert "weicht" in aus and "Schichthöhe" in aus
 

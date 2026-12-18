@@ -365,6 +365,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Die Angaben des letzten Starts; damit laesst sich ein Lauf, den der Speicherbegrenzer
         # abgelehnt hat, auf ausdruecklichen Wunsch noch einmal ohne Begrenzer starten.
         self._letzter_lauf: dict | None = None
+        # Der Lauf, ab dessen Optimiererstand der nächste Start rechnet („Weiter mit neuen Werten“).
+        self._warmstart_aus: Path | None = None
         # **Spannung am Original ohne Lauf** (Knopf, 16.11.2026): das Feld und der Schlüssel der
         # Aufgabe, für die es gerechnet ist. Passt der Schlüssel nicht mehr (anderes Bauteil, andere
         # Last), gilt es nicht; der Zwischenspeicher kann es trotzdem noch haben.
@@ -774,7 +776,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_neu_fertig.setEnabled(False)
         self._knopf_neu_fertig.clicked.connect(self._neu_fertigstellen)
         bereich.zeile("", self._knopf_neu_fertig)
-        self._nachrechnung_an = QtWidgets.QCheckBox("Nachrechnen bei überschrittener Festigkeit")
+        self._nachrechnung_an = QtWidgets.QCheckBox("Bei überschrittener Festigkeit nachfragen")
+        self._nachrechnung_an.setToolTip(
+            "Hält die Festigkeit nicht, fragt das Programm nach dem Lauf, ob mit einer geringeren "
+            "Gewichtsreduktion ab diesem Ergebnis weitergerechnet werden soll. Die empfohlene "
+            "Reduktion ist eine Schätzung; du kannst sie ändern."
+        )
         self._nachrechnung_an.setChecked(True)
         self._nachrechnung_an.toggled.connect(self._extras_geaendert)
         bereich.zeile("", self._nachrechnung_an)
@@ -5059,15 +5066,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
         self._setze_bedienbar(False)
 
-        iterationen, nachrechnung, nachweis = self._opt_extras()
+        iterationen, _nachrechnung, nachweis = self._opt_extras()
         self._letzter_lauf = {
             "datei": gerechnete_datei,
             "ziel": ziel,
             "iterationen": iterationen,
             "kein_nachweis": kein_nachweis or not nachweis,
             "kein_original": not self._original_an.isChecked(),
-            "keine_nachrechnung": not nachrechnung,
             "ueberschreiben": ueberschreiben,
+            # Nur gesetzt aus der Rückfrage nach einem Lauf, dessen Festigkeit nicht hielt.
+            "warmstart_aus": self._warmstart_aus,
         }
         self._starte_laufwerk(speicher_ignorieren=False)
 
@@ -5184,6 +5192,44 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # steht dort, was zu tun ist. Nur ein Programmfehler (`code` 1,
         # ueber `_lauf_gescheitert`) kommt hier gar nicht an.
         self._zeige_bericht(Path(ziel) / "bericht.html")
+        self._frage_nach_empfehlung(Path(ziel))
+
+    def _frage_nach_empfehlung(self, ziel: Path) -> None:
+        """Hält die Festigkeit nicht: fragen, ob mit weniger Reduktion weitergerechnet wird.
+
+        Nutzerentscheidung 18.12.2026, ersetzt die automatische Nachrechnung. Die Empfehlung
+        steht im `status.json` des Laufs; „Weiter“ übernimmt die Reduktion in den Schieber und
+        startet einen Lauf ab dem Optimiererstand dieses Laufs.
+        """
+        if not self._nachrechnung_an.isChecked():
+            return
+        from voxwerk.optimize.nachrechnung import lies_empfehlung
+        from voxwerk.ui.qt.rueckfrage import EmpfehlungDialog, Massen
+
+        try:
+            empfehlung = lies_empfehlung(ziel)
+        except (OSError, ValueError, KeyError) as fehler:
+            self._protokolliere(f"Die Empfehlung des Laufs ließ sich nicht lesen: {fehler}")
+            return
+        if empfehlung is None:
+            return
+        massen = None
+        if self.aufbau is not None:
+            aufgabe = self.aufbau.aufgabe
+            massen = Massen(
+                aufgabe.entwurfsraum_masse_t(),
+                aufgabe.geschuetzte_masse_t(),
+                self._masseneinheit.currentText(),
+            )
+        dialog = EmpfehlungDialog(empfehlung, self, massen)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted.value:
+            return
+        self._reduktion.setValue(dialog.reduktion())
+        self._warmstart_aus = Path(ziel)
+        try:
+            self._generieren()
+        finally:
+            self._warmstart_aus = None
 
     def _zeige_ergebnis(self, ziel: Path) -> None:
         """Zeigt das Ergebnis eines Laufs (frisch gerechnet oder aus der Liste der Laeufe)."""
@@ -5383,7 +5429,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             "iterationen": None,
             "kein_nachweis": not nachweis,
             "kein_original": not self._original_an.isChecked(),
-            "keine_nachrechnung": True,
             "ueberschreiben": False,
             "fertigstellen_aus": quelle,
         }

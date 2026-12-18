@@ -338,7 +338,7 @@ class TestImLauf:
         ersatz, aufrufe = self._ersatz()
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
         projekt = self._projekt(tmp_path)
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        haupt(["rechne", str(projekt), "--still"])
         assert len(aufrufe) == 2  # optimiert und Original
         n = lies_netzspannung(pd.ergebnisordner(projekt) / "lauf_001" / "spannung_netz.npz")
         assert n.hat("optimiert") and n.hat("original")
@@ -353,7 +353,7 @@ class TestImLauf:
         ersatz, _ = self._ersatz(scheitert_beim_aufruf=2)
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
         projekt = self._projekt(tmp_path)
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        haupt(["rechne", str(projekt), "--still"])
         lauf = pd.ergebnisordner(projekt) / "lauf_001"
         n = lies_netzspannung(lauf / "spannung_netz.npz")
         assert n.hat("optimiert") and not n.hat("original")
@@ -367,7 +367,7 @@ class TestImLauf:
         ersatz, aufrufe = self._ersatz()
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
         projekt = self._projekt(tmp_path)
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-original"])
+        haupt(["rechne", str(projekt), "--still", "--kein-original"])
         assert len(aufrufe) == 1  # nur das optimierte Teil
         lauf = pd.ergebnisordner(projekt) / "lauf_001"
         n = lies_netzspannung(lauf / "spannung_netz.npz")
@@ -384,7 +384,7 @@ class TestImLauf:
         ersatz, aufrufe = self._ersatz()
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
         projekt = self._projekt(tmp_path, original_spannung=False)
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        haupt(["rechne", str(projekt), "--still"])
         assert len(aufrufe) == 1
 
     def test_ohne_schalter_und_ohne_option_rechnet_das_original(
@@ -395,7 +395,7 @@ class TestImLauf:
 
         ersatz, aufrufe = self._ersatz()
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
-        haupt(["rechne", str(self._projekt(tmp_path)), "--still", "--keine-nachrechnung"])
+        haupt(["rechne", str(self._projekt(tmp_path)), "--still"])
         assert len(aufrufe) == 2
 
     def test_abgewaehlt_wird_auch_der_zwischenspeicher_nicht_gelesen(
@@ -409,8 +409,8 @@ class TestImLauf:
         ersatz, aufrufe = self._ersatz()
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
         projekt = self._projekt(tmp_path)
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])  # legt es ab
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-original"])
+        haupt(["rechne", str(projekt), "--still"])  # legt es ab
+        haupt(["rechne", str(projekt), "--still", "--kein-original"])
         n = lies_netzspannung(pd.ergebnisordner(projekt) / "lauf_002" / "spannung_netz.npz")
         assert n.hat("optimiert") and not n.hat("original")
 
@@ -419,7 +419,7 @@ class TestImLauf:
         from voxwerk.config import projektdatei as pd
 
         projekt = self._projekt(tmp_path)
-        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-nachweis"])
+        haupt(["rechne", str(projekt), "--still", "--kein-nachweis"])
         assert not (pd.ergebnisordner(projekt) / "lauf_001" / "spannung_netz.npz").exists()
 
 

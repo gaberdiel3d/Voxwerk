@@ -86,7 +86,7 @@ class TestFrage:
         assert len(aufgerufen) == 2
         assert aufgerufen[1]["speicher_ignorieren"] is True
         # alles andere wie beim ersten Start
-        for name in ("iterationen", "kein_nachweis", "keine_nachrechnung", "kein_original"):
+        for name in ("iterationen", "kein_nachweis", "kein_original", "warmstart_aus"):
             assert aufgerufen[1][name] == aufgerufen[0][name], name
 
     def test_bei_nein_bleibt_es_bei_der_meldung(

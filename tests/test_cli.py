@@ -146,7 +146,6 @@ def test_stuetzmodus_waehlt_einen_lauf_und_steht_im_bericht(projekt, modus, caps
             "--iterationen",
             "5",
             "--kein-nachweis",
-            "--keine-nachrechnung",
             "--still",
         ]
     )
@@ -284,8 +283,7 @@ class TestRechne:
 
         Ein Ergebnis, das steif ist und die Zielmasse trifft, sieht fertig
         aus. Seit der ersten Haelfte von M6 **prueft** das Programm die
-        Festigkeit -- aber die Bedingung war nicht Teil der Optimierung, und
-        eine Neuberechnung mit geringerer Reduktion gibt es noch nicht.
+        Festigkeit -- aber die Bedingung war nicht Teil der Optimierung.
         Genau diese Einschraenkung darf der Bericht nicht verschweigen, sonst
         liest sich ein "haelt" wie ein Ergebnis, auf das hin optimiert wurde.
         """
@@ -294,7 +292,6 @@ class TestRechne:
         assert "Festigkeit" in text
         assert "Auslastung" in text
         assert "nicht Teil der Optimierung" in text
-        assert "Neuberechnung" in text
 
     def test_der_bericht_stellt_die_auslastung_vorher_und_nachher(self, gerechnet):
         """Konzept, Oberfläche: "Kennzahlen vorher und nachher (Masse,
@@ -340,34 +337,32 @@ class TestRechne:
 
         assert FEHLT_NOCH in ausgabe, ausgabe
 
-    def test_der_schalter_gegen_die_nachrechnung_wird_angenommen(self, projekt, tmp_path):
-        """Die Nachrechnung kostet bis zu drei weitere Laeufe. Wer einen
-        langen Lauf fuer eine Pruefung anstoesst, soll das abschalten koennen,
-        ohne dass die Rechenzeit unversehens vervierfacht wird.
+    def test_weiter_ab_einem_lauf_wird_angenommen(self, projekt, tmp_path):
+        """`--weiter-ab` reicht den Laufordner an `rechne_projekt` weiter (Nutzer, 18.12.2026).
 
-        Geprueft wird, dass der Schalter angenommen wird und der Lauf
-        durchlaeuft -- ob die Nachrechnung ausbleibt, haengt daran, ob die
-        Festigkeit des Pruefprojekts ueberhaupt ueberschritten ist, und das
-        soll dieser Test nicht erzwingen. Die Regel selbst prueft
-        `test_nachrechnung.py`.
+        Hier nur, dass der Schalter angenommen wird; das Weiterrechnen selbst prüft
+        `test_weiterrechnen.py`.
         """
-        code = haupt(
-            [
-                "rechne",
-                str(projekt / "lauf.yaml"),
-                "--ausgabe",
-                str(tmp_path / "aus"),
-                "--iterationen",
-                "4",
-                "--still",
-                "--keine-nachrechnung",
-            ]
-        )
+
+        def rechne(*zusatz: str) -> int:
+            return haupt(
+                [
+                    "rechne",
+                    str(projekt / "lauf.yaml"),
+                    "--iterationen",
+                    "4",
+                    "--still",
+                    *zusatz,
+                ]
+            )
+
+        rechne("--ausgabe", str(tmp_path / "aus"))
+        code = rechne("--ausgabe", str(tmp_path / "weiter"), "--weiter-ab", str(tmp_path / "aus"))
         # Nicht `== 0`: Der Pruefkoerper dieser Datei ist beanstandet
         # (siehe `test_der_lauf_geht_durch`). Geprueft wird hier, dass der
         # Schalter angenommen wird und der Lauf durchkommt.
         assert code != RUECKGABE_PROGRAMMFEHLER
-        assert (tmp_path / "aus" / "bericht.html").is_file()
+        assert (tmp_path / "weiter" / "bericht.html").is_file()
 
     def test_das_dichtefeld_laesst_sich_wieder_lesen(self, gerechnet):
         from voxwerk.report.ausgabe import lies_dichtefeld

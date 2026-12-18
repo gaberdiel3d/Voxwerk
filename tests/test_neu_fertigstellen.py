@@ -286,7 +286,7 @@ class TestImFenster:
         assert len(gestartet) == 1
         angaben = gestartet[0]
         assert Path(angaben["fertigstellen_aus"]) == lauf
-        assert angaben["keine_nachrechnung"] is True
+        assert angaben.get("warmstart_aus") is None
         assert Path(angaben["ziel"]).name == "lauf_002"
 
     def test_ein_alter_lauf_wird_gemeldet_statt_gerechnet(self, offen, monkeypatch) -> None:

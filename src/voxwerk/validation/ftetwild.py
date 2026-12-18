@@ -46,7 +46,7 @@ HUELLE_RELATIV = 1e-3
 Der Vorgabewert von fTetWild (`epsilon`), hier ausdrücklich gesetzt: Mit ihm
 sind alle Messungen gemacht (Bauteil, Quader, Rohr; docs/arbeitsstand.md).
 Am Bauteil (Diagonale rund 160 mm) sind das 0,16 mm; gemessen lagen die
-Randknoten hoechstens 0,09 mm von der Haut.
+Randknoten höchstens 0,09 mm von der Haut.
 """
 
 OPTIMIEREN = True
@@ -91,10 +91,10 @@ Loeser scheiterte, hatte 247 unter 0,1.
 """
 
 ABWEICHUNG_HUELLEN = 2.0
-"""So viele Huellen darf die Eingabehaut hoechstens neben dem fertigen Netz liegen.
+"""So viele Huellen darf die Eingabehaut höchstens neben dem fertigen Netz liegen.
 
 fTetWild haelt nur das Netz an der Haut, nicht umgekehrt: Ein Span an einer scharfen Kante kann
-ganz fehlen. Gemessen am U-Halter (Huelle 0,31 mm): gute Netze hoechstens 0,29 mm, das eine mit
+ganz fehlen. Gemessen am U-Halter (Huelle 0,31 mm): gute Netze höchstens 0,29 mm, das eine mit
 fehlendem Span 0,74 bis 1,05 mm.
 """
 

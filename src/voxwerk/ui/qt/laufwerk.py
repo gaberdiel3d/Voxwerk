@@ -49,18 +49,20 @@ class Laufwerk(QtCore.QThread):
         ausgabe: Path,
         *,
         iterationen: int | None = None,
-        keine_nachrechnung: bool = False,
         kein_nachweis: bool = False,
         kein_original: bool = False,
         ueberschreiben: bool = False,
         speicher_ignorieren: bool = False,
         fertigstellen_aus: Path | None = None,
+        warmstart_aus: Path | None = None,
         parent: QtCore.QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._datei = Path(konfigurationsdatei)
         # Neu fertigstellen: der Ordner des Laufs, dessen Entwurf ohne neue Optimierung fertig wird.
         self._fertigstellen_aus = fertigstellen_aus
+        # Weiter mit neuen Werten: der Ordner des Laufs, ab dessen Optimiererstand gerechnet wird.
+        self._warmstart_aus = warmstart_aus
         self._ausgabe = Path(ausgabe)
         self._iterationen = iterationen
         # Trotz zu wenig freiem Speicher rechnen (Windows lagert dann aus): erst nach einer
@@ -72,7 +74,6 @@ class Laufwerk(QtCore.QThread):
         # Topologie ansehen will, braucht ihn nicht; wer ein Bauteil
         # abnimmt, sehr wohl. Voreingestellt ist deshalb der volle Lauf.
         self._kein_nachweis = kein_nachweis
-        self._keine_nachrechnung = keine_nachrechnung
         # Die Spannung am Original (zweite Netzrechnung, nur für die Ansicht) lässt sich einzeln
         # abwählen; sie kostet etwa so viel wie der Nachweis am optimierten Teil.
         self._kein_original = kein_original
@@ -95,7 +96,6 @@ class Laufwerk(QtCore.QThread):
                     self._datei,
                     self._ausgabe,
                     iterationen=self._iterationen,
-                    keine_nachrechnung=self._keine_nachrechnung,
                     kein_nachweis=self._kein_nachweis,
                     kein_original=self._kein_original,
                     ueberschreiben=self._ueberschreiben,
@@ -103,6 +103,7 @@ class Laufwerk(QtCore.QThread):
                     melde=self.meldung.emit,
                     je_iteration=je_iteration,
                     fertigstellen_aus=self._fertigstellen_aus,
+                    warmstart_aus=self._warmstart_aus,
                 )
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             # **Ein Fehler im Faden darf das Programm nicht mitnehmen.** Eine
