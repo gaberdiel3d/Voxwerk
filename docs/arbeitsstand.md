@@ -13915,3 +13915,25 @@ Ryzen znver2, 12 Threads, Median aus 10 bis 30 Produkten:
 Der Kern skaliert 148 -> 31 ms bei 6 und 25 ms bei 12 Threads (6 Kerne mit SMT). Keine Variante hat den Übersetzer zu
 Vektorbefehlen gebracht (Assembler ohne `ymm`-FMA). Der Punkt "Feinkern mit Vektorrechnung" ist damit für Numba
 erledigt; ein Gewinn bräuchte handgeschriebene SIMD-Befehle (C/C++), also eine neue Abhängigkeit im Bau.
+
+**Vorgemerkt (Nutzer, 18.12.2026): Feinkern in C/C++ mit Vektorbefehlen (AVX2), nach dem nächsten Update.** Grund: Nur
+ausdrücklich hingeschriebene Vektorbefehle versprechen hier noch etwas. Überschlag, nicht gemessen: Kern 1,5- bis
+2-mal schneller, Optimierung 15 bis 25 %. Kosten: C-Compiler im Bau und im Installer (Windows, Linux), Weiche für
+Prozessoren ohne AVX2 mit dem Numba-Kern als Ersatz. Erster Schritt: kleines Modul im Scratchpad gegen den heutigen
+Kern messen (bitgleich bis auf Rundung), danach Rückfrage. Dieses Update wird zuerst vollständig getestet.
+
+### Volle Testsuite vor dem Update (18.12.2026)
+
+6280 bestanden, 26 übersprungen, 2 fehlgeschlagen (45 min):
+- `test_umlaute`: zwei Wörter in Ersatzschreibung in den neuen Kommentaren von `ftetwild.py`; behoben.
+- `TestDieZoneMussAbsolutSein::test_mit_fester_zone_faellt_die_abweichung`: einzeln grün, in der Suite rot. Gemessen
+  (Skripte `update/zone_test*.py` im Scratchpad): Mit dem neuen Vernetzen streut die Abweichung am 6-mm-Stab mit
+  2-mm-Kante, fein 2,2 bis 19,5 %, 12 von 400 Netzen über 6 %. Die Netze sind gesund (kleinste Güte 0,35 bis
+  0,48, Netzmangel leer); der Höchstwert sitzt an den Längskanten. Das alte Vernetzen lieferte an der
+  unvereinfachten Voxelhaut praktisch immer dasselbe Netz (3,77 bis 3,78 % in 60 Netzen); getrennt gemessen bringen
+  Vereinfachen (1 von 60) und Außenfeld (2 von 60) je eigene Streuung. Mit 1-mm-Kante wird es nicht besser (10 von
+  150). Der Test prüft die Auswertevorschrift: jetzt Median aus 5 Netzen je Voxelkante (je Test 26 statt 11 s),
+  8 Wiederholungen der Klasse grün.
+
+*Angenommen und offen:* Die Streuung eines einzelnen Netzes am Höchstwert ist an kleinen Querschnitten (drei Elemente
+über die Dicke) größer als am U-Halter gemessen. Der Nachweis ist ohnehin als ungeeicht ausgewiesen.

@@ -59,7 +59,7 @@ ist nur mit ihr.
 VEREINFACHEN = True
 """fTetWild vereinfacht die Eingabehaut vorab innerhalb seiner Huelle (`simplify`).
 
-Bis zum 17.12.2026 aus. Die Vergroeberung davor (`validation.netz_vergroebern`) laesst an
+Bis zum 17.12.2026 aus. Die Vergroeberung davor (`validation.netz_vergroebern`) lässt an
 Bohrungen Nadeldreiecke stehen (U-Halter: bis 48 mm lang, 0,04 bis 0,2 mm breit). fTetWild
 bleibt daran manchmal haengen: 1342 statt rund 500 s, danach Tetraeder fast ohne Volumen, an
 denen der iterative Loeser scheiterte; mit 1,4-mm-Kante war es nach 47 min nicht fertig. Mit
@@ -74,7 +74,7 @@ AUSSEN_FAKTOR = 2.0
 fTetWild vernetzt den ganzen Begrenzungsquader und wirft das Aeussere am Ende weg; am U-Halter
 lagen nur 14 % der 3,1 Mio. Tetraeder im Bauteil. Mehr als 2 bringt kaum Zeit (4, 6 und 20 mm:
 467, 477 und 404 s) und facettiert Rundungen groeber, weil fTetWild bis kurz vor Schluss mit der
-groessten Kante arbeitet.
+größten Kante arbeitet.
 """
 
 AUSSEN_RASTER = 2.5

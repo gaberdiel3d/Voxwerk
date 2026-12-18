@@ -458,23 +458,38 @@ class TestDieZoneMussAbsolutSein:
             dichte_t_mm3=1.24e-9,
         )
 
+    NETZE = 5
+    """Median über so viele Netze je Voxelkante.
+
+    fTetWild vernetzt nicht deterministisch. Bis zum 17.12.2026 ließ die unvereinfachte
+    Voxelhaut ihm kaum Freiheit (3,77 bis 3,78 % in 60 Netzen); seit Vereinfachen und Außenfeld
+    streut die Abweichung am 6-mm-Stab mit 2-mm-Kante wie an jedem Bauteil (fein 2,2 bis 19,5 %,
+    rund 3 % der Netze über 6 %, 18.12.2026). Geprüft wird die Auswertevorschrift, nicht ein
+    einzelnes Netz.
+    """
+
     def abweichung(self, h: float, zone_mm: float, radius_mm: float) -> float:
         from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         gitter = Gitter(int(LAENGE / h), int(BREITE / h), int(HOEHE / h), h_mm=h)
         dichte = np.ones(gitter.nel)
         netz = zu_netz(dichte, gitter, glaettungsschritte=0)
-        knoten, tets = _tetraedern(netz.copy())
-        return vergleiche_festigkeit(
-            dichte,
-            gitter,
-            knoten,
-            tets,
-            self.profil(),
-            zugfall(),
-            zone_mm=zone_mm,
-            radius_mm=radius_mm,
-        ).abweichung
+        werte = []
+        for _ in range(self.NETZE):
+            knoten, tets = _tetraedern(netz.copy())
+            werte.append(
+                vergleiche_festigkeit(
+                    dichte,
+                    gitter,
+                    knoten,
+                    tets,
+                    self.profil(),
+                    zugfall(),
+                    zone_mm=zone_mm,
+                    radius_mm=radius_mm,
+                ).abweichung
+            )
+        return float(np.median(werte))
 
     def test_mit_fester_zone_faellt_die_abweichung(self):
         """Die Eigenschaft, die ein Nachweis haben muss: Das feinere Modell
