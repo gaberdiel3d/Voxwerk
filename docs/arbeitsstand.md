@@ -13806,3 +13806,81 @@ Nachgiebigkeit überall innerhalb 0,2 %. Gegen die Lösung nach Heywood (Platte 
 **Original in der Wartezeit** (`projekt._original_zuerst`): Ist das Netz des Originals fertig, das des Nachweises noch nicht,
 wird das Original zuerst gerechnet. Ergebnisse unverändert. Der Gewinn war mit bis zu 544 s erwartet; durch das schnellere
 Vernetzen wird er kleiner. Gemessen wird er in der Messreihe.
+
+### Gemini-Analyse vom 17.12.2026: Durchsicht am Code (nichts davon gebaut)
+
+Geprüft durch Lesen des Codes und Vergleich mit früheren Messungen; die Gewinne der Analyse sind Schätzungen, keine Messungen.
+
+**Fallen, wenn man die Vorschläge so einbaut, wie sie dort stehen:**
+- **Streben-Runden: Filter nicht wiederverwenden.** Nenner des Dichtefilters (`Dichtefilter._normierung`) und feste Elemente
+  des Überhangfilters (`_fest`) hängen an `zonen.aktiv` und `zonen.fest`; der Strebenkern ändert beide. Geteilt werden darf
+  nur die Mehrgitterstruktur (sie hängt an `zonen.leer`, Gitter und Lager).
+- **Streben-Runden: Operator nicht weiterreichen.** Er trägt das Kontaktgedächtnis mit; damit beginnt die Runde bei der
+  Kontaktmenge des Hauptlaufs. Das hat am 16.12. das Ergebnis geändert und ist verworfen. Auch der Warmstart des CG ist
+  nur bis auf die Toleranz neutral.
+- **Grobmatrix des p-Mehrgitters: `P^T K P` ist nicht allgemein gleich der linearen Steifigkeit.** Das gilt nur ohne gesperrte
+  Kantenmitten. Im Produkt fallen deren Zeilen aus P heraus, und beim Bolzenkontakt haben Kantenmitten eigene Sperren
+  und eigene Richtungen. Als Näherung im Vorkonditionierer denkbar, dann aber mit Nachweis der CG-Schritte.
+- **Merker für den erodierten Entwurf: der Schlüssel braucht x und beta.** Mit x allein gälte nach einem beta-Sprung das alte
+  Feld. Die Zwischenwerte der Kette müssen zum selben Vorwärtslauf gehören, `backward_many` liest sie.
+- **Tote Knoten überspringen:** Der Ausgabevektor kommt aus `np.empty`; ohne Schreiben steht dort Zufall. Nur zusammen mit
+  genullten eigenen Puffern und nur im Vorkonditionierer, wo die Eingabe dort nachweislich null ist.
+- **Nichtnullmuster der Grobmatrizen festhalten:** Es ist nicht über den Lauf fest, mit Bolzenkontakt wechselt die
+  Totmaske mit der Kontaktmenge.
+
+**Schon erledigt oder gemessen:** Der Überhangfilter rechnet am selben Entwurf nicht doppelt (`_lauf_zu`). `stop_energy` zweimal
+ohne Gewinn. 27 Nachbarknoten einmal laden 51 statt 33 ms. Lanczos statt Elementschranke 128 statt 118 s (ohne
+Bolzenlager). Glättergrad 2 überall: 30 % mehr CG-Schritte, 3 % schneller.
+
+**Bleibt zu versuchen, einzeln gemessen:** Feinkern mit Vektorrechnung über benachbarte Knoten in x (64 von 121 s der
+Löserzeit am Fontblock); Grad 2 fein mit höherem Grad auf den Grobstufen; Übertragung ohne Matrix; `lambda_max` am Netz
+in float32; `_verankerte_freie` nur im Fehlerfall; Dichtefilter und Lastwegprüfung einmal statt mehrfach.
+
+### Messreihe alt gegen neu an Halter1 und Fontblock (18.12.2026)
+
+Knopfdruck bis Ergebnis, Produkt-Voreinstellungen, leerer Netzzwischenspeicher. "alt" = Stand fc16c18 (15.12., vor
+p-Mehrgitter, float32, Staffel und neuem Vernetzen), "neu" = e7fd41f. Skript `reihe/reihe.sh` im Scratchpad.
+
+| Phase (s) | Halter1 alt | Halter1 neu | Fontblock alt | Fontblock neu |
+|---|---|---|---|---|
+| Aufbau | 11 | 12 | 8 | 8 |
+| Optimierung | 3238 | 946 | 4553 | 2388 |
+| Nachbearbeitung | 50 | 49 | 13 | 13 |
+| Streben (2 Runden) | – | – | 2077 | 1496 |
+| Festigkeit | 983 | 184 | 787 | 222 |
+| Nachweis | 1530 | 196 | 1295 | 335 |
+| **Gesamt** | **5812** | **1387** | **9733** | **4461** |
+| Speicherspitze (GB) | 8.21 | 4.51 | 7.33 | 5.04 |
+
+x-Achse (vom 17.12.): Test 297 -> 157 s, Lastarten 349 -> 227 s, Spitzen gleich (~2,4 GB).
+
+**Ergebnisse.** Halter1: Nachgiebigkeit 99,5372 gegen 99,5368 N*mm, Festigkeit 1,098 in beiden; Nachweis Ergebnis
+1,828 / 1,720, Original 1,547 / 1,480 (Netzstreuung, Größenordnung wie am U-Halter gemessen). Fontblock: Optimierung
+196,894 gegen 196,735 N*mm (-0,08 %); die Strebenrunden laufen beide an die Iterationsgrenze 20 und verstärken den
+kleinen Unterschied (Runde 1: 268,2 gegen 236,0; Ende 245,2 gegen 240,2 N*mm), daher Festigkeit 0,392 / 0,360 und
+Nachweis 0,726 / 0,579 an verschiedenen Geometrien. Original am Netz 0,0958 in beiden. Löser im Nachweis: 609 -> 76 s
+(Halter1), 732 -> 96 s (Fontblock).
+
+**Offen.** Die geplante Lockerung der Abweichungsgrenze im Netzmangel auf max(2 Hüllen, halbe Kante) ließe am
+U-Halter das Netz mit fehlendem Span bei 0,74 mm durch (Grenze dort 1,0 mm); nicht gebaut, braucht ein anderes Maß
+(z. B. die Fläche der abweichenden Stelle statt nur ihres Höchstwerts).
+
+### Ausnahmezone am Netz reicht über das Ende einer Bohrung (18.12.2026, vom Nutzer freigegeben)
+
+**Befund.** `Zylinder.abstand` (ebenso `Kegel` und eine begrenzte `Ebene`) ist außerhalb der Fläche unendlich, damit
+die Knotenwahl keine zweite Bohrung auf derselben Achse mitnimmt. Die Ausnahmezone am Netz fragte denselben Abstand:
+Der Boden einer Sacklochbohrung neben der Kraftfläche lag nie in der Zone, obwohl die Lagen des Voxelmodells über das
+Ende hinaus wachsen. Seine singuläre Ecke bestimmte die Auslastung und streute stark von Netz zu Netz.
+
+**Änderung.** Neue Methode `Flaechenauswahl.zonenabstand`: Abstand zum begrenzten Flächenstück auch jenseits seiner
+Grenzen (Drehkörper: Abstand zur Mantelstrecke in der Ebene durch die Achse; begrenzte Ebene: senkrechter Abstand und
+seitlicher Überstand des Lotfußpunkts über den Quader; Netzflächen unverändert). Nur `_ausgenommen_um_auswahl` nutzt
+sie; Knotenwahl, Optimierung und Lasten bleiben gleich.
+
+**Gemessen** (x-Achse Test, Ergebnis-STL, Kante 2 mm, `reihe/wdh.py`): Torsion vorher 0,121 bis 0,357 am
+Bohrungsboden (10 Netze, altes und neues Vernetzen), jetzt 0,0321 bis 0,0334 (4 Netze) an der Stelle, die vorher die
+zweithöchste war (0,031 bis 0,034). Lastfall 1 0,101 bis 0,110 (vorher Mittel 0,105), Lastfall 3 0,012 bis 0,014.
+
+**Durchsicht.** Tests zuerst (`tests/test_zonenabstand.py`, 7, vorher rot); betroffene Tests 306 bestanden; ruff
+sauber. Angenommen und offen: Die Zone um eine begrenzte Ebene misst den Überstand gegen den Quader des Fensters;
+für einen Quader, dessen keine Achse auf der Ebene steht, ist das nur eine Näherung (kommt aus dem Fenster nicht vor).

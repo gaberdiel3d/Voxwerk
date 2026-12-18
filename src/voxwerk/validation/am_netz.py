@@ -706,7 +706,9 @@ def _ausgenommen_um_auswahl(
 
     Dieselbe Vorschrift wie im Voxelmodell ("die Elemente der Lager- und
     Kraftauswahl plus zwei Elementlagen darum"), nur in Millimetern
-    statt in Lagen -- auf einem Tetraedernetz gibt es keine Lagen.
+    statt in Lagen -- auf einem Tetraedernetz gibt es keine Lagen. Gemessen wird
+    `zonenabstand`, also auch über das Ende einer Bohrung hinaus auf ihren Boden,
+    so wie die Lagen im Voxelmodell wachsen (seit 18.12.2026).
     """
     aus = np.zeros(len(mitten), dtype=bool)
     from voxwerk.config.lesen import auswahlen_von
@@ -720,7 +722,7 @@ def _ausgenommen_um_auswahl(
         for angabe in angaben:
             for i, roh in enumerate(auswahlen_von(angabe)):
                 auswahl = _flaechenauswahl(roh, auswahlname(angabe.name, i), system, art)
-                aus |= auswahl.abstand(mitten) <= zone_mm
+                aus |= auswahl.zonenabstand(mitten) <= zone_mm
     return aus
 
 

@@ -101,6 +101,18 @@ class Flaechenauswahl(Auswahl):
         Zylinderabschnitt), bekommen unendlich.
         """
 
+    def zonenabstand(self, punkte: np.ndarray) -> np.ndarray:
+        """Abstand zum begrenzten Flächenstück, auch jenseits seiner Grenzen; für die Ausnahmezone.
+
+        `abstand` ist außerhalb der Grenzen unendlich, damit die Knotenwahl keine andere Fläche
+        auf derselben Achse oder Ebene mitnimmt. Die Zone um Lager und Last wächst im Voxelmodell
+        aber in alle Richtungen um die getroffenen Elemente, auch über das Ende einer Bohrung
+        hinaus auf ihren Boden. Ohne diesen Abstand lag der Boden einer Sacklochbohrung am Netz
+        nie in der Zone, und seine singuläre Ecke bestimmte die Auslastung (Torsion an der
+        x-Achse, 17.12.2026). Auswahlen ohne harte Grenze (Netzflächen) messen ohnehin so.
+        """
+        return self.abstand(punkte)
+
     def abstand_bis(self, punkte: np.ndarray, grenze_mm: float) -> np.ndarray:
         """Wie `abstand`, aber nur bis `grenze_mm` genau; weiter weg darf unendlich stehen.
 
@@ -219,6 +231,12 @@ class Zylinder(Flaechenauswahl):
         abstand[ausserhalb] = np.inf
         return abstand
 
+    def zonenabstand(self, punkte: np.ndarray) -> np.ndarray:
+        laengs, radial = _laengs_und_radial(punkte, self.mittelpunkt_mm, self.achse)
+        return _abstand_zur_mantellinie(
+            laengs, radial, self.radius_mm, self.radius_mm, self.laenge_mm
+        )
+
 
 # --------------------------------------------------------------------------- #
 # Kegel: Flaechenauswahl (Senkung)
@@ -238,6 +256,21 @@ def _laengs_und_radial(
 def _radius_bei(laengs: np.ndarray, anfang: float, ende: float, laenge: float) -> np.ndarray:
     """Der Radius einer Kegelfläche an der Stelle `laengs`, linear zwischen den Enden."""
     return anfang + (ende - anfang) * (laengs / laenge + 0.5)
+
+
+def _abstand_zur_mantellinie(
+    laengs: np.ndarray, radial: np.ndarray, anfang: float, ende: float, laenge: float
+) -> np.ndarray:
+    """Abstand zur begrenzten Mantelfläche eines Drehkörpers, auch jenseits ihrer Enden.
+
+    In der Ebene durch die Achse ist die Fläche die Strecke von (-L/2, r_anfang) nach
+    (L/2, r_ende); der Abstand eines Punktes (laengs, radial) zu ihr ist der zur Fläche.
+    """
+    a = np.array([-0.5 * laenge, anfang])
+    d = np.array([laenge, ende - anfang])
+    relativ = np.column_stack([laengs, radial]) - a
+    t = np.clip(relativ @ d / float(d @ d), 0.0, 1.0)
+    return np.linalg.norm(relativ - np.outer(t, d), axis=1)
 
 
 @dataclass(frozen=True)
@@ -281,6 +314,12 @@ class Kegel(Flaechenauswahl):
         abstand[np.abs(laengs) > self.laenge_mm / 2.0] = np.inf
         return abstand
 
+    def zonenabstand(self, punkte: np.ndarray) -> np.ndarray:
+        laengs, radial = _laengs_und_radial(punkte, self.mittelpunkt_mm, self.achse)
+        return _abstand_zur_mantellinie(
+            laengs, radial, self.radius_anfang_mm, self.radius_ende_mm, self.laenge_mm
+        )
+
 
 # --------------------------------------------------------------------------- #
 # Ebene: Flaechenauswahl
@@ -323,6 +362,22 @@ class Ebene(Flaechenauswahl):
         if self.begrenzung is not None:
             abstand = np.where(self.begrenzung.enthaelt(p), abstand, np.inf)
         return abstand
+
+    def zonenabstand(self, punkte: np.ndarray) -> np.ndarray:
+        """Senkrechter Abstand und, außerhalb der Begrenzung, der seitliche Überstand dazu.
+
+        Der Lotfußpunkt auf der Ebene wird gegen den Quader gemessen; seine Dicke senkrecht zur
+        Ebene ist nur die Fangweite der Knotenwahl und zählt so nicht mit, wenn eine Achse des
+        Quaders auf der Ebene steht (so legt das Fenster ihn an).
+        """
+        p = np.atleast_2d(np.asarray(punkte, dtype=np.float64))
+        senkrecht = (p - self.punkt_mm) @ self.normale
+        if self.begrenzung is None:
+            return np.abs(senkrecht)
+        fuss = p - np.outer(senkrecht, self.normale) - self.begrenzung.mittelpunkt_mm
+        b = self.begrenzung
+        ueber = np.maximum(np.abs(fuss @ b.achsen.T) - b.halbe_kanten_mm, 0.0)
+        return np.hypot(senkrecht, np.linalg.norm(ueber, axis=1))
 
 
 # --------------------------------------------------------------------------- #
