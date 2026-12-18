@@ -28,31 +28,57 @@ jobs:
           # Rolle "Update Pings" auf dem Voxwerk-Server
           ROLLE: "1571215264132112436"
         run: |
+          # Beim Einfuegen ins Secret geraten leicht Zeilenumbruch, Leerzeichen oder
+          # Anfuehrungszeichen mit hinein; curl bricht dann mit Code 3 ab (0.10.0, 18.12.2026).
+          WEBHOOK="$(printf '%s' "$WEBHOOK" | tr -d "[:space:]\"'")"
           if [ -z "$WEBHOOK" ]; then
             echo "::error::Das Secret DISCORD_RELEASES_WEBHOOK fehlt."
             exit 1
           fi
+          case "$WEBHOOK" in
+            https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;;
+            *)
+              echo "::error::DISCORD_RELEASES_WEBHOOK ist keine Discord-Webhook-Adresse (https://discord.com/api/webhooks/...)."
+              exit 1
+              ;;
+          esac
           python3 - <<'PY' > nachricht.json
           import json, os
 
           tag = os.environ["TAG"]
           titel = os.environ.get("TITEL") or f"Voxwerk {tag.lstrip('v')}"
           notizen = os.environ.get("NOTIZEN", "").strip()
-          if len(notizen) > 3500:
-              notizen = notizen[:3500].rsplit("\n", 1)[0] + "\n\n…"
           rolle = os.environ["ROLLE"]
+
+
+          def kurz(text, laenge=2800):
+              # Ein Embed darf 4096 Zeichen haben, alle Embeds einer Nachricht zusammen 6000.
+              if len(text) <= laenge:
+                  return text
+              return text[:laenge].rsplit("\n", 1)[0] + "\n\n…"
+
+
+          # Notizen mit "## Deutsch" und "## English" werden zwei Embeds. Nur das erste traegt
+          # den Link: Discord fasst Embeds mit gleichem Link zusammen und zeigt dann nur den
+          # Text des ersten (0.10.0, 18.12.2026).
+          if "## Deutsch" in notizen and "## English" in notizen:
+              de = notizen.split("## Deutsch", 1)[1].split("## English", 1)[0].strip()
+              en = notizen.split("## English", 1)[1].strip()
+              embeds = [
+                  {"title": f"{titel} – Deutsch", "url": os.environ["LINK"],
+                   "description": kurz(de), "color": 0xF0A030},
+                  {"title": f"{titel} – English", "description": kurz(en), "color": 0xF0A030},
+              ]
+          else:
+              embeds = [{"title": titel, "url": os.environ["LINK"],
+                         "description": kurz(notizen, 3500) or "—", "color": 0xF0A030}]
           print(json.dumps({
               "username": "Voxwerk Releases",
               "content": (
                   f"🎉 **{titel}** is out! / ist da! <@&{rolle}>\n"
                   "Update: *File → Check for updates* / *Datei → Nach Updates suchen*"
               ),
-              "embeds": [{
-                  "title": titel,
-                  "url": os.environ["LINK"],
-                  "description": notizen or "—",
-                  "color": 0xF0A030,
-              }],
+              "embeds": embeds,
               "allowed_mentions": {"roles": [rolle]},
           }))
           PY
