@@ -13884,3 +13884,34 @@ zweithöchste war (0,031 bis 0,034). Lastfall 1 0,101 bis 0,110 (vorher Mittel 0
 **Durchsicht.** Tests zuerst (`tests/test_zonenabstand.py`, 7, vorher rot); betroffene Tests 306 bestanden; ruff
 sauber. Angenommen und offen: Die Zone um eine begrenzte Ebene misst den Überstand gegen den Quader des Fensters;
 für einen Quader, dessen keine Achse auf der Ebene steht, ist das nur eine Näherung (kommt aus dem Fenster nicht vor).
+
+### Kleine Tempo-Punkte aus der Gemini-Liste: gemessen, nicht gebaut (18.12.2026)
+
+Profil eines Gesamtlaufs an der x-Achse (cProfile, 177 s) und Einzelmessung am Fontblock (544.830 Elemente):
+- **Lastwegprüfung doppelt nach b1n** (`pruefe_umschaltung` und `auswerten` rechnen beide die erodierte Kette und
+  `lose_lastknoten`): x-Achse 0,73 s von 30,6 s `auswerten`; Fontblock Kette vorwärts 0,058 s, `lose_lastknoten`
+  0,012 s, also etwa 0,07 s je Iteration, rund 10 s je Lauf von 4461 s. Ein Merker bräuchte x und beta als Schlüssel
+  und dieselbe Vorwärtsrechnung für `backward_many`; das Risiko lohnt die 0,2 % nicht.
+- **`_verankerte_freie` nur im Fehlerfall:** 0,05 s je Nachweis.
+- **`lambda_max` am Netz in float32:** 2 Aufrufe, 0,65 s an der x-Achse; am Fontblock geschätzt unter 1 s Gewinn.
+
+Der Feinoperator (`matrixfrei.py`, `__matmul__`) trägt dagegen 19,5 s Eigenzeit an der x-Achse; dort geht es weiter.
+
+**Feinkern matrixfrei: sieben Varianten gemessen, keine schneller (18.12.2026).** Spike im Scratchpad (`kern/spike*.py`),
+Fontblock-Gitter 80 x 156 x 79, zufällige SPD-Elementmatrix, 52 % leere Elemente in zusammenhängenden Kugeln,
+Ryzen znver2, 12 Threads, Median aus 10 bis 30 Produkten:
+
+| Variante | 12 Threads | 1 Thread |
+|---|---|---|
+| Knotenkern heute, float64 | 24,6 bis 30,3 ms | 148 ms |
+| dto. mit `fastmath={"reassoc","contract"}` | 28,7 ms | |
+| dto. nur `contract` (FMA) | 25,6 ms | |
+| 4 Teilsummen je Zeile (12 unabhängige Ketten) | 25,6 ms | 151 ms |
+| je Element, Zeilen (y, z) in 4 Farben, K u über Ausgangszeilen | 27,8 bis 32,3 ms | 133 ms |
+| dto. contract / fastmath | 27,7 / 27,9 ms | |
+| x-Zeile, 4 bzw. 8 Knoten je Schritt (ke einmal laden, bitgleich) | 34,4 / 43,2 ms | 184 / 233 ms |
+| float32 fastmath heute (Vorkonditionierer) | 24,6 bis 29,2 ms | 183 ms |
+
+Der Kern skaliert 148 -> 31 ms bei 6 und 25 ms bei 12 Threads (6 Kerne mit SMT). Keine Variante hat den Übersetzer zu
+Vektorbefehlen gebracht (Assembler ohne `ymm`-FMA). Der Punkt "Feinkern mit Vektorrechnung" ist damit für Numba
+erledigt; ein Gewinn bräuchte handgeschriebene SIMD-Befehle (C/C++), also eine neue Abhängigkeit im Bau.
