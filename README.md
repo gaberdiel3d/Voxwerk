@@ -144,7 +144,7 @@ Download **`Voxwerk-Setup-<version>-linux.sh`** from the
 [Releases page](https://github.com/gaberdiel3d/Voxwerk/releases/latest) and run it in a terminal:
 
 ```bash
-bash Voxwerk-Setup-0.9.0-linux.sh
+bash Voxwerk-Setup-0.10.0-linux.sh
 ```
 
 No root rights are needed. Everything goes to `~/.local/share/voxwerk`, and Voxwerk appears in your
