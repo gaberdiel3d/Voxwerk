@@ -56,6 +56,7 @@ import ctypes
 import math
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 GB_JE_MILLION_ELEMENTE: float = 5.0
 """Spitze der Optimierung je Million Elemente (gemessen höchstens 4,2; 12.12.2026) [A]."""
@@ -211,8 +212,42 @@ def groesste_elementzahl(verfuegbar_gb: float) -> int:
     return n if n > 0 else groesste(kein_abbruch) if kein_abbruch(1) else 0
 
 
+MEMINFO = Path("/proc/meminfo")
+
+
+def linux_verfuegbar_gb(datei: Path = MEMINFO) -> float | None:
+    """``MemAvailable`` aus ``/proc/meminfo`` in GB; ``None`` ohne brauchbaren Eintrag.
+
+    ``MemAvailable`` (seit Linux 3.14) ist die Schätzung des Kernels, wie viel Speicher ein neues
+    Programm bekommt, ohne auszulagern: freier Speicher plus der freigebbare Seitencache. Das
+    entspricht ``ullAvailPhys`` unter Windows. ``MemFree`` allein wäre kein Ersatz, weil der
+    Seitencache den freien Speicher nach einiger Laufzeit fast aufbraucht; fehlt der Eintrag,
+    bleibt der Speicher unbekannt und die Prüfung entfällt wie bisher. Die Einheit ``kB`` meint
+    1024 Byte (proc(5)).
+    """
+    try:
+        zeilen = datei.read_text(encoding="ascii", errors="replace").splitlines()
+    except OSError:
+        return None
+    for zeile in zeilen:
+        teile = zeile.split()
+        if len(teile) == 3 and teile[0] == "MemAvailable:" and teile[2] == "kB":
+            try:
+                kib = int(teile[1])
+            except ValueError:
+                return None
+            return kib * 1024.0 / GB if kib >= 0 else None
+    return None
+
+
 def verfuegbarer_speicher_gb() -> float | None:
-    """Der freie physische Speicher in GB; ``None``, wenn er nicht zu ermitteln ist."""
+    """Der freie physische Speicher in GB; ``None``, wenn er nicht zu ermitteln ist.
+
+    Windows: ``GlobalMemoryStatusEx``; Linux: ``MemAvailable`` (`linux_verfuegbar_gb`); andere
+    Systeme: unbekannt, dann rechnet der Lauf ohne Prüfung.
+    """
+    if sys.platform.startswith("linux"):
+        return linux_verfuegbar_gb()
     if sys.platform != "win32":
         return None
 

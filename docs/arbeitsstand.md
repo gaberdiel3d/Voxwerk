@@ -14135,3 +14135,35 @@ Zen 3/4 kommen erst aus dem Messbefehl auf echten Rechnern. AMD-Prozessoren kann
 gleich, Zen 1 bis 5 haben AVX2/FMA). Ob ein echter Prozessor ohne AVX2 Voxwerk überhaupt startet (Numba, NumPy,
 OpenBLAS), ist damit nicht gezeigt, nur dass der Feinkern ihn nicht stört.
 **4. Richtigkeit.** ruff check/format sauber; neue und betroffene Tests grün (Übersetzung, Kommandozeile).
+
+## Test-Setups mit C-Feinkern und Speicherprüfung unter Linux (19.12.2026)
+
+**Test-Setups.** `installer_bauen.ps1` auf Stand 3049f17, umbenannt in `dist/Voxwerk-Setup-0.10.0-test-ckern.exe`
+und `-linux.sh` (die veröffentlichten 0.10.0-Setups bleiben). Beide enthalten `feinkern.dll` (22.016 Byte) und
+`libfeinkern.so` (18.424 Byte). Windows über 0.10.0 installiert, Linux in WSL (Ubuntu 24.04) über 0.10.0, Rückgabe 0.
+Die installierte Fassung lädt die mitgelieferte Bibliothek und meldet „C mit AVX2“; `feinkern-test` Windows 2,95x/3,76x,
+WSL 2,52x/3,52x (f64/f32), Abweichung 3,4e-16. x-Achse (Produktlauf, Nachgiebigkeit der Optimierung bitgleich 10,7372):
+
+| Lauf | Optimierung | gesamt |
+|---|---|---|
+| Windows, Installation, 1. Lauf (Numba übersetzt) | 79 s | 162 s |
+| Windows, Installation, 2. Lauf | 59 s | 140 s |
+| Windows, Arbeitsordner, direkt danach | 59 s | 140 s |
+| WSL, Installation, 1. / 2. Lauf | 133 / 117 s | 213 / 195 s |
+
+Installation und Arbeitsordner gleich schnell; dass beide unter den Werten vom Vortag (48 s) liegen, lag an der Last
+des Rechners (offenes Voxwerk-Fenster, VS-Code-Update). Der Nachweis streut von Lauf zu Lauf (77.502 bis 79.073
+Tetraeder, 14,38 bis 14,51 N*mm), auch in den Läufen vom Vortag: das Netz für den Nachweis ist nicht reproduzierbar.
+Nebenbefund: ein stilles Setup (`/SILENT`) wartet ohne sichtbaren Hinweis, solange Voxwerk offen ist (hier rund 18 h).
+
+**Speicherprüfung unter Linux.** Bisher gab `verfuegbarer_speicher_gb()` außerhalb von Windows `None`, der Lauf
+rechnete ohne Prüfung („der freie Speicher wurde nicht ermittelt“). Neu: `linux_verfuegbar_gb()` liest `MemAvailable`
+aus `/proc/meminfo` (KiB, proc(5)); das ist die Kernel-Schätzung des ohne Auslagern verfügbaren Speichers, das
+Gegenstück zu `ullAvailPhys`. Kein Ersatz aus `MemFree` (unterschätzt um den Seitencache); ohne brauchbaren Eintrag
+bleibt es bei „unbekannt“. macOS unverändert unbekannt. Unter Linux kann ein Lauf damit jetzt vor dem Start abbrechen,
+wenn die Optimierung nicht passt, wie unter Windows.
+
+*Gemessen:* WSL 10,94 GB gegen `MemAvailable` 11.500.352 kB (10,97 GiB, kurz davor gelesen); Meldung „frei 10.9 GB“.
+Tests: `tests/test_speichergrenze.py` 49 (Windows) und mit `test_laufkennung.py` 71 unter WSL gegen den Arbeitsbaum;
+betroffene Dateien unter Windows 93 bestanden; ruff sauber. *Angenommen:* die Sicherheitsfaktoren und Schätzungen
+sind unter Windows gemessen; unter Linux gelten sie unbesehen (die Speicherspitze kann dort anders liegen).

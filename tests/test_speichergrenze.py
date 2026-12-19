@@ -10,6 +10,9 @@ des Rechners.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 
 from voxwerk.optimize.speichergrenze import (
@@ -19,6 +22,7 @@ from voxwerk.optimize.speichergrenze import (
     NACHWEIS_GRUNDBEDARF_GB,
     SICHERHEIT,
     TETRAEDER_JE_VOLUMEN_UND_KANTE,
+    linux_verfuegbar_gb,
     materialvolumen_mm3,
     nachweis_gb_aus_tetraedern,
     pruefe_speicher,
@@ -242,3 +246,61 @@ class TestPruefungFuerEineAufgabe:
 def test_verfuegbarer_speicher_ist_positiv_oder_unbekannt() -> None:
     wert = verfuegbarer_speicher_gb()
     assert wert is None or wert > 0.0
+
+
+# Ausschnitt aus /proc/meminfo (WSL2, Ubuntu 24.04); Werte in kB, gemeint sind KiB.
+MEMINFO = """MemTotal:       16303220 kB
+MemFree:         9876544 kB
+MemAvailable:   12582912 kB
+Buffers:          123456 kB
+Cached:          2345678 kB
+"""
+
+
+def test_linux_liest_memavailable(tmp_path: Path) -> None:
+    datei = tmp_path / "meminfo"
+    datei.write_text(MEMINFO, encoding="ascii")
+    # 12582912 KiB = 12 GiB; MemFree (Seitencache nicht mitgezählt) wäre zu wenig.
+    assert linux_verfuegbar_gb(datei) == pytest.approx(12.0)
+
+
+@pytest.mark.parametrize(
+    "inhalt",
+    [
+        "MemTotal:       16303220 kB\nMemFree:         9876544 kB\n",  # Kernel vor 3.14
+        "MemAvailable:   viel kB\n",
+        "MemAvailable:   -5 kB\n",
+        "MemAvailable:   12582912 MB\n",
+        "",
+    ],
+)
+def test_linux_ohne_brauchbares_memavailable_ist_unbekannt(tmp_path: Path, inhalt: str) -> None:
+    # Kein Ersatz aus MemFree: der unterschätzt stark; dann lieber keine Prüfung.
+    datei = tmp_path / "meminfo"
+    datei.write_text(inhalt, encoding="ascii")
+    assert linux_verfuegbar_gb(datei) is None
+
+
+def test_linux_ohne_datei_ist_unbekannt(tmp_path: Path) -> None:
+    assert linux_verfuegbar_gb(tmp_path / "fehlt") is None
+
+
+def test_unter_linux_kommt_der_wert_aus_meminfo(monkeypatch: pytest.MonkeyPatch) -> None:
+    import voxwerk.optimize.speichergrenze as sg
+
+    monkeypatch.setattr(sg.sys, "platform", "linux")
+    monkeypatch.setattr(sg, "linux_verfuegbar_gb", lambda: 7.5)
+    assert sg.verfuegbarer_speicher_gb() == 7.5
+
+
+def test_andere_systeme_bleiben_unbekannt(monkeypatch: pytest.MonkeyPatch) -> None:
+    import voxwerk.optimize.speichergrenze as sg
+
+    monkeypatch.setattr(sg.sys, "platform", "darwin")
+    assert sg.verfuegbarer_speicher_gb() is None
+
+
+@pytest.mark.skipif(sys.platform not in ("win32", "linux"), reason="nur Windows und Linux")
+def test_auf_diesem_system_wird_der_speicher_ermittelt() -> None:
+    wert = verfuegbarer_speicher_gb()
+    assert wert is not None and wert > 0.0
