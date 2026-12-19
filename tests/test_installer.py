@@ -13,7 +13,7 @@ nicht beim Nutzer landen.
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 import yaml
@@ -125,7 +125,9 @@ def test_der_installer_spricht_deutsch_und_englisch_ueber_smart_app_control() ->
 def test_die_genannten_dateien_gibt_es() -> None:
     text = ISS.read_text(encoding="utf-8")
     for quelle in re.findall(r'Source: "\{#Quelle\}\\([^"*]+)"', text):
-        assert (WURZEL / quelle).exists() or (INSTALLER / Path(quelle).name).exists(), quelle
+        # Inno schreibt Windows-Pfade; unter Linux trennt Path den Rückstrich nicht.
+        teile = PureWindowsPath(quelle).parts
+        assert (WURZEL.joinpath(*teile)).exists() or (INSTALLER / teile[-1]).exists(), quelle
 
 
 def test_die_deinstallation_raeumt_auf_und_jeder_abschnitt_steht_einmal() -> None:

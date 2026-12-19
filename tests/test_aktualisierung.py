@@ -76,7 +76,7 @@ class TestFassungen:
 
 class TestReleaseAuswerten:
     def test_setup_datei_und_notizen(self):
-        fassung = akt.werte_release_aus(_release())
+        fassung = akt.werte_release_aus(_release(), plattform="win32")
         assert fassung.nummer == "0.9.1"
         assert fassung.setup_url == "https://example.invalid/v0.9.1/setup.exe"
         assert fassung.setup_groesse == 1234
@@ -93,7 +93,7 @@ class TestReleaseAuswerten:
         assert akt.werte_release_aus(_release(), plattform="darwin").setup_url is None
 
     def test_ohne_setup_datei_kein_download(self):
-        assert akt.werte_release_aus(_release(setup=False)).setup_url is None
+        assert akt.werte_release_aus(_release(setup=False), plattform="win32").setup_url is None
 
     def test_ohne_tag_eine_klare_meldung(self):
         daten = _release()
@@ -175,6 +175,7 @@ class TestInstallation:
         monkeypatch.setattr(sys, "prefix", str(tmp_path / "envs" / "so"))
         assert akt.installationsordner() is None
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows-Zweig (DETACHED_PROCESS)")
     def test_setup_wird_still_und_mit_argumentliste_gestartet(self, tmp_path, monkeypatch):
         aufrufe = []
         monkeypatch.setattr(akt.subprocess, "Popen", lambda *a, **k: aufrufe.append((a, k)))

@@ -14167,3 +14167,13 @@ wenn die Optimierung nicht passt, wie unter Windows.
 Tests: `tests/test_speichergrenze.py` 49 (Windows) und mit `test_laufkennung.py` 71 unter WSL gegen den Arbeitsbaum;
 betroffene Dateien unter Windows 93 bestanden; ruff sauber. *Angenommen:* die Sicherheitsfaktoren und Schätzungen
 sind unter Windows gemessen; unter Linux gelten sie unbesehen (die Speicherspitze kann dort anders liegen).
+
+**Linux-Testlauf (WSL, Ubuntu 24.04, Stand c6aa12e, C-Feinkern geladen).** Erster Anlauf brach nach 14 s beim
+Einsammeln ab: `tests/test_mma_dual.py` (seit 10.12.) importierte pyMOTO direkt, pyMOTO schaltet dabei auf TkAgg, das
+ohne `tkinter` fehlt; jetzt über `hilfen_pymoto` wie die übrigen pyMOTO-Tests (c6aa12e). Zweiter Lauf: 6314
+bestanden, 41 übersprungen, 3 fehlgeschlagen, 1611 s. Alle drei setzten Windows voraus, das Programm war richtig:
+`test_setup_datei_und_notizen` und `test_ohne_setup_datei_kein_download` geben jetzt `plattform="win32"` an;
+`test_setup_wird_still_und_mit_argumentliste_gestartet` prüft den Windows-Zweig (`DETACHED_PROCESS`) und läuft nur
+noch unter Windows, den Linux-Zweig prüft `test_unter_linux_still_mit_bash`; `test_die_genannten_dateien_gibt_es`
+zerlegt die Inno-Pfade mit `PureWindowsPath`. Danach die drei Dateien unter Windows 77 bestanden, unter Linux 76
+bestanden und 1 übersprungen. Die volle Suite unter Linux wurde danach nicht erneut gerechnet.
