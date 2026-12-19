@@ -49,6 +49,7 @@ from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.core.rechenkern import kern_info, waehle_kern
 from voxwerk.design.stufen import r_xy_der_aufgabe
+from voxwerk.fem.feinkern import feinkern_info
 from voxwerk.geometry_in.aufbau import auswahlname, baue_aufgabe, flaechenauswahl_fuer
 from voxwerk.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
 from voxwerk.manufacturing.mindestdurchmesser import (
@@ -1589,6 +1590,7 @@ def rechne_projekt(
     speicher = pruefe_speicher_aufgabe(aufgabe, verfuegbarer_speicher_gb())
     melde(f"  {speicher.text}")
     melde(f"  Rechenkern:     {kern_info(waehle_kern('automatisch'))}")
+    melde(f"  Feinkern:       {feinkern_info()}")
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
     original_vorab = (

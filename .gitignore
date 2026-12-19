@@ -73,3 +73,7 @@ CLAUDE.md
 .claude/
 AGENTS.md
 .agents/
+
+# Der C-Feinkern wird gebaut (scripts/feinkern_bauen.py), nicht eingecheckt
+src/voxwerk/fem/feinkern.dll
+src/voxwerk/fem/libfeinkern.so

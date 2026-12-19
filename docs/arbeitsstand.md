@@ -14062,3 +14062,44 @@ Optimierung 15 bis 25 %" (18.12.) ist durch 2,8 bis 3,7x und 20 bis 35 % ersetzt
 **2. Aufräumen.** Nichts im Projekt; die Spike-Dateien bleiben im Scratchpad.
 **3. Optimierung.** Siehe Tabellen; nicht eingebaut.
 **4. Richtigkeit.** Kein Projektcode geändert, keine Tests. Einbau nur nach Freigabe (neue Bauabhängigkeit: C-Compiler).
+
+### Durchsicht nach dem Einbau des C-Feinkerns (19.12.2026)
+
+Vom Nutzer freigegeben ("ja, bau den C-Feinkern ein"). Neu: `fem/feinkern.c` (Blockfunktion float64 und float32,
+Schnittstelle 1), `fem/feinkern.py` (Wahl, Numba-Verteiler `_verteile` mit `prange`, Aufruf über die Adresse per
+Numba-Intrinsic `_rufe`, darum im Numba-Cache), `matrixfrei.py` nimmt den gewählten Kern beim Bau der Matrix.
+Numba bleibt Ersatz, mit Grund im Protokoll (Zeile "Feinkern:"): Numba fehlt, kein x86-64, kein AVX2/FMA (laut LLVM),
+Bibliothek fehlt, vom System gesperrt (Smart App Control), Schnittstelle passt nicht. `VOXWERK_FEINKERN=numba`
+erzwingt Numba, `=c` verlangt C und bricht sonst ab. Bau: `scripts/feinkern_bauen.py` (Windows: conda-Umgebung
+`feinkern-bau` aus `installer/feinkern_bau.yml`, gcc 16.2, `-static`, DLL 22 KB, Abhängigkeiten nur KERNEL32 und
+UCRT; Linux: gcc 13.3 in WSL, `-static-libgcc`, 18 KB, nur glibc 2.4). Die Bibliotheken stehen nicht in Git;
+`installer_bauen.ps1` baut sie und legt sie mit `git archive --add-file` in beide Setups, `pyproject.toml` nimmt sie als
+Paketdaten (Wheel geprüft). Lizenzen: `LICENSES/mingw-w64-ZPL-2.1.txt`, `LICENSES/GCC-exception-3.1.txt`, Stückliste.
+
+**Gesamtläufe** (Windows, Produkt-Voreinstellungen, Knopfdruck bis Ergebnis, Programm ohne Spike-Austausch):
+
+| Bauteil | Numba (Spike-Reihe) | C eingebaut | Optimierung |
+|---|---|---|---|
+| x-Achse | 131 s | 119 s | 64 -> 48 s |
+| Halter1 | 1211 s | 1009 s | 821 -> 658 s |
+
+Nachgiebigkeit bitgleich zu Numba (10,7372 und 99,5368 N*mm). Aufbau 3 s wie vorher (der Verteiler kommt aus dem
+Cache; im Spike ohne Cache 7 s). Fontblock nicht erneut gerechnet (Spike: 3762 -> 2412 s, oben).
+
+**1. Analyse.** *Gemessen:* oben und im Spike-Abschnitt; Linux-Bibliothek in WSL gegen Numba 2,9e-16 (f64) und
+1,6e-7 (f32). *Angenommen und offen:* Ein Setup mit der neuen Fassung ist noch nicht gebaut und installiert (Inno und
+Linux-Kopf nicht durchlaufen); Smart App Control mit eingeschalteter Sperre ungeprüft (Rückfall auf Numba ist
+getestet, nur mit einer kaputten Datei); Intel- und Zen-4-Prozessoren ungemessen; der Numba-Cache im installierten
+Programmordner wie bisher ungeprüft. *Frühere Befunde, die nicht mehr unbesehen gelten:* alle Laufzeiten der
+Optimierung vor dem 19.12.2026; die Aussage "bitgleich zum Numba-Kern" gilt nur für den Ersatzweg.
+**2. Aufräumen.** Spike-Dateien bleiben im Scratchpad (Messskripte); im Projekt keine OpenMP-Fassung, keine
+Varianten, nur die gemessene "AVX2 + Zeile".
+**3. Optimierung.** x-Achse 131 -> 119 s, Halter1 1211 -> 1009 s (Optimierung -25 % und -20 %).
+**4. Richtigkeit.** Neue Tests `test_feinkern.py` (46): gleich dem Numba-Kern in f64/f32 mit leeren Elementen, Sperren,
+Teillisten in jeder Reihenfolge; gegen die zusammengebaute Matrix; bitgleich bei 1/2/12 Threads und drei
+Blockgrößen; Wahl und alle Rückfallgründe; Prüfungen vor dem Aufruf; Operator mit beiden Kernen; Paketdaten,
+.gitignore, Installer, Stückliste. Volle Suite: 6313 bestanden, 26 übersprungen, 2 fehlgeschlagen (fehlende
+Übersetzungen der neuen Meldungen, ergänzt; die Übersetzungstests danach grün). ruff check/format: sauber.
+Durchsicht gegen `matrixfrei.py`: lokale Knotenreihenfolge, Platz l und Sperrbehandlung wie in der Herleitung dort;
+der C-Kern liest rohe Zeiger, deshalb prüfen `produkt_c` Typ, Zusammenhang und Längen je Aufruf und
+`MatrixfreieMatrix` die Knotenliste einmal beim Bau.

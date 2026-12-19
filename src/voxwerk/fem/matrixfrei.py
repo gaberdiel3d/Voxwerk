@@ -39,6 +39,11 @@ Spike `spikes/beschleunigung/messung_matrixfrei.py`: 18,5 ms gegen 40 ms je Prod
 Elemente, 12 Threads, CSR mit Zeilenblock-Threads). Weitere Zahlen im Arbeitsstand.
 
 Numba ist optional (Extra `schnell`); ohne Numba bleibt es bei CSR.
+
+## C-Feinkern
+
+Dasselbe Produkt rechnet, wo es geht, der C-Kern mit AVX2 (`fem/feinkern.py`, 19.12.2026); der
+Numba-Kern hier bleibt der Ersatz und der Vergleich. Gewählt wird beim Bau der Matrix.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ from collections.abc import Callable
 import numpy as np
 import scipy.sparse as sp
 
+from voxwerk.fem import feinkern
 from voxwerk.fem.schraeg import Sperren, gesperrter_anteil, sperrdiagonale
 
 try:
@@ -267,7 +273,7 @@ class MatrixfreieMatrix:
         self._nx, self._ny, self._nz = (int(a) for a in abmessungen)
         self._ke = np.ascontiguousarray(elementmatrix, dtype=np.float64)
         self._s = np.ascontiguousarray(skalierung, dtype=np.float64)
-        self._fm = freimaske
+        self._fm = np.ascontiguousarray(freimaske, dtype=np.float64)
         self._bcdiag = float(bcdiag)
         self._feder_dofs = feder_dofs
         self._feder_k = feder_k
@@ -281,11 +287,17 @@ class MatrixfreieMatrix:
         self.shape = (ndof, ndof)
         self.dtype = np.dtype(np.float64)
         self._diag: np.ndarray | None = None
+        self._kern = feinkern.waehle()
         self.lebende_knoten = None
         self._liste = np.arange(ndof // 3, dtype=np.int64)
         self._tote = np.zeros(0, dtype=np.int64)
         if lebende_knoten is not None:
             liste = np.ascontiguousarray(lebende_knoten, dtype=np.int64)
+            if liste.size and (liste.min() < 0 or liste.max() >= ndof // 3):
+                # Der C-Kern liest mit rohen Zeigern: Ein Knoten außerhalb wäre ein Speicherfehler.
+                raise ValueError(
+                    "Die Liste der lebenden Knoten enthält Knoten außerhalb des Gitters."
+                )
             tot = np.ones(ndof // 3, dtype=bool)
             tot[liste] = False
             if np.any(self._fm.reshape(-1, 3)[tot] != 0.0):
@@ -298,7 +310,7 @@ class MatrixfreieMatrix:
             self._tote = np.flatnonzero(tot).astype(np.int64)
 
     def __matmul__(self, x: np.ndarray) -> np.ndarray:
-        wert = np.asarray(x, dtype=np.float64)
+        wert = np.ascontiguousarray(x, dtype=np.float64)
         if wert.shape != (self.shape[0],):
             raise ValueError(
                 f"Der Vektor muss die Form ({self.shape[0]},) haben, angegeben ist {wert.shape}."
@@ -319,20 +331,36 @@ class MatrixfreieMatrix:
         if self._tote.size:
             _tote_knoten(wert, y, self._bcdiag, self._tote)
         with numba.parallel_chunksize(1):
-            _produkt(
-                wert,
-                y,
-                self._ke,
-                self._s,
-                self._fm,
-                self._nx,
-                self._ny,
-                self._nz,
-                self._bcdiag,
-                self._liste,
-                KNOTEN_BLOCK,
-                0.0,
-            )
+            if self._kern.art == "c":
+                feinkern.produkt_c(
+                    self._kern,
+                    wert,
+                    y,
+                    self._ke,
+                    self._s,
+                    self._fm,
+                    self._nx,
+                    self._ny,
+                    self._nz,
+                    self._bcdiag,
+                    self._liste,
+                    KNOTEN_BLOCK,
+                )
+            else:
+                _produkt(
+                    wert,
+                    y,
+                    self._ke,
+                    self._s,
+                    self._fm,
+                    self._nx,
+                    self._ny,
+                    self._nz,
+                    self._bcdiag,
+                    self._liste,
+                    KNOTEN_BLOCK,
+                    0.0,
+                )
         if self._feder_dofs.size:
             y[self._feder_dofs] += self._feder_k * wert[self._feder_dofs]
         if self._schraeg is not None:
@@ -447,20 +475,36 @@ class EinfacheMatrixfreie:
         if d._tote.size:
             _tote_knoten(wert, y, self._bcdiag, d._tote)
         with numba.parallel_chunksize(1):
-            _produkt_einfach(
-                wert,
-                y,
-                self._ke,
-                self._s,
-                self._fm,
-                d._nx,
-                d._ny,
-                d._nz,
-                self._bcdiag,
-                d._liste,
-                KNOTEN_BLOCK,
-                np.float32(0.0),
-            )
+            if d._kern.art == "c":
+                feinkern.produkt_c(
+                    d._kern,
+                    wert,
+                    y,
+                    self._ke,
+                    self._s,
+                    self._fm,
+                    d._nx,
+                    d._ny,
+                    d._nz,
+                    self._bcdiag,
+                    d._liste,
+                    KNOTEN_BLOCK,
+                )
+            else:
+                _produkt_einfach(
+                    wert,
+                    y,
+                    self._ke,
+                    self._s,
+                    self._fm,
+                    d._nx,
+                    d._ny,
+                    d._nz,
+                    self._bcdiag,
+                    d._liste,
+                    KNOTEN_BLOCK,
+                    np.float32(0.0),
+                )
         if d._feder_dofs.size:
             y[d._feder_dofs] += self._feder_k * wert[d._feder_dofs]
         if self._q is not None:

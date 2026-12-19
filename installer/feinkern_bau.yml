@@ -1,0 +1,9 @@
+# Compiler für den C-Feinkern unter Windows (scripts/feinkern_bauen.py). Nur zum Bauen, wird nicht
+# ausgeliefert. gcc 16 mit mingw-w64 (UCRT); die gebaute DLL ist statisch gelinkt und enthält
+# Teile der GCC-Laufzeit (Laufzeitausnahme) und der mingw-w64-Laufzeit, siehe docs/stueckliste.md.
+#   conda env create -f installer/feinkern_bau.yml
+name: feinkern-bau
+channels:
+  - conda-forge
+dependencies:
+  - m2w64-gcc=15

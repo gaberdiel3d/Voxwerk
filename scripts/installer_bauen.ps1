@@ -42,11 +42,26 @@ if ($Offen) {
     Write-Warning "Nicht eingecheckte Aenderungen werden NICHT eingebaut:`n$($Offen -join "`n")"
 }
 
+# Der C-Feinkern (fem/feinkern.c) wird hier gebaut und beiden Setups beigelegt; die
+# Bibliotheken stehen nicht in Git. Compiler: installer/feinkern_bau.yml (Windows) und gcc in
+# WSL (Linux), siehe scripts/feinkern_bauen.py. Ohne sie rechnet das Programm mit Numba.
+Write-Host "Baue den C-Feinkern ..."
+& python (Join-Path $Projekt "scripts\feinkern_bauen.py")
+if ($LASTEXITCODE -ne 0) { throw "Der C-Feinkern liess sich nicht bauen (Rueckgabe $LASTEXITCODE)." }
+$Fem = Join-Path $Projekt "src\voxwerk\fem"
+# git archive legt eine --add-file-Datei unter das letzte --prefix davor; der eingecheckte Stand
+# bekommt das letzte --prefix ueberhaupt.
+$Kern = @(
+    "--prefix=src/voxwerk/fem/",
+    "--add-file=$(Join-Path $Fem "feinkern.dll")",
+    "--add-file=$(Join-Path $Fem "libfeinkern.so")"
+)
+
 $Bau = Join-Path $env:TEMP "voxwerk_installer_bau"
 if (Test-Path $Bau) { Remove-Item $Bau -Recurse -Force }
 New-Item -ItemType Directory -Path $Bau | Out-Null
 $Archiv = Join-Path $Bau "quelle.zip"
-& git -C $Projekt archive --format=zip --output=$Archiv HEAD -- @Inhalt
+& git -C $Projekt archive --format=zip --output=$Archiv @Kern --prefix= HEAD -- @Inhalt
 if ($LASTEXITCODE -ne 0) { throw "git archive fehlgeschlagen." }
 $Quelle = Join-Path $Bau "quelle"
 Expand-Archive -Path $Archiv -DestinationPath $Quelle
@@ -60,7 +75,8 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup meldet einen Fehler (Rueckgabe $LAS
 # Unix-Zeilenenden, sonst bricht bash an jedem `\r` ab.
 Write-Host "Baue Voxwerk $Fassung fuer Linux ..."
 $TarGz = Join-Path $Bau "quelle.tar.gz"
-& git -C $Projekt archive --format=tar.gz --prefix=quelle/ --output=$TarGz HEAD -- @Inhalt
+$KernLinux = @("--prefix=quelle/src/voxwerk/fem/") + $Kern[1..2]
+& git -C $Projekt archive --format=tar.gz --output=$TarGz @KernLinux --prefix=quelle/ HEAD -- @Inhalt
 if ($LASTEXITCODE -ne 0) { throw "git archive (tar.gz) fehlgeschlagen." }
 $Kopf = [IO.File]::ReadAllText((Join-Path $Quelle "installer\linux\kopf.sh"))
 $Kopf = $Kopf.Replace("`r`n", "`n").Replace("@FASSUNG@", $Fassung)

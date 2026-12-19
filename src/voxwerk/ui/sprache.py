@@ -2386,6 +2386,28 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "there anyway and the spring would have no effect; a degree of freedom "
         "is either fixed or sprung."
     ),
+    # Feinkern (fem/feinkern.py, 19.12.2026)
+    "C mit AVX2": "C with AVX2",
+    "Bibliothek fehlt": "library missing",
+    "Prozessor ohne AVX2/FMA": "processor without AVX2/FMA",
+    "kein x86-64-Prozessor": "not an x86-64 processor",
+    "Bibliothek vom System gesperrt": "library blocked by the system",
+    "Bibliothek passt nicht zum Programm": "library does not match the program",
+    "Numba fehlt": "Numba missing",
+    "Das Ergebnisfeld y ist schreibgeschützt.": "The result array y is read-only.",
+    "Die Knotenliste muss zusammenhängend in int64 sein.": (
+        "The node list must be contiguous int64."
+    ),
+    "Die Liste der lebenden Knoten enthält Knoten außerhalb des Gitters.": (
+        "The list of live nodes contains nodes outside the grid."
+    ),
+    "Numba (Bibliothek fehlt)": "Numba (library missing)",
+    "Numba (Prozessor ohne AVX2/FMA)": "Numba (processor without AVX2/FMA)",
+    "Numba (kein x86-64-Prozessor)": "Numba (not an x86-64 processor)",
+    "Numba (Bibliothek vom System gesperrt)": "Numba (library blocked by the system)",
+    "Numba (Bibliothek passt nicht zum Programm)": "Numba (library does not match the program)",
+    "Numba (Numba fehlt)": "Numba (Numba missing)",
+    "Numba (eingestellt mit VOXWERK_FEINKERN=numba)": "Numba (set with VOXWERK_FEINKERN=numba)",
     # manufacturing (27.11.2026)
     (
         "Der Rechenkern 'numba' ist verlangt, aber Numba ist nicht installiert. "

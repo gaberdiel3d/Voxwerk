@@ -2521,6 +2521,28 @@ VORLAGEN: dict[str, str] = {
     ),
     "  Stützmodus:     {0}": "  Support mode:   {0}",
     "  Rechenkern:     {0}": "  Computing kernel: {0}",
+    "  Feinkern:       {0}": "  Fine kernel:    {0}",
+    "Der C-Feinkern ist nicht geladen: {0}.": "The C fine kernel is not loaded: {0}.",
+    "Der C-Feinkern rechnet in float64 oder float32, nicht in {0}.": (
+        "The C fine kernel computes in float64 or float32, not in {0}."
+    ),
+    "Die Elementmatrix muss 24 x 24 sein, ist {0}.": (
+        "The element matrix must be 24 x 24, it is {0}."
+    ),
+    "Feld {0}: verlangt zusammenhängend in {1}.": "Array {0}: must be contiguous {1}.",
+    "eingestellt mit {0}=numba": "set with {0}=numba",
+    "x, y und fm müssen {0} Werte haben (Gitter {1} x {2} x {3}).": (
+        "x, y and fm must have {0} values (grid {1} x {2} x {3})."
+    ),
+    "Die Skalierung muss {0} Werte haben, hat {1}.": (
+        "The scaling must have {0} values, it has {1}."
+    ),
+    "{0}={1} ist unbekannt; erlaubt sind {2} oder nicht gesetzt (automatisch).": (
+        "{0}={1} is unknown; allowed are {2} or unset (automatic)."
+    ),
+    "{0}=c verlangt den C-Feinkern, er geht hier nicht: {1}.": (
+        "{0}=c requires the C fine kernel, it does not work here: {1}."
+    ),
     (
         "Der Checkpoint steht bei Iteration {0}, die Obergrenze ist {1}. Es ist "
         "nichts mehr zu rechnen -- setze die Obergrenze mit --iterationen höher; "

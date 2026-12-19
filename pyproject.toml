@@ -144,6 +144,9 @@ voxwerk = [
     "materials/*.yaml",
     "ressourcen/*.png",
     "ressourcen/*.ico",
+    # Der C-Feinkern (fem/feinkern.py), gebaut von scripts/feinkern_bauen.py, nicht in Git.
+    "fem/feinkern.dll",
+    "fem/libfeinkern.so",
 ]
 
 [tool.pytest.ini_options]
