@@ -18,9 +18,13 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from pymoto.common.mma import MMA
+from hilfen_pymoto import pymoto_oder_ueberspringen
 
 from voxwerk.core.rechenkern import NUMBA_DA
+
+# Über die Hilfe, nicht direkt: pyMOTO schaltet beim Import auf TkAgg, das unter Linux ohne
+# tkinter das Einsammeln aller Tests abbricht (Linux-Testlauf 19.12.2026).
+MMA = pymoto_oder_ueberspringen().common.mma.MMA
 
 pytestmark = pytest.mark.skipif(not NUMBA_DA, reason="Numba ist nicht installiert")
 
