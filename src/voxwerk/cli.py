@@ -153,6 +153,18 @@ def oberflaeche(args) -> int:
     return starte(pfad)
 
 
+def feinkern_test(args) -> int:
+    """Misst den C-Feinkern gegen Numba auf diesem Rechner (fem/feinkern_messung.py)."""
+    from voxwerk.fem.feinkern_messung import als_text, messe
+    from voxwerk.ui.sprache import setze_sprache, uebersetze
+
+    setze_sprache(args.sprache)
+    print(uebersetze("Messe den Feinkern, das dauert einige Sekunden ..."), flush=True)
+    for zeile in als_text(messe(wiederholungen=args.wiederholungen)):
+        print(zeile)
+    return 0
+
+
 def dateizuordnung(args) -> int:
     """Trägt die Endung `.sopt` ein, zeigt den Stand oder nimmt sie weg."""
     from voxwerk import dateizuordnung as dz
@@ -538,6 +550,22 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     d.add_argument("--entfernen", action="store_true", help="Dateizuordnung entfernen")
     d.add_argument("--pruefen", action="store_true", help="aktuelle Dateizuordnung anzeigen")
     d.set_defaults(fkt=dateizuordnung)
+
+    ft = unter.add_parser(
+        "feinkern-test",
+        help="C-Feinkern gegen Numba auf diesem Rechner messen (einige Sekunden)",
+    )
+    ft.add_argument(
+        "--wiederholungen",
+        type=int,
+        default=20,
+        metavar="N",
+        help="Produkte je Kern und Zahlentyp, Median (Voreinstellung 20)",
+    )
+    ft.add_argument(
+        "--sprache", choices=("de", "en"), default="de", help="Sprache der Ausgabe (de oder en)"
+    )
+    ft.set_defaults(fkt=feinkern_test)
 
     r = unter.add_parser(
         "rechne", parents=[gemeinsam], help="Optimierung ausführen und Ergebnisbericht erstellen"

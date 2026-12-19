@@ -2388,6 +2388,19 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     # Feinkern (fem/feinkern.py, 19.12.2026)
     "C mit AVX2": "C with AVX2",
+    "C-Feinkern gegen Numba auf diesem Rechner messen (einige Sekunden)": (
+        "measure the C fine kernel against Numba on this computer (a few seconds)"
+    ),
+    "Produkte je Kern und Zahlentyp, Median (Voreinstellung 20)": (
+        "products per kernel and number type, median (default 20)"
+    ),
+    "Sprache der Ausgabe (de oder en)": "output language (de or en)",
+    "Messe den Feinkern, das dauert einige Sekunden ...": (
+        "Measuring the fine kernel, this takes a few seconds ..."
+    ),
+    'Der Feinkern-Test braucht Numba. Installation: pip install "voxwerk[schnell]".': (
+        'The fine kernel test needs Numba. Installation: pip install "voxwerk[schnell]".'
+    ),
     "Bibliothek fehlt": "library missing",
     "Prozessor ohne AVX2/FMA": "processor without AVX2/FMA",
     "kein x86-64-Prozessor": "not an x86-64 processor",

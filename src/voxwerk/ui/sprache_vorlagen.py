@@ -2522,6 +2522,21 @@ VORLAGEN: dict[str, str] = {
     "  Stützmodus:     {0}": "  Support mode:   {0}",
     "  Rechenkern:     {0}": "  Computing kernel: {0}",
     "  Feinkern:       {0}": "  Fine kernel:    {0}",
+    "Prozessor: {0} ({1}), AVX2/FMA: {2}, {3} Threads": (
+        "Processor: {0} ({1}), AVX2/FMA: {2}, {3} threads"
+    ),
+    "Feinkern: {0}": "Fine kernel: {0}",
+    "Gitter {0} x {1} x {2}, {3} lebende Knoten": "Grid {0} x {1} x {2}, {3} live nodes",
+    "Abweichung zu Numba: {0} (float64), {1} (float32)": (
+        "Deviation from Numba: {0} (float64), {1} (float32)"
+    ),
+    "Ergebnis: {0} | {1} | {2} Threads | C {3}x (float64), {4}x (float32)": (
+        "Result: {0} | {1} | {2} threads | C {3}x (float64), {4}x (float32)"
+    ),
+    "Ergebnis: {0} | {1} | {2} Threads | {3}": "Result: {0} | {1} | {2} threads | {3}",
+    "Wiederholungen müssen mindestens 1 sein, angegeben {0}.": (
+        "Repetitions must be at least 1, given {0}."
+    ),
     "Der C-Feinkern ist nicht geladen: {0}.": "The C fine kernel is not loaded: {0}.",
     "Der C-Feinkern rechnet in float64 oder float32, nicht in {0}.": (
         "The C fine kernel computes in float64 or float32, not in {0}."

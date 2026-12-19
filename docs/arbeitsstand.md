@@ -14103,3 +14103,35 @@ Blockgrößen; Wahl und alle Rückfallgründe; Prüfungen vor dem Aufruf; Operat
 Durchsicht gegen `matrixfrei.py`: lokale Knotenreihenfolge, Platz l und Sperrbehandlung wie in der Herleitung dort;
 der C-Kern liest rohe Zeiger, deshalb prüfen `produkt_c` Typ, Zusammenhang und Längen je Aufruf und
 `MatrixfreieMatrix` die Knotenliste einmal beim Bau.
+
+### C-Feinkern auf anderen Prozessoren: Intel SDE und Messbefehl (19.12.2026)
+
+Nutzerwunsch: den Kern für Intel und andere Prozessoren prüfen. Zwei Wege, beide gebaut.
+
+**Messbefehl `voxwerk feinkern-test [--sprache en] [--wiederholungen N]`** (`fem/feinkern_messung.py`, `cli.py`):
+Fontblock-Gitter 80 x 156 x 79 mit festem Keim, je Kern und Zahlentyp Median aus 20 Produkten, Abweichung zu Numba
+an den lebenden Knoten; letzte Zeile zum Weitergeben ("Ergebnis: Prozessor | LLVM-Name | Threads | C 2.79x ...").
+Hier: 3,7 s Gesamtdauer, C 2,7 bis 2,9x (float64) und 3,4 bis 3,5x (float32), Abweichung 3,4e-16 / 1,8e-7. Gedacht
+für Discord-Tester nach dem nächsten Update (Windows: `& "$env:LOCALAPPDATA\Programs\Voxwerk\umgebung\python.exe"
+-m voxwerk feinkern-test --sprache en`; Linux: `~/.local/share/voxwerk/umgebung/bin/python -m voxwerk feinkern-test`).
+Tests: `test_feinkern_messung.py` (7).
+
+**Intel SDE 10.17** (nur Entwicklung, Stückliste; Prüfsumme gegen Intels Seite, die die Summen der .tar.xz und der
+Signatur vertauscht beschriftet; maßgeblich ist die Größe daneben). Skript `spikes/feinkern_sde.py`: Wahl des Kerns,
+dann C gegen Numba auf zwei kleinen Gittern, Knotenlisten aufsteigend und gemischt, float64 und float32.
+
+- **Mit AVX2, 16 Prozessoren** (`-hsw -bdw -skl -skx -icl -tgl -adl -rpl -mtl -spr -gnr -srf -arl -lnl -ptl -future`):
+  überall "C mit AVX2", Abweichung höchstens 2,8e-16 (f64) und 1,4e-7 (f32), mit chip-check über alle Bibliotheken
+  (kein Befehl außerhalb des vorgespielten Prozessors; auch nicht auf Prozessoren mit AVX-512).
+- **Ohne AVX2, 6 Prozessoren** (`-nhm -snb -ivb -slm -glm -tnt`): Mit vollem chip-check bricht SDE schon bei
+  `python -c "print(1)"` ab, in VCRUNTIME140 `memmove` (nimmt den AVX-Weg des echten Prozessors, Grenze der Emulation
+  unter Windows, nicht Voxwerk). Mit `-chip_check_image feinkern.dll`: überall "Numba (Prozessor ohne AVX2/FMA)",
+  LLVM erkennt den vorgespielten Prozessor, in feinkern.dll wird kein Befehl ausgeführt.
+- **Gegenprobe:** C-Kern auf `-snb` erzwungen -> SDE bricht in feinkern.dll ab (`vbroadcastsd ymm`). Das Laden der
+  DLL allein führt keinen unzulässigen Befehl aus.
+
+*Angenommen und offen:* SDE prüft Befehle und Ergebnisse, nicht die Geschwindigkeit; die Faktoren auf Intel und
+Zen 3/4 kommen erst aus dem Messbefehl auf echten Rechnern. AMD-Prozessoren kann SDE nicht vorspielen (Befehlssatz
+gleich, Zen 1 bis 5 haben AVX2/FMA). Ob ein echter Prozessor ohne AVX2 Voxwerk überhaupt startet (Numba, NumPy,
+OpenBLAS), ist damit nicht gezeigt, nur dass der Feinkern ihn nicht stört.
+**4. Richtigkeit.** ruff check/format sauber; neue und betroffene Tests grün (Übersetzung, Kommandozeile).
