@@ -14009,3 +14009,56 @@ Dialogs kamen danach, ihre 23 Tests in `test_weiterrechnen.py` grün). ruff chec
 - Discord: Release-Post per lokalem Webhook (die Action brach mit curl-Code 3 ab, Adresse im Secret vermutlich mit
   Leerzeichen/Zeilenumbruch; Action seitdem bereinigt, d372286), Anleitungen 1, 5, 9 (de/en) aktualisiert,
   Ankündigungen "Im nächsten Update" gelöscht.
+
+### Spike: Feinkern in C mit AVX2 (19.12.2026)
+
+Nur im Scratchpad (`ckern/`), am Projekt nichts geändert. Der Kern ersetzt per Austausch zur Laufzeit
+`matrixfrei._produkt` (float64) und `_produkt_einfach` (float32, Vorkonditionierer); Rechenweg je Knoten wie heute
+(3 Zeilen aus bis zu 8 Elementen, feste Summationsreihenfolge). Neu: u_e als 4 zusammenhängende Stücke zu 6 Werten
+holen, je Element 3 Zeilen x 24 mit AVX2-FMA, Elementzeilen entlang x für den nächsten Knoten wiederverwenden.
+Bau: gcc 16.2 aus conda-forge `m2w64-gcc` (Windows, `-O3 -mavx2 -mfma -shared -static`, DLL 150 KB, hängt nur an
+KERNEL32 und der UCRT), gcc 13.3 unter WSL.
+
+**Mikromessung** (Fontblock-Gitter 80 x 156 x 79, 52 % leer, 557.574 lebende Knoten, Ryzen znver2, 12 Threads):
+
+| Kern | WSL f64 | WSL f32 | Windows f64 | Windows f32 |
+|---|---|---|---|---|
+| Numba heute | 21 bis 22 ms | 21,7 bis 22,1 ms | 20,45 ms | 21,2 bis 21,4 ms |
+| C, OpenMP | 7,4 bis 8,2 ms | 6,2 bis 6,5 ms | 7,25 ms | 5,92 ms |
+| C-Block, verteilt von Numba `prange` | 9,5 ms | 6,2 ms | 7,40 / 7,42 ms (2,8x) | 5,99 / 5,68 ms (3,7x) |
+
+Abweichung zu Numba auf den lebenden Knoten: 3,5e-16 (f64) und 1,2e-7 (f32, wie die heutige fastmath-Fassung).
+Bitgleich zwischen 1, 6 und 12 Threads. Vorab maskiertes xm: kein Gewinn bei 12 Threads.
+
+**Befund OpenMP:** Mit OpenMP (Standard: aktives Warten der Threads) nimmt der Kern den parallelen Numba-Schleifen
+Rechenzeit weg; die Optimierung an der x-Achse wurde langsamer (WSL 146 -> 221 s). Mit `OMP_WAIT_POLICY=PASSIVE`
+107 s, mit Numba-`prange` als Verteiler und dem C-Block über ctypes 99 s. Daraus: kein OpenMP, Numba verteilt.
+
+**Gesamtläufe** (Knopfdruck bis Ergebnis, Produkt-Voreinstellungen, Windows, `prange`-Verteiler, Zeiten in s):
+
+| Bauteil | Kern | Aufbau | Optimierung | Nachbearb. | Streben | Festigkeit + Nachweis | gesamt |
+|---|---|---|---|---|---|---|---|
+| x-Achse | Numba | 3 | 64 | 9 | - | 54 | 131 |
+| x-Achse | C | 7 | 52 | 10 | - | 58 | 127 |
+| Halter1 | Numba | 10 | 821 | 37 | - | 342 | 1211 |
+| Halter1 | C | 10 | 659 | 37 | - | 309 | 1016 |
+| Fontblock | Numba | 8 | 1993 | 10 | 1249 | 502 | 3762 |
+| Fontblock | C | 7 | 1287 | 10 | 657 | 451 | 2412 |
+
+Optimierung -20 % (Halter1) und -35 % (Fontblock), gesamt -16 % und -36 %. Die Grenze zwischen Festigkeit und
+Nachweis liegt in den Protokollmarken je Lauf verschieden, deshalb nur die Summe. Aufbau +4 s an der x-Achse: Laden
+der DLL und Übersetzen des Verteilers (nicht im Cache).
+
+**Ergebnis:** x-Achse und Halter1 bitgleich (10,7372 und 99,5368 N*mm, gleiche Iterationszahl). Fontblock nicht
+bitgleich: 196,7351 -> 196,7808 N*mm (+0,02 %), 6 statt 7 Streben, Festigkeit 0,360 -> 0,383; die f32-Rundung
+schaukelt sich wie beim Umstieg auf float32 (15.12.) über den Lauf auf.
+
+**1. Analyse.** *Gemessen:* oben. *Angenommen und offen:* Prozessoren ohne AVX2/FMA und Linux-ARM64 brauchen den
+Numba-Kern als Weiche (Abfrage `hat_avx2_fma` in der DLL vorhanden, Weiche nicht gebaut). Ob Smart App Control
+eine unsignierte DLL sperrt, ist ungeprüft (auf diesem Rechner aus). Nur ein Prozessor (Zen 2) gemessen; auf Intel
+und Zen 4 ungemessen. Lizenzen: GCC-Laufzeitausnahme, mingw-w64-Laufzeit (ZPL/MIT-artig), noch nicht in
+`docs/stueckliste.md`. *Frühere Befunde, die nicht mehr unbesehen gelten:* der Überschlag "Kern 1,5- bis 2-mal,
+Optimierung 15 bis 25 %" (18.12.) ist durch 2,8 bis 3,7x und 20 bis 35 % ersetzt.
+**2. Aufräumen.** Nichts im Projekt; die Spike-Dateien bleiben im Scratchpad.
+**3. Optimierung.** Siehe Tabellen; nicht eingebaut.
+**4. Richtigkeit.** Kein Projektcode geändert, keine Tests. Einbau nur nach Freigabe (neue Bauabhängigkeit: C-Compiler).
