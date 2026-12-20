@@ -68,19 +68,15 @@ def _klicke(fenster, monkeypatch, treffer, *, strg: bool = False) -> None:
     fenster._angeklickt()
 
 
-def _text(monkeypatch, *antworten) -> None:
-    """Die Antworten von `QInputDialog.getText` der Reihe nach."""
-    folge = iter(antworten)
-    monkeypatch.setattr(
-        qt.QInputDialog, "getText", staticmethod(lambda *a, **k: (next(folge), True))
-    )
-
-
 class _Dialog:
     """Ersetzt `MarkierDialog`: nimmt an; Name, Betrag und Offset sind einstellbar."""
 
     art_der_last = None  # None: die Art des Modus
     offset = 0.0
+    druck = 2.5
+    moment = (0.0, 150.0, -20.0)
+    torsion = 250.0
+    steifigkeit = (0.0, 20.0, 5.0)
     seite_name = "beidseitig"
     gesehen: list[dict] = []
 
@@ -109,12 +105,26 @@ class _Dialog:
     def unterart(self):
         return _Dialog.art_der_last or self._art
 
+    def druck_MPa(self):
+        return _Dialog.druck
+
+    def moment_Nmm(self):
+        return np.array(_Dialog.moment)
+
+    def torsion_Nmm(self):
+        return _Dialog.torsion
+
+    def steifigkeit_N_mm(self):
+        return np.array(_Dialog.steifigkeit)
+
 
 @pytest.fixture(autouse=True)
 def _dialog(monkeypatch):
     import voxwerk.ui.qt.fenster as modul
 
     _Dialog.art_der_last, _Dialog.offset, _Dialog.seite_name = None, 0.0, "beidseitig"
+    _Dialog.druck, _Dialog.moment, _Dialog.torsion = 2.5, (0.0, 150.0, -20.0), 250.0
+    _Dialog.steifigkeit = (0.0, 20.0, 5.0)
     _Dialog.gesehen = []
     monkeypatch.setattr(modul, "MarkierDialog", _Dialog)
 
@@ -277,12 +287,22 @@ class TestAlleModi:
         assert [z.name for z in konfig.geschuetzt] == ["auflage_zone1", "auflage_zone2"]
 
 
+def _kein_textfenster(monkeypatch) -> None:
+    """Die Zahlen stehen im Dialog; ein zweites Fenster danach wäre der alte Weg."""
+
+    def verboten(*_a, **_k):
+        raise AssertionError("Nach dem Dialog darf kein Textfenster mehr fragen.")
+
+    monkeypatch.setattr(qt.QInputDialog, "getText", staticmethod(verboten))
+
+
 class TestLastarten:
-    """Druck, Moment und Federlager bleiben erreichbar: als Art im Dialog von Kraft und Lager."""
+    """Druck, Moment, Torsion und Federlager: die Zahlen kommen aus dem Dialog (Nutzer, 20.12.2026:
+    die Felder waren ausgegraut, gefragt wurde erst danach in einem Textfenster)."""
 
     def test_ein_druck(self, mit_bauteil, monkeypatch):
+        _kein_textfenster(monkeypatch)
         _Dialog.art_der_last = "druck"
-        _text(monkeypatch, "2,5")
         f = mit_bauteil
         f._markiermodus_kraft()
         _klicke(f, monkeypatch, OBEN, strg=True)
@@ -292,8 +312,8 @@ class TestLastarten:
         assert not np.any(kraft.kraft_N) and len(kraft.auswahlen) == 2
 
     def test_ein_moment(self, mit_bauteil, monkeypatch):
+        _kein_textfenster(monkeypatch)
         _Dialog.art_der_last = "moment"
-        _text(monkeypatch, "0 150 -20")
         f = mit_bauteil
         f._markiermodus_kraft()
         _klicke(f, monkeypatch, OBEN, strg=True)
@@ -303,8 +323,8 @@ class TestLastarten:
         assert kraft.druck_MPa is None and len(kraft.auswahlen) == 2
 
     def test_ein_federlager(self, mit_bauteil, monkeypatch):
+        _kein_textfenster(monkeypatch)
         _Dialog.art_der_last = "feder"
-        _text(monkeypatch, "0 20 5")
         f = mit_bauteil
         f._markiermodus_lager()
         _klicke(f, monkeypatch, OBEN, strg=True)
@@ -313,44 +333,41 @@ class TestLastarten:
         assert feder.name == "auflage" and len(feder.auswahlen) == 2
         assert np.allclose(feder.steifigkeit_N_mm, [0, 20, 5])
 
-    @pytest.mark.parametrize(
-        "art, modus, antwort",
-        [
-            ("druck", "kraft", "0"),
-            ("druck", "kraft", "a"),
-            ("druck", "kraft", "1 2"),
-            ("moment", "kraft", "0 0 0"),
-            ("moment", "kraft", "1 2"),
-            ("feder", "lager", "-1 2 3"),
-            ("feder", "lager", "0 0 0"),
-        ],
-    )
-    def test_unbrauchbare_zahlen_werden_gemeldet_und_legen_nichts_an(
-        self, mit_bauteil, monkeypatch, art, modus, antwort
-    ):
-        meldungen: list[str] = []
-        monkeypatch.setattr(
-            qt.QMessageBox,
-            "warning",
-            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
-        )
-        _Dialog.art_der_last = art
-        _text(monkeypatch, antwort)
-        f = mit_bauteil
-        getattr(f, f"_markiermodus_{modus}")()
-        _klicke(f, monkeypatch, OBEN, strg=True)
-        _klicke(f, monkeypatch, RECHTS)
-        assert meldungen and f._neue == []
+    def test_eine_torsion_an_einer_bohrung(self, mit_bauteil, monkeypatch):
+        from voxwerk.config.lesen import AuswahlAngabe, _lies_lasten
+        from voxwerk.config.schreiben import als_daten
+        from voxwerk.ui.flaechen import Zylinderfund
+        from voxwerk.ui.qt.fenster import Stelle
 
-    def test_das_komma_bleibt_dezimalzeichen(self, mit_bauteil, monkeypatch):
-        _Dialog.art_der_last = "feder"
-        _text(monkeypatch, "0,5 0 1,25")
+        _kein_textfenster(monkeypatch)
+        _Dialog.art_der_last = "torsion"
+        fund = Zylinderfund(
+            achse=np.array([0.0, 0.0, 1.0]),
+            mittelpunkt_mm=np.array([30.0, 10.0, 5.0]),
+            radius_mm=3.0,
+            laenge_mm=10.0,
+            loch=True,
+            abweichung_mm=0.0,
+            dreiecke=40,
+        )
+        auswahl = AuswahlAngabe(
+            art="zylinder",
+            werte={
+                "mittelpunkt_mm": np.array([30.0, 10.0, 5.0]),
+                "achse": np.array([0.0, 0.0, 1.0]),
+                "radius_mm": 3.0,
+                "laenge_mm": 10.0,
+            },
+        )
         f = mit_bauteil
-        f._markiermodus_lager()
-        _klicke(f, monkeypatch, OBEN, strg=True)
-        _klicke(f, monkeypatch, RECHTS)
-        (feder,) = f.aktuelle_konfiguration().federn
-        assert np.allclose(feder.steifigkeit_N_mm, [0.5, 0.0, 1.25])
+        f._lege_an("kraft", [Stelle((33.0, 10.0, 5.0), (-1.0, 0.0, 0.0), fund, auswahl)])
+        konfig = f.aktuelle_konfiguration()
+        (kraft,) = konfig.kraefte
+        assert kraft.torsion_Nmm == pytest.approx(250.0)
+        assert not np.any(kraft.kraft_N) and not np.any(kraft.moment_Nmm)
+        # Der Leser der Datei nimmt sie an: eine Torsion ohne Kraft auf genau einer Bohrung.
+        _lager, (gelesen,), _zonen = _lies_lasten(als_daten(konfig), "Test")
+        assert gelesen.torsion_Nmm == pytest.approx(250.0) and not np.any(gelesen.kraft_N)
 
 
 class TestDerDialog:
@@ -426,6 +443,121 @@ class TestDerDialog:
         e = MarkierDialog("lager", "l1")
         e._unterart.setCurrentIndex(1)
         assert e.unterart() == "feder"
+
+
+class TestDieZahlenImDialog:
+    """Druck, Moment, Torsion und Federlager haben eigene Felder im Dialog (Nutzer, 20.12.2026:
+    bei Moment und Druck war alles ausgegraut außer dem Offset)."""
+
+    @staticmethod
+    def _dialog(art: str, unterart: str, fund=None, anzahl: int = 1):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog(art, "x1", fund, anzahl=anzahl)
+        d._unterart.setCurrentIndex(d._unterart.findData(unterart))
+        assert d.unterart() == unterart
+        return d
+
+    @staticmethod
+    def _sichtbar(d, feld) -> bool:
+        return d._maske.isRowVisible(feld) and feld.isEnabled()
+
+    @staticmethod
+    def _bohrung():
+        from voxwerk.ui.flaechen import Zylinderfund
+
+        return Zylinderfund(
+            achse=np.array([0.0, 0.0, 1.0]),
+            mittelpunkt_mm=np.zeros(3),
+            radius_mm=3.0,
+            laenge_mm=10.0,
+            loch=True,
+            abweichung_mm=0.0,
+            dreiecke=40,
+        )
+
+    def test_je_art_nur_die_passenden_felder_und_alle_bedienbar(self, anwendung):
+        d = self._dialog("kraft", "kraft")
+        assert self._sichtbar(d, d._betrag) and self._sichtbar(d, d._richtungszeile)
+        assert not d._maske.isRowVisible(d._druck) and not d._maske.isRowVisible(d._moment)
+        d._unterart.setCurrentIndex(d._unterart.findData("druck"))
+        assert self._sichtbar(d, d._druck)
+        assert not d._maske.isRowVisible(d._betrag) and not d._maske.isRowVisible(d._moment)
+        d._unterart.setCurrentIndex(d._unterart.findData("moment"))
+        assert self._sichtbar(d, d._moment) and all(f.isEnabled() for f in d._momentfelder)
+        assert not d._maske.isRowVisible(d._druck) and not d._maske.isRowVisible(d._betrag)
+        # Der Offset bleibt bei jeder Art.
+        assert self._sichtbar(d, d._offset)
+        e = self._dialog("lager", "feder")
+        assert self._sichtbar(e, e._feder) and all(f.isEnabled() for f in e._federfelder)
+
+    def test_druck_kommt_in_mpa_zurueck(self, anwendung):
+        d = self._dialog("kraft", "druck")
+        d._druck.setze_intern(2.5)
+        assert d.druck_MPa() == pytest.approx(2.5)
+        assert d.betrag_N() is None and d.richtung() is None
+
+    def test_moment_kommt_als_vektor_zurueck(self, anwendung):
+        d = self._dialog("kraft", "moment")
+        for feld, wert in zip(d._momentfelder, (0.0, 150.0, -20.0), strict=True):
+            feld.setValue(wert)
+        np.testing.assert_allclose(d.moment_Nmm(), [0.0, 150.0, -20.0])
+        assert d.betrag_N() is None and d.richtung() is None
+
+    def test_federlager_kommt_als_steifigkeit_zurueck(self, anwendung):
+        d = self._dialog("lager", "feder")
+        for feld, wert in zip(d._federfelder, (0.5, 0.0, 1.25), strict=True):
+            feld.setValue(wert)
+        np.testing.assert_allclose(d.steifigkeit_N_mm(), [0.5, 0.0, 1.25])
+        assert min(f.minimum() for f in d._federfelder) == 0.0  # negativ geht gar nicht
+
+    def test_torsion_nur_an_genau_einer_bohrung(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        arten = lambda d: [d._unterart.itemData(i) for i in range(d._unterart.count())]  # noqa: E731
+        assert "torsion" in arten(MarkierDialog("kraft", "k1", self._bohrung()))
+        # Mehrere Bohrungen: die Datei lehnt eine Torsion ab, also wird sie nicht angeboten.
+        assert "torsion" not in arten(MarkierDialog("kraft", "k1", None, anzahl=3))
+        assert "torsion" not in arten(MarkierDialog("kraft", "k1", TestDerDialog._ebenenfund()))
+        d = self._dialog("kraft", "torsion", self._bohrung())
+        assert self._sichtbar(d, d._torsion)
+        d._torsion.setValue(-80.0)
+        assert d.torsion_Nmm() == pytest.approx(-80.0)
+        assert d.betrag_N() is None
+
+    @pytest.mark.parametrize(
+        ("art", "unterart", "fund"),
+        [
+            ("kraft", "druck", None),
+            ("kraft", "moment", None),
+            ("kraft", "torsion", "bohrung"),
+            ("lager", "feder", None),
+        ],
+    )
+    def test_null_wird_gemeldet_und_der_dialog_bleibt_offen(
+        self, anwendung, monkeypatch, art, unterart, fund
+    ):
+        meldungen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
+        )
+        d = self._dialog(art, unterart, self._bohrung() if fund else None)
+        if d._druck is not None:
+            d._druck.setze_intern(0.0)
+        for feld in (*d._momentfelder, *d._federfelder):
+            feld.setValue(0.0)
+        if d._torsion is not None:
+            d._torsion.setValue(0.0)
+        d._annehmen()
+        assert meldungen and d.result() != qt.QDialog.DialogCode.Accepted
+
+    def test_mit_werten_nimmt_er_an(self, anwendung):
+        d = self._dialog("kraft", "moment")
+        d._momentfelder[2].setValue(400.0)
+        d._annehmen()
+        assert d.result() == qt.QDialog.DialogCode.Accepted
 
 
 class TestStrgLoslassen:
@@ -514,14 +646,15 @@ class TestKameraWaehrendDesSammelns:
         assert len([e for e in f._neue if e[0] == "kraft"]) == 1
 
 
-class TestAbbruchBeiZahlenfrage:
-    """Audit B35 (05.12.2026): Strg-Sammlung, dann Druck/Moment/Feder und bei der Zahlenfrage
-    abbrechen -- die Sammelfarbe blieb als Geist auf dem Bauteil stehen."""
+class TestAbbruchImDialog:
+    """Audit B35 (05.12.2026): Strg-Sammlung, dann Druck/Moment/Feder und abbrechen -- die
+    Sammelfarbe blieb als Geist auf dem Bauteil stehen. Gefragt wird jetzt im Dialog selbst."""
 
     @pytest.mark.parametrize(
         ("modus", "unterart"), [("kraft", "druck"), ("kraft", "moment"), ("lager", "feder")]
     )
     def test_die_farben_sind_wieder_wie_vorher(self, mit_bauteil, monkeypatch, modus, unterart):
+        import voxwerk.ui.qt.fenster as modul
         from voxwerk.ui.qt.szene import FARBFELD
 
         f = mit_bauteil
@@ -529,7 +662,7 @@ class TestAbbruchBeiZahlenfrage:
         netz = f.ansicht.actors["bauteil"].mapper.dataset
         vorher = np.array(netz.cell_data[FARBFELD], copy=True)
         _Dialog.art_der_last = unterart
-        monkeypatch.setattr(type(f), "_frage_nach_zahlen", lambda *_a, **_k: None)
+        monkeypatch.setattr(modul, "MarkierDialog", _abbrechender_dialog())
         _klicke(f, monkeypatch, OBEN, strg=True)
         _klicke(f, monkeypatch, RECHTS)
         netz = f.ansicht.actors["bauteil"].mapper.dataset

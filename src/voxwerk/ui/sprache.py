@@ -354,21 +354,26 @@ KATALOG: dict[str, str] = {
     ),
     "Mehrere Stellen": "Several places",
     "Federlager": "Spring fixture",
-    ("Druck in MPa (positiv drückt ins Bauteil):"): (
-        "Pressure in MPa (a positive value acts into the part):"
-    ),
-    ("Moment Mx, My, Mz in N mm, durch Leerzeichen getrennt:"): (
-        "Moment Mx, My, Mz in N mm, separated by spaces:"
+    "Der Druck muss von null verschieden sein.": "The pressure must not be zero.",
+    "Die Torsion muss von null verschieden sein.": "The torque must not be zero.",
+    "Flächendruck statt Kraft; positiv drückt ins Bauteil. Er wirkt auf jede gewählte Fläche.": (
+        "Surface pressure instead of a force; positive pushes into the part. It acts on every "
+        "selected face."
     ),
     (
-        "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen, durch Leerzeichen "
-        "getrennt (null heißt: in der Richtung keine Feder):"
+        "Moment Mx, My, Mz im CAD-Koordinatensystem, für alle gewählten Stellen zusammen; "
+        "Drehsinn nach der Rechte-Hand-Regel um die jeweilige Achse."
     ): (
-        "Stiffness kx, ky, kz in N/mm for all places together, separated by spaces (zero "
-        "means: no spring in that direction):"
+        "Moment Mx, My, Mz in the CAD coordinate system, for all selected locations together; "
+        "direction of rotation by the right-hand rule about each axis."
     ),
-    "Bitte eine Zahl eingeben.": "Enter one number.",
-    "Die Werte dürfen nicht negativ sein.": "The values must not be negative.",
+    (
+        "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen (CAD-Koordinaten); null heißt: "
+        "in der Richtung keine Feder."
+    ): (
+        "Stiffness kx, ky, kz in N/mm for all locations together (CAD coordinates); zero means: "
+        "no spring in that direction."
+    ),
     ("Mindestens ein Wert muss von null verschieden sein."): (
         "At least one value must differ from zero."
     ),

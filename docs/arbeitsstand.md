@@ -14177,3 +14177,25 @@ bestanden, 41 übersprungen, 3 fehlgeschlagen, 1611 s. Alle drei setzten Windows
 noch unter Windows, den Linux-Zweig prüft `test_unter_linux_still_mit_bash`; `test_die_genannten_dateien_gibt_es`
 zerlegt die Inno-Pfade mit `PureWindowsPath`. Danach die drei Dateien unter Windows 77 bestanden, unter Linux 76
 bestanden und 1 übersprungen. Die volle Suite unter Linux wurde danach nicht erneut gerechnet.
+
+## Markierdialog: Druck, Moment, Torsion und Federlager mit eigenen Feldern (20.12.2026)
+
+**Anlass (Nutzer, mit Bildschirmfoto):** Bei der Art Moment oder Druck waren im Markierdialog alle Felder ausgegraut
+außer dem Offset; die Zahlen fragte erst nach OK ein Textfenster ab („durch Leerzeichen getrennt“). Beim Federlager
+dasselbe. Torsion ließ sich beim Markieren gar nicht anlegen, nur in der Lastenliste.
+
+**Geändert:** `ui/qt/markierdialog.py` zeigt je Art nur ihre Felder (`QFormLayout.setRowVisible`, ausgeblendet statt
+ausgegraut): Kraft Betrag und Richtung; Druck ein Feld in der Spannungseinheit; Moment Mx, My, Mz in N·mm; Torsion
+(neu, nur bei genau einer Bohrung oder Welle, weil `config/lesen.py` sie nur auf einer einzelnen Zylinderauswahl
+annimmt) ein Feld in N·mm; Federlager kx, ky, kz in N/mm (ab 0). Die Felder stehen auf null (keine stille Vorgabe);
+eine Null meldet `_annehmen`, der Dialog bleibt offen. `fenster.py` nimmt die Werte aus dem Dialog; die Art
+„torsion“ wird eine `KraftAngabe` ohne Kraft mit `torsion_Nmm`. `_frage_nach_zahlen` und seine Katalogtexte sind
+entfernt. Die drei Felder für Moment und Feder teilen sich die Zeilenbreite (sonst über 1000 px breit wegen des
+Zahlenbereichs bis 1e9).
+
+*Gemessen/geprüft:* Tests zuerst (`tests/test_ui_strg_auswahl.py`: Felder je Art sichtbar und bedienbar, Werte je
+Art, Torsion nur an einer Bohrung, Null wird gemeldet, kein Textfenster mehr, Torsion vom echten Leser
+`_lies_lasten` angenommen). Betroffene Dateien (Übersetzung, Sprache, Markieren, Bearbeiten, Einheiten,
+Hauptfenster, Umlaute) 306 bestanden; ruff sauber. Handtest des Nutzers bestanden. Die Rechnung ist unverändert.
+*Offen:* Beim Bearbeiten einer vorhandenen Last (Vorbelegung) bleibt es bei Betrag und Richtung; Druck, Moment und
+Torsion ändert dort weiter die Lastenliste.

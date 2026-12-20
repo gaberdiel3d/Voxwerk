@@ -4494,7 +4494,6 @@ VORLAGEN: dict[str, str] = {
         "I recommend {0} (lowest interlayer loading)."
     ),
     "Berechne {0}": "Calculating {0}",
-    "Bitte {0} Zahlen eingeben.": "Enter {0} numbers.",
     "3D-Modell ({0})": "3D model ({0})",
     "FEHLER: {0}": "ERROR: {0}",
     "Markiert: {0} -- {1}": "Marked: {0} -- {1}",

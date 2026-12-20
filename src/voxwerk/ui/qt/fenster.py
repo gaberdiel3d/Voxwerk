@@ -1273,41 +1273,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_markierungen()
         self.ansicht.render()
 
-    def _frage_nach_zahlen(
-        self,
-        titel: str,
-        frage: str,
-        anzahl: int,
-        nicht_negativ: bool = False,
-        ungleich_null: bool = False,
-    ) -> tuple[float, ...] | None:
-        """Fragt nach `anzahl` Zahlen, durch Komma oder Strichpunkt getrennt; `None` bei Abbruch.
-
-        Eine unbrauchbare Eingabe wird gemeldet und führt zum Abbruch -- geraten wird nichts.
-        """
-        text, ok = QtWidgets.QInputDialog.getText(self, uebersetze(titel), uebersetze(frage))
-        if not ok:
-            return None
-        # Getrennt wird mit Leerzeichen oder Strichpunkt; das Komma bleibt Dezimalzeichen.
-        teile = text.replace(";", " ").split()
-        try:
-            werte = tuple(float(t.replace(",", ".")) for t in teile)
-        except ValueError:
-            werte = ()
-        fehler = None
-        if len(werte) != anzahl or not all(math.isfinite(w) for w in werte):
-            fehler = (
-                "Bitte eine Zahl eingeben." if anzahl == 1 else f"Bitte {anzahl} Zahlen eingeben."
-            )
-        elif nicht_negativ and any(w < 0.0 for w in werte):
-            fehler = "Die Werte dürfen nicht negativ sein."
-        elif ungleich_null and not any(w != 0.0 for w in werte):
-            fehler = "Mindestens ein Wert muss von null verschieden sein."
-        if fehler is not None:
-            QtWidgets.QMessageBox.warning(self, uebersetze(titel), uebersetze(fehler))
-            return None
-        return werte
-
     def _markiermodus_geschuetzt(self) -> None:
         self._setze_markierung("geschuetzt")
 
@@ -4193,38 +4158,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         auswahlen = [s.auswahl for s in stellen]
         auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
         unter = dialog.unterart()
+        # Die Zahlen stehen im Dialog und sind dort geprüft (ungleich null, Feder nicht negativ).
         if art == "kraft" and unter == "druck":
-            werte = self._frage_nach_zahlen(
-                "Druck", "Druck in MPa (positiv drückt ins Bauteil):", 1, ungleich_null=True
-            )
-            if werte is None:
-                self._markieren_abgebrochen()
-                return
-            self._neue.append(("druck", name, auswahlen, werte[0]))
+            self._neue.append(("druck", name, auswahlen, dialog.druck_MPa()))
         elif art == "kraft" and unter == "moment":
-            werte = self._frage_nach_zahlen(
-                "Moment",
-                "Moment Mx, My, Mz in N mm, durch Leerzeichen getrennt:",
-                3,
-                ungleich_null=True,
-            )
-            if werte is None:
-                self._markieren_abgebrochen()
-                return
-            self._neue.append(("moment", name, auswahlen, werte))
+            self._neue.append(("moment", name, auswahlen, dialog.moment_Nmm()))
+        elif art == "kraft" and unter == "torsion":
+            self._neue.append(("torsion", name, auswahlen, dialog.torsion_Nmm()))
         elif art == "lager" and unter == "feder":
-            werte = self._frage_nach_zahlen(
-                "Federlager",
-                "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen, durch Leerzeichen "
-                "getrennt (null heißt: in der Richtung keine Feder):",
-                3,
-                nicht_negativ=True,
-                ungleich_null=True,
-            )
-            if werte is None:
-                self._markieren_abgebrochen()
-                return
-            self._neue.append(("feder", name, auswahlen, werte))
+            self._neue.append(("feder", name, auswahlen, dialog.steifigkeit_N_mm()))
         else:
             betrag = dialog.betrag_N()
             richtung = dialog.richtung()
@@ -4930,9 +4872,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )
-            elif art in ("druck", "moment"):
-                # Druck und Moment sind Arten der Last wie die Kraft: derselbe Lastfall (der
-                # höchste vorhandene), dieselbe Vereinigung der gesammelten Stellen.
+            elif art in ("druck", "moment", "torsion"):
+                # Druck, Moment und Torsion sind Arten der Last wie die Kraft: derselbe Lastfall
+                # (der höchste vorhandene), dieselbe Vereinigung der gesammelten Stellen. Eine
+                # Torsion bietet der Dialog nur auf genau einer Bohrung an.
                 auswahlen = _als_liste(eintrag[2])
                 kraefte.append(
                     KraftAngabe(
@@ -4944,6 +4887,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                             np.asarray(eintrag[3], dtype=float) if art == "moment" else np.zeros(3)
                         ),
                         druck_MPa=float(eintrag[3]) if art == "druck" else None,
+                        torsion_Nmm=float(eintrag[3]) if art == "torsion" else None,
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )
