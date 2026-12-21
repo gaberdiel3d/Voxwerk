@@ -21,6 +21,7 @@ auf `gleichmaessig`.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -46,6 +47,7 @@ from voxwerk.core.problem import (
     VOXELTEILER,
     DruckerVorgaben,
     Zielvorgabe,
+    gegenname,
     knappheitshinweis,
     mindestdicke_aus_wand,
     rechenhinweis,
@@ -128,6 +130,7 @@ FELDER_KRAFT = (
     "torsion_Nmm",
     "moment_Nmm",
     "verteilung",
+    "gegenanteil",
 )
 FELDER_GESCHUETZT = ("name", "auswahl")
 
@@ -607,11 +610,60 @@ class KraftAngabe:
     """Weitere Flächen oder Bohrungen, auf die sich dieselbe Last verteilt (12.11.2026). Die Last
     gilt für die **Vereinigung** von `auswahl` und diesen; verteilt wird statisch nach Fläche (auf
     dem Voxelgitter gleich je Knoten, am Netz gleichmäßig über die Randfacetten)."""
+    gegenanteil: float | None = None
+    """Die Last wirkt auch umgekehrt, mit diesem Anteil ihrer Größe (1: gleich groß). Daraus
+    entsteht ein eigener Lastfall (`wirkende_kraefte`); `None`: nur in die angegebene Richtung."""
 
     @property
     def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
         """Alle Auswahlen dieser Kraft, die erste zuerst."""
         return (self.auswahl, *self.weitere_auswahlen)
+
+
+def gegenlastfaelle(konfiguration) -> dict[int, int]:
+    """Je Lastfall mit einer Last in beide Richtungen die Nummer seines Gegenlastfalls.
+
+    Die Gegenlastfälle stehen hinter den angelegten; deren Nummern ändern sich nicht.
+    """
+    betroffen = sorted(
+        {k.lastfall for k in konfiguration.kraefte if getattr(k, "gegenanteil", None) is not None}
+    )
+    anfang = max((k.lastfall for k in konfiguration.kraefte), default=0) + 1
+    return {nummer: anfang + i for i, nummer in enumerate(betroffen)}
+
+
+def wirkende_kraefte(konfiguration) -> tuple[KraftAngabe, ...]:
+    """Alle Kräfte, mit denen gerechnet wird: die angelegten, dann die der Gegenlastfälle.
+
+    Im Gegenlastfall stehen alle Lasten des ursprünglichen Lastfalls; die mit `gegenanteil` wirken
+    umgekehrt, die anderen unverändert (Konzept, "Lasten in beide Richtungen"). Voxelmodell und
+    Netz nehmen die Lasten von hier, damit beide dieselben Fälle rechnen.
+    """
+    gegen = gegenlastfaelle(konfiguration)
+    dazu = []
+    for k in konfiguration.kraefte:
+        if k.lastfall not in gegen:
+            continue
+        neu = replace(k, lastfall=gegen[k.lastfall], gegenanteil=None)
+        if k.gegenanteil is not None:
+            f = -float(k.gegenanteil)
+            neu = replace(
+                neu,
+                kraft_N=f * np.asarray(k.kraft_N, dtype=np.float64) + 0.0,
+                moment_Nmm=f * np.asarray(k.moment_Nmm, dtype=np.float64) + 0.0,
+                druck_MPa=None if k.druck_MPa is None else f * k.druck_MPa,
+                torsion_Nmm=None if k.torsion_Nmm is None else f * k.torsion_Nmm,
+            )
+        dazu.append(neu)
+    return (*konfiguration.kraefte, *dazu)
+
+
+def lastfallname(konfiguration, nummer: int) -> str:
+    """Wie der Lastfall in Meldungen und Berichten heißt: `2` oder `2 (Gegenrichtung)`."""
+    for ursprung, gegen in gegenlastfaelle(konfiguration).items():
+        if gegen == nummer:
+            return gegenname(ursprung)
+    return str(nummer)
 
 
 def auswahlen_von(eintrag) -> tuple[AuswahlAngabe, ...]:
@@ -718,7 +770,7 @@ class Konfiguration:
 
     @property
     def lastfaelle(self) -> tuple[int, ...]:
-        """Die vorkommenden Lastfallnummern, aufsteigend."""
+        """Die angelegten Lastfallnummern, aufsteigend (ohne die Gegenlastfälle)."""
         return tuple(sorted({k.lastfall for k in self.kraefte}))
 
     def gewaehlte_bettflaeche(self) -> Bettflaeche | None:
@@ -1235,6 +1287,15 @@ def _lies_lasten(
                 "verteilt eine Kraft auf eine Bohrungswand; für einen Flächendruck gilt die "
                 "gleichmäßige Verteilung."
             )
+        gegenanteil = None
+        if "gegenanteil" in eintrag:
+            gegenanteil = zahl(eintrag, "gegenanteil", stelle)
+            if not math.isfinite(gegenanteil) or gegenanteil <= 0.0:
+                raise ValueError(
+                    f"Das Feld 'gegenanteil' in {stelle} muss größer als null sein, angegeben ist "
+                    f"{gegenanteil:g}. Es nennt die Größe der Last in Gegenrichtung als Anteil "
+                    "(1 heißt gleich groß); wirkt sie nur in eine Richtung, das Feld weglassen."
+                )
         kraefte.append(
             KraftAngabe(
                 name=name,
@@ -1247,6 +1308,7 @@ def _lies_lasten(
                 torsion_Nmm=torsion,
                 druck_MPa=druck,
                 weitere_auswahlen=auswahlen[1:],
+                gegenanteil=gegenanteil,
             )
         )
     if not kraefte:

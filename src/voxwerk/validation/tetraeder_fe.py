@@ -25,7 +25,7 @@ Optimierung und Nachweis".
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -36,7 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     # hier oben haette das zunichtegemacht.
     from skfem import Basis, FacetBasis
 
-from voxwerk.fem.lasten import Vektor3
+from voxwerk.fem.lasten import Vektor3, vielfache_lasten
 from voxwerk.fem.loeser import STANDARD_TOLERANZ
 
 # Voigt-Reihenfolge des Projekts. Die Eintraege 3 bis 5 sind Schubanteile und
@@ -1118,6 +1118,35 @@ def loese_tetraeder_mehrere(
             f"Es braucht je Lastfall einen Startvektor oder None: {len(fs)} Lastfälle, "
             f"{len(starts)} Startvektoren."
         )
+    vielfache = vielfache_lasten(fs)
+    if any(v is not None for v in vielfache):
+        # Der Gegenlastfall einer Last in beide Richtungen: dieselbe Lösung mal Faktor.
+        eigene = [i for i, v in enumerate(vielfache) if v is None]
+        geloest = loese_tetraeder_mehrere(
+            basis,
+            c_matrix,
+            gesperrte_dofs,
+            [fs[i] for i in eigene],
+            loeser=loeser,
+            federn=federn,
+            schraeg=schraeg,
+            reaktionspunkte=reaktionspunkte,
+            starts=None if starts is None else [starts[i] for i in eigene],
+            toleranz=toleranz,
+            vorrat=vorrat,
+        )
+        je_fall = dict(zip(eigene, geloest, strict=True))
+        for i, v in enumerate(vielfache):
+            if v is None:
+                continue
+            quelle, faktor = je_fall[v[0]], v[1]
+            je_fall[i] = replace(
+                quelle,
+                verschiebung=faktor * quelle.verschiebung,
+                nachgiebigkeit=faktor**2 * quelle.nachgiebigkeit,
+                reaktion=None if quelle.reaktion is None else faktor * quelle.reaktion,
+            )
+        return [je_fall[i] for i in range(len(fs))]
     if toleranz is None:
         toleranz = ITERATIV_TOLERANZ
     elif not np.isfinite(toleranz) or toleranz <= 0.0:

@@ -80,6 +80,9 @@ class _Neu:
     def lastfall(self):
         return 1
 
+    def gegenanteil(self):
+        return None
+
     def richtungen(self):
         return ("x", "y", "z")
 
@@ -145,6 +148,9 @@ class _Bearbeiten:
 
     def lastfall(self):
         return _Bearbeiten.antwort.get("lastfall", self._rahmen.lastfall)
+
+    def gegenanteil(self):
+        return None
 
     def richtungen(self):
         return _Bearbeiten.antwort.get("richtungen", self._vor.richtungen)

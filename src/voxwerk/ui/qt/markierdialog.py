@@ -162,6 +162,8 @@ class Vorbelegung:
     (drei Zahlen)."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei einem Lager: die gesperrten Richtungen."""
+    gegenanteil: float | None = None
+    """Nur bei einer Last: ihre Größe in Gegenrichtung als Anteil; `None`: nur eine Richtung."""
     offset_aenderbar: bool = True
     """`False`, wenn der Offset hier nicht änderbar ist (mehrere Zonen, unbekannte Form)."""
 
@@ -304,6 +306,11 @@ class MarkierDialog(QtWidgets.QDialog):
         self._torsion: EinheitenFeld | None = None
         self._federfelder: list[QtWidgets.QDoubleSpinBox] = []
         self._richtungen: dict[str, QtWidgets.QCheckBox] = {}
+        self._gegen: QtWidgets.QCheckBox | None = None
+        self._gegenwert: EinheitenFeld | None = None
+        self._gegenprozent: QtWidgets.QDoubleSpinBox | None = None
+        self._gegenanteil = 1.0
+        """Größe in Gegenrichtung als Anteil, ungerundet; die Felder zeigen nur ihre Stellen."""
         if self._unterart == "druck":
             self._druck = EinheitenFeld(
                 "spannung", einheiten.einheit("spannung"), DRUCK_AUFLOESUNG_MPA, -1e6, 1e6
@@ -378,11 +385,12 @@ class MarkierDialog(QtWidgets.QDialog):
             self._lastfall.setToolTip(
                 uebersetze(
                     "Lasten mit derselben Nummer wirken gleichzeitig. Eine andere Nummer ist ein "
-                    "eigener Fall, zum Beispiel dieselbe Kraft in Gegenrichtung; das Bauteil muss "
+                    "eigener Fall, zum Beispiel eine Kraft von der Seite; das Bauteil muss "
                     "jeden Fall für sich aushalten."
                 )
             )
             maske.addRow(uebersetze("Lastfall"), self._lastfall)
+            self._baue_gegenrichtung(maske)
 
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
@@ -526,6 +534,98 @@ class MarkierDialog(QtWidgets.QDialog):
         """Der Lastfall einer Last (1 bei allem anderen)."""
         return 1 if self._lastfall is None else self._lastfall.value()
 
+    def gegenanteil(self) -> float | None:
+        """Die Größe der Last in Gegenrichtung als Anteil, `None` ohne den Haken."""
+        if self._gegen is None or not self._gegen.isChecked():
+            return None
+        return self._gegenanteil
+
+    def _baue_gegenrichtung(self, maske: QtWidgets.QFormLayout) -> None:
+        """Haken und Größe für eine Last, die in beide Richtungen wirkt (Nutzer, 21.12.2026).
+
+        Wert und Prozent sind gekoppelt; der Anteil bleibt, wenn sich die Last ändert.
+        """
+        vor = None if self._vor is None else self._vor.gegenanteil
+        self._gegen = QtWidgets.QCheckBox(uebersetze("wirkt in beide Richtungen"))
+        self._gegen.setToolTip(
+            uebersetze(
+                "Für Lasten, die mal drücken und mal ziehen. Voxwerk rechnet die umgekehrte Last "
+                "als eigenen Lastfall; das Bauteil muss beide aushalten. Lasten ohne den Haken "
+                "und das Eigengewicht bleiben darin, wie sie sind."
+            )
+        )
+        maske.addRow("", self._gegen)
+
+        groesse, aufloesung = {
+            "kraft": ("kraft", KRAFT_AUFLOESUNG_N),
+            "druck": ("spannung", DRUCK_AUFLOESUNG_MPA),
+        }.get(self._unterart, ("moment", MOMENT_AUFLOESUNG_NMM))
+        self._gegenwert = EinheitenFeld(
+            groesse, self._einheiten.einheit(groesse), aufloesung, 0.0, 1e9
+        )
+        self._gegenprozent = QtWidgets.QDoubleSpinBox()
+        self._gegenprozent.setRange(0.0, 1e6)
+        self._gegenprozent.setDecimals(1)
+        self._gegenprozent.setSuffix(" %")
+        self._gegenprozent.setKeyboardTracking(False)
+        zeile = QtWidgets.QWidget()
+        reihe = QtWidgets.QHBoxLayout(zeile)
+        reihe.setContentsMargins(0, 0, 0, 0)
+        for feld in (self._gegenwert, self._gegenprozent):
+            feld.setToolTip(
+                uebersetze(
+                    "Wie groß die Last in Gegenrichtung ist. 100 % heißt gleich groß; drückt sie "
+                    "zum Beispiel mit 100 N und zieht nur mit 40 N, trage 40 N ein."
+                )
+            )
+            reihe.addWidget(feld)
+        maske.addRow(uebersetze("Gegenrichtung"), zeile)
+        self._gegenzeile = zeile
+
+        self._gegen.setChecked(vor is not None)
+        self._gegenanteil = 1.0 if vor is None else float(vor)
+        maske.setRowVisible(zeile, vor is not None)
+        self._zeige_gegenrichtung()
+        self._gegen.toggled.connect(self._gegen_geschaltet)
+        self._gegenwert.valueChanged.connect(self._gegenwert_getippt)
+        self._gegenprozent.valueChanged.connect(self._gegenprozent_getippt)
+
+    def _lastgroesse(self) -> float:
+        """Der Betrag der Last, auf den sich die Prozente beziehen (interne Einheit)."""
+        werte = {
+            "kraft": self.betrag_N,
+            "druck": self.druck_MPa,
+            "moment": self.moment_Nmm,
+            "torsion": self.torsion_Nmm,
+        }[self._unterart]()
+        return float(np.linalg.norm(np.atleast_1d(np.asarray(werte, dtype=float))))
+
+    def _zeige_gegenrichtung(self) -> None:
+        if self._gegenwert is None or self._gegenprozent is None:
+            return
+        groesse = self._lastgroesse()
+        self._gegenwert.setEnabled(groesse > 0.0)
+        self._setze_still(self._gegenprozent, 100.0 * self._gegenanteil)
+        self._gegenwert.blockSignals(True)
+        self._gegenwert.setze_intern(self._gegenanteil * groesse)
+        self._gegenwert.blockSignals(False)
+
+    def _gegen_geschaltet(self, an: bool) -> None:
+        self._maske.setRowVisible(self._gegenzeile, an)
+        self.adjustSize()
+        self._melde()
+
+    def _gegenwert_getippt(self, *_wert) -> None:
+        assert self._gegenwert is not None
+        groesse = self._lastgroesse()
+        if groesse > 0.0:
+            self._gegenanteil = self._gegenwert.intern() / groesse
+        self._melde()
+
+    def _gegenprozent_getippt(self, prozent: float) -> None:
+        self._gegenanteil = float(prozent) / 100.0
+        self._melde()
+
     def _momentfeld(self, wert: float) -> EinheitenFeld:
         feld = EinheitenFeld(
             "moment", self._einheiten.einheit("moment"), MOMENT_AUFLOESUNG_NMM, -1e9, 1e9
@@ -637,6 +737,7 @@ class MarkierDialog(QtWidgets.QDialog):
         self._drehung.valueChanged.connect(self._drehung_getippt)
 
     def _melde(self, *_wert) -> None:
+        self._zeige_gegenrichtung()
         if self.vorschau is not None:
             self.vorschau()
 
@@ -722,6 +823,8 @@ class MarkierDialog(QtWidgets.QDialog):
             return "Der Druck muss von null verschieden sein."
         if art == "torsion" and self.torsion_Nmm() == 0.0:
             return "Die Torsion muss von null verschieden sein."
+        if self.gegenanteil() == 0.0:
+            return "Die Größe in Gegenrichtung muss größer als null sein."
         werte = self.moment_Nmm() if art == "moment" else self.steifigkeit_N_mm()
         if art == "lager" and not self.richtungen():
             return "Ein Lager muss mindestens eine Richtung sperren."

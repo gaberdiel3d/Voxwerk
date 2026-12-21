@@ -273,8 +273,89 @@ class TestEingaben:
         )
         aufgabe = SimpleNamespace(
             gitter=SimpleNamespace(h_mm=0.25),
-            lastfaelle=[SimpleNamespace(nummer=1, kraft_N=feld.ravel())],
+            lastfaelle=[SimpleNamespace(nummer=1, kraft_N=feld.ravel(), gegen_zu=None)],
         )
-        monkeypatch.setattr(szene, "drehpfeil", lambda _m, e, _r: ("dreh", tuple(np.round(e, 6))))
+        monkeypatch.setattr(
+            szene, "drehpfeil", lambda _m, e, _r, _b: ("dreh", tuple(np.round(e, 6)))
+        )
         assert szene._zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=False) == 1
         assert gezeichnet == {"kraft1_0": ("dreh", (0.0, 0.0, 1.0))}
+
+
+class TestGegenrichtung:
+    """Eine Last, die in beide Richtungen wirkt, auch verschieden stark (Nutzer, 21.12.2026)."""
+
+    def test_ohne_haken_bleibt_es_bei_einer_richtung(self, fenster, monkeypatch):  # noqa: F811
+        def tun(dialog, _bild):
+            assert not dialog._gegen.isChecked()
+            assert not dialog._maske.isRowVisible(dialog._gegenzeile)
+
+        fenster._markiermodus_kraft()
+        _klicke(fenster, monkeypatch, OBEN, tun)
+        assert fenster.aktuelle_konfiguration().kraefte[0].gegenanteil is None
+
+    def test_wert_und_prozent_sind_gekoppelt(self, fenster, monkeypatch):  # noqa: F811
+        def tun(dialog, _bild):
+            dialog._betrag.setze_intern(120.0)
+            einfach = fenster.ansicht.actors["kraftpfeil_0_0"].mapper.dataset.n_points
+            dialog._gegen.setChecked(True)
+            assert fenster.ansicht.actors["kraftpfeil_0_0"].mapper.dataset.n_points > einfach
+            assert dialog._maske.isRowVisible(dialog._gegenzeile)
+            dialog._betrag.setValue(120.0)
+            assert dialog._gegenwert.intern() == pytest.approx(120.0)
+            dialog._gegenwert.setValue(40.0)
+            assert dialog._gegenprozent.value() == pytest.approx(33.3)
+            dialog._betrag.setValue(240.0)  # der Anteil bleibt, ohne Rundung
+            assert dialog._gegenwert.intern() == pytest.approx(80.0)
+
+        fenster._markiermodus_kraft()
+        _klicke(fenster, monkeypatch, OBEN, tun)
+        assert fenster.aktuelle_konfiguration().kraefte[0].gegenanteil == pytest.approx(1 / 3)
+
+    @pytest.mark.parametrize("unterart", ["druck", "moment"])
+    def test_auch_bei_druck_und_moment(self, fenster, monkeypatch, unterart):  # noqa: F811
+        def tun(dialog, _bild):
+            assert not dialog._gegenwert.isEnabled()  # noch null: worauf bezöge sich der Wert
+            feld = dialog._druck if unterart == "druck" else dialog._momentfelder[2]
+            feld.setze_intern(5.0)
+            dialog._gegen.setChecked(True)
+            dialog._gegenprozent.setValue(50.0)
+            assert dialog._gegenwert.isEnabled()
+            assert dialog._gegenwert.intern() == pytest.approx(2.5)
+
+        getattr(fenster, f"_markiermodus_{unterart}")()
+        _klicke(fenster, monkeypatch, OBEN, tun)
+        assert fenster.aktuelle_konfiguration().kraefte[0].gegenanteil == pytest.approx(0.5)
+
+    def test_null_in_gegenrichtung_wird_erklaert(self, fenster, monkeypatch):  # noqa: F811
+        def tun(dialog, _bild):
+            dialog._gegen.setChecked(True)
+            dialog._gegenprozent.setValue(0.0)
+            assert "Gegenrichtung" in dialog._fehlende_zahl()
+            dialog._gegen.setChecked(False)
+            assert dialog._fehlende_zahl() is None
+
+        fenster._markiermodus_kraft()
+        _klicke(fenster, monkeypatch, OBEN, tun)
+
+    def test_die_liste_behaelt_die_gegenrichtung(self, fenster, monkeypatch):  # noqa: F811
+        from voxwerk.ui.lasten import uebernimm, zeilen_aus
+
+        def tun(dialog, _bild):
+            dialog._gegen.setChecked(True)
+
+        fenster._markiermodus_kraft()
+        _klicke(fenster, monkeypatch, OBEN, tun)
+        k = fenster.aktuelle_konfiguration()
+        assert uebernimm(k, zeilen_aus(k)).kraefte[0].gegenanteil == 1.0
+
+    def test_doppelpfeile_haben_zwei_spitzen(self):
+        from voxwerk.ui.qt.szene import drehpfeil, lastpfeil
+
+        e = np.array([0.0, 0.0, -1.0])
+        for beide in (False, True):
+            netz = lastpfeil(np.zeros(3), e, 10.0, beide)
+            np.testing.assert_allclose(netz.bounds[4:], [0.0, 10.0], atol=1e-6)
+        assert (
+            drehpfeil(np.zeros(3), e, 5.0, True).n_points > drehpfeil(np.zeros(3), e, 5.0).n_points
+        )

@@ -388,6 +388,12 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
             "Voxelmodell; **entschieden wird am Netz** -- das ist, was gefertigt wird",
         )
     )
+    je_lastfall = nachweis.auslastung_je_lastfall
+    if any(name.endswith(")") for name, _ in je_lastfall):
+        abschnitt.zeilen.extend(
+            Zeile(f"Auslastung im Lastfall {name}", _zahl(wert, 4), "")
+            for name, wert in je_lastfall
+        )
     abschnitt.zeilen.append(
         Zeile(
             "Netz",
@@ -1153,6 +1159,15 @@ def baue_bericht(
                 f"{_zahl(hoch, 3)} (hoher); Sicherheitsfaktor eingerechnet",
             )
         )
+        from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE
+
+        mittlere = [b for b in festigkeitspruefung.befunde if b.stufe == ENTSCHEIDENDE_STUFE]
+        if any(b.gegen_zu is not None for b in mittlere):
+            # Eine Last in beide Richtungen: Beide müssen halten, also stehen beide da.
+            festigkeit.zeilen.extend(
+                Zeile(f"Auslastung im Lastfall {b.lastfallname}", _zahl(b.wert, 3), "")
+                for b in mittlere
+            )
         x, y, z = schlimm.spitze.ort_mm
         # **Eine Auskunft, keine Entscheidung.** Das Konzept laesst eine
         # Wechselwirkung erst zu, "wenn Messungen des Nutzers eine
@@ -1172,7 +1187,7 @@ def baue_bericht(
         festigkeit.zeilen.append(
             Zeile(
                 "höchste Auslastung",
-                f"Lastfall {schlimm.lastfall}, Element {schlimm.spitze.element}",
+                f"Lastfall {schlimm.lastfallname}, Element {schlimm.spitze.element}",
                 f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm",
             )
         )

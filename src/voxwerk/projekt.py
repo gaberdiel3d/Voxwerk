@@ -467,6 +467,22 @@ def _strebenvorgabe(aufgabe) -> tuple[float, float] | None:
     return winkel, dicke.wert
 
 
+def lastgroesse(kraft) -> str:
+    """Was eine Last ausübt, für die Kurzfassung: Kraft, Druck, Moment, Torsion, Gegenrichtung."""
+    teile = []
+    if np.any(kraft.kraft_N):
+        teile.append(f"{float(np.linalg.norm(kraft.kraft_N)):g} N")
+    if kraft.druck_MPa:
+        teile.append(f"{kraft.druck_MPa:g} MPa")
+    if np.any(kraft.moment_Nmm):
+        teile.append(f"{float(np.linalg.norm(kraft.moment_Nmm)):g} N·mm")
+    if kraft.torsion_Nmm:
+        teile.append(f"{kraft.torsion_Nmm:g} N·mm")
+    if kraft.gegenanteil is not None:
+        teile.append(f"in Gegenrichtung {100.0 * kraft.gegenanteil:g} %")
+    return ", ".join(teile)
+
+
 def _auswahlpunkte(konfiguration, system) -> list[tuple[str, np.ndarray]]:
     """Name und Mittelpunkt (Druckkoordinaten) jeder Lager-, Kraft- und Schutzauswahl mit einem
     Mittelpunkt (Zylinder, Hohlzylinder, Kegel, Hohlkegel, Quader); für `lose_teile_hinweise`."""
@@ -763,8 +779,7 @@ def _schreibe_kurzbericht(
         mindestdicke_mm=gefordert,
         schwebende_zonen=schwebende_zonen(warnungen),
         lasten=tuple(
-            f"{k.name} (Lastfall {k.lastfall}): {float(np.linalg.norm(k.kraft_N)):g} N"
-            for k in konfiguration.kraefte
+            f"{k.name} (Lastfall {k.lastfall}): {lastgroesse(k)}" for k in konfiguration.kraefte
         ),
         lager=tuple(f"{g.name}: {', '.join(g.richtungen)} gesperrt" for g in konfiguration.lager),
     )
@@ -2020,7 +2035,7 @@ def rechne_projekt(
         )
         melde(f"  {begruendung}")
         melde(
-            f"  höchste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
+            f"  höchste Auslastung im Lastfall {festigkeit.schlimmster.lastfallname}, "
             f"{'Kriterium' if aufgabe.material.festigkeit.von_mises else 'führende Mode'}: "
             f"{MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
         )

@@ -35,6 +35,7 @@ from voxwerk.fem.kontakt import (
     gleiche_aus,
     kontaktzustand,
 )
+from voxwerk.fem.lasten import vielfache_lasten
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, STANDARD_TOLERANZ, Loeser, waehle_loeser
 from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
 from voxwerk.fem.schraeg import (
@@ -838,9 +839,15 @@ class FEOperator:
             return self._loese_mit_kontakt(skalierung, vektoren, verfahren, starts, toleranz)
         k = self.matrix_zum_loesen(skalierung, verfahren)
         loeser = self.faktorisieren(k, verfahren, toleranz, skalierung=skalierung)
-        if starts is None:
-            return [loeser.solve(f) for f in vektoren]
-        return [loeser.solve(f, s) for f, s in zip(vektoren, starts, strict=True)]
+        loesungen: list[np.ndarray] = []
+        for i, vielfaches in enumerate(vielfache_lasten(vektoren)):
+            if vielfaches is not None:
+                loesungen.append(vielfaches[1] * loesungen[vielfaches[0]])
+            elif starts is None:
+                loesungen.append(loeser.solve(vektoren[i]))
+            else:
+                loesungen.append(loeser.solve(vektoren[i], starts[i]))
+        return loesungen
 
     @property
     def kontakt(self) -> Bolzenkontakt | None:

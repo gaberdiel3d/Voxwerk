@@ -580,6 +580,37 @@ def knotenkraefte(
     return ergebnis
 
 
+VIELFACHES_TOLERANZ = 1e-13
+"""Ab welcher Abweichung (relativ zum größten Eintrag) zwei Lasten nicht mehr als Vielfache gelten:
+knapp über der Rundung eines Produkts, weit unter jeder Lösertoleranz."""
+
+
+def vielfache_lasten(kraefte: Sequence[np.ndarray]) -> list[tuple[int, float] | None]:
+    """Welche Lastvektoren ein Vielfaches eines früheren sind: (dessen Nummer, Faktor) oder None.
+
+    Ohne Bolzenkontakt ist das Modell linear: Zur Last `f * F` gehört die Verschiebung `f * u`. Der
+    Gegenlastfall einer Last ohne weitere, gleichbleibende Lasten braucht deshalb keine Lösung.
+    """
+    aus: list[tuple[int, float] | None] = []
+    for j, kraft in enumerate(kraefte):
+        treffer = None
+        hoechster = float(np.max(np.abs(kraft), initial=0.0))
+        for i in range(j):
+            if aus[i] is not None or hoechster == 0.0:
+                continue
+            stelle = int(np.argmax(np.abs(kraefte[i])))
+            if kraefte[i][stelle] == 0.0:
+                continue
+            faktor = float(kraft[stelle] / kraefte[i][stelle])
+            if faktor and np.max(np.abs(kraft - faktor * kraefte[i])) <= (
+                VIELFACHES_TOLERANZ * hoechster
+            ):
+                treffer = (i, faktor)
+                break
+        aus.append(treffer)
+    return aus
+
+
 def in_kraftvektor(
     ndof: int, knoten: np.ndarray, kraefte: np.ndarray, vorhanden: np.ndarray | None = None
 ) -> np.ndarray:

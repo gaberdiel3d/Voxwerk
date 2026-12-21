@@ -357,6 +357,8 @@ class Netznachweis:
     """
     iterationen: int | None = None
     """CG-Schritte des iterativen Lösers, bei mehreren Lastfällen der größte Wert."""
+    auslastung_je_lastfall: tuple[tuple[str, float], ...] = ()
+    """Name (`lastfallname`) und Auslastung je Lastfall, in der Reihenfolge der Nummern."""
     residuum: float | None = None
     """Echtes relatives Restresiduum des iterativen Lösers, der größte Wert."""
 
@@ -441,7 +443,7 @@ def randbedingungen_am_netz(
             trifft. Dann ist der Nachweis nicht zu rechnen -- und das ist
             ein Befund über das Bauteil, kein Fehler des Werkzeugs.
     """
-    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.config.lesen import auswahlen_von, gegenlastfaelle, wirkende_kraefte
     from voxwerk.fem.lasten import wirkendes_moment
     from voxwerk.geometry_in.aufbau import (
         _flaechenauswahl,
@@ -485,7 +487,7 @@ def randbedingungen_am_netz(
         gesperrt.extend(3 * treffer + achse for achse in druckachsen(system, angabe.richtungen))
 
     lasten: dict[int, np.ndarray] = {}
-    for angabe in konfiguration.kraefte:
+    for angabe in wirkende_kraefte(konfiguration):
         # Mehrere Auswahlen: gleichmaessig ueber die Vereinigung der Randfacetten (statisch nach
         # Flaeche); eine Facette in zwei Auswahlen zaehlt einmal.
         facettenlisten = []
@@ -538,27 +540,40 @@ def randbedingungen_am_netz(
         )
         lasten[angabe.lastfall] = lasten.get(angabe.lastfall, 0.0) + vektor
 
+    gegen = gegenlastfaelle(konfiguration)
+
+    def volumenlast_dazu(lastfall: int, vektor: np.ndarray) -> None:
+        # Der Gegenlastfall bekommt dieselbe, wie im Voxelmodell (`geometry_in/aufbau`).
+        for nummer in (lastfall, *([gegen[lastfall]] if lastfall in gegen else [])):
+            lasten[nummer] = lasten.get(nummer, 0.0) + vektor
+
     if konfiguration.schwerkraft is not None:
         from voxwerk.validation.tetraeder_fe import schwerkraft_last
 
         sw = konfiguration.schwerkraft
-        lasten[sw.lastfall] = lasten.get(sw.lastfall, 0.0) + schwerkraft_last(
-            basis,
-            konfiguration.material.dichte_t_mm3,
-            system.richtung_hin(sw.richtung),
-            sw.beschleunigung_m_s2,
+        volumenlast_dazu(
+            sw.lastfall,
+            schwerkraft_last(
+                basis,
+                konfiguration.material.dichte_t_mm3,
+                system.richtung_hin(sw.richtung),
+                sw.beschleunigung_m_s2,
+            ),
         )
 
     fl = getattr(konfiguration, "fliehkraft", None)
     if fl is not None:
         from voxwerk.validation.tetraeder_fe import fliehkraft_last
 
-        lasten[fl.lastfall] = lasten.get(fl.lastfall, 0.0) + fliehkraft_last(
-            basis,
-            konfiguration.material.dichte_t_mm3,
-            system.punkt_hin(fl.achse_punkt_mm),
-            system.richtung_hin(fl.achse_richtung),
-            fl.drehzahl_U_min,
+        volumenlast_dazu(
+            fl.lastfall,
+            fliehkraft_last(
+                basis,
+                konfiguration.material.dichte_t_mm3,
+                system.punkt_hin(fl.achse_punkt_mm),
+                system.richtung_hin(fl.achse_richtung),
+                fl.drehzahl_U_min,
+            ),
         )
 
     bolzen = any(g.ist_bolzenlager for g in konfiguration.lager)
@@ -1103,6 +1118,7 @@ def nachweis_am_netz(
     if netzhinweis:
         sag(f"  {netzhinweis}")
 
+    from voxwerk.config.lesen import lastfallname
     from voxwerk.material import steifigkeit
     from voxwerk.strength.spannungsbild import von_mises
     from voxwerk.strength.versagen import auslastung
@@ -1137,6 +1153,8 @@ def nachweis_am_netz(
 
     c = steifigkeit(aufgabe.material.steifigkeit)
     gewichte = {k.lastfall: 1.0 for k in konfiguration.kraefte}
+    namen = {n: lastfallname(konfiguration, n) for n in lasten}
+    je_lastfall: list[tuple[str, float]] = []
 
     nachgiebigkeit = 0.0
     hoechste = 0.0
@@ -1178,11 +1196,11 @@ def nachweis_am_netz(
             )
             ergebnisse = [e for e, _, _ in mit_zahl]
             for n, (_, zahl, zug) in zip(nummern, mit_zahl, strict=True):
-                sag(f"  Lastfall {n}: Bolzenkontakt nach {zahl} Lösungen in Ruhe")
+                sag(f"  Lastfall {namen[n]}: Bolzenkontakt nach {zahl} Lösungen in Ruhe")
                 if zug > 0.0:
                     sag(
-                        f"  Lastfall {n}: Am Bolzen bleiben {zug:.3g} N Zug stehen; ohne sie "
-                        "wäre das Bauteil frei beweglich (Lager prüfen)."
+                        f"  Lastfall {namen[n]}: Am Bolzen bleiben {zug:.3g} N Zug stehen; "
+                        "ohne sie wäre das Bauteil frei beweglich (Lager prüfen)."
                     )
         for nummer, ergebnis in zip(nummern, ergebnisse, strict=True):
             verfahren.add(ergebnis.loeser)
@@ -1195,7 +1213,7 @@ def nachweis_am_netz(
                 if ergebnis.iterationen is None
                 else f", {ergebnis.iterationen} Iterationen, Restresiduum {ergebnis.residuum:.1e}"
             )
-            sag(f"  Lastfall {nummer}: Löser {ergebnis.loeser}{zusatz}")
+            sag(f"  Lastfall {namen[nummer]}: Löser {ergebnis.loeser}{zusatz}")
             nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
 
             # Spannung an den Ecken (P2: Dehnung im Element linear, also exakt); ihr Mittel ist
@@ -1229,7 +1247,8 @@ def nachweis_am_netz(
             je_knoten = auslastung(festigkeit_netz.knotenmittel(basis, ecken), aufgabe.material)
             dieser = float(np.max(je_knoten[am_knoten]))
             hoechste = max(hoechste, dieser)
-            sag(f"  Lastfall {nummer}: Auslastung {dieser:.4f} am Netz")
+            sag(f"  Lastfall {namen[nummer]}: Auslastung {dieser:.4f} am Netz")
+            je_lastfall.append((namen[nummer], dieser))
     except (ValueError, RuntimeError) as fehler:
         return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
 
@@ -1239,6 +1258,7 @@ def nachweis_am_netz(
         nachgiebigkeit_netz=float(nachgiebigkeit),
         auslastung_voxel=_oder_none(auslastung_voxel),
         auslastung_netz=hoechste,
+        auslastung_je_lastfall=tuple(je_lastfall),
         tetraeder=int(len(tetraeder)),
         freiheitsgrade=int(basis.N),
         elementgroesse_mm=groesse,

@@ -77,6 +77,7 @@ sind schlimmer als eine ungewohnte. Blau stößt sich weder am grünen
 Geschützt noch am roten Kraftpfeil (24.10.2026).
 """
 FARBE_KRAFT = "crimson"
+FARBE_DREHPFEIL = "#4a0410"  # dunkler: Er liegt flach über der rot markierten Fläche.
 FARBE_ERGEBNIS = "#ffc566"
 FARBE_ZONENKOERPER = "#555555"
 """Dunkelgrau: die aus dem STEP wieder eingefügten Zonenkörper (Nutzer, 09.11.2026)."""
@@ -997,8 +998,36 @@ def kraftpfeile(
     return stellen, (PFEILANTEIL if len(stellen) <= 1 else PFEILANTEIL_MEHRERE) * kante
 
 
-def drehpfeil(mitte: np.ndarray, moment: np.ndarray, radius: float):
-    """Ein Bogenpfeil um die Achse `moment`, im Drehsinn der Rechte-Hand-Regel."""
+def lastpfeil(spitze: np.ndarray, richtung: np.ndarray, laenge: float, beide: bool = False):
+    """Ein Pfeil, der in `spitze` endet; mit `beide` hat er auch am anderen Ende eine Spitze.
+
+    Der Doppelpfeil steht für eine Last in beide Richtungen, gleich groß gezeichnet: Die Pfeile
+    zeigen die Richtung, nicht den Betrag.
+    """
+    import pyvista as pv
+
+    if not beide:
+        return pv.Arrow(start=spitze - richtung * laenge, direction=richtung, scale=laenge)
+    mitte = spitze - 0.5 * laenge * richtung
+    haelften = [
+        pv.Arrow(
+            start=mitte,
+            direction=e,
+            scale=0.5 * laenge,
+            tip_length=0.5,
+            tip_radius=0.2,
+            shaft_radius=0.1,
+        )
+        for e in (richtung, -richtung)
+    ]
+    return haelften[0].merge(haelften[1]).extract_surface(algorithm="dataset_surface")
+
+
+def drehpfeil(mitte: np.ndarray, moment: np.ndarray, radius: float, beide: bool = False):
+    """Ein Bogenpfeil um die Achse `moment`, im Drehsinn der Rechte-Hand-Regel.
+
+    Mit `beide` hat er auch am Anfang eine Spitze (Last in beide Richtungen).
+    """
     import pyvista as pv
 
     e = np.asarray(moment, dtype=np.float64)
@@ -1017,7 +1046,18 @@ def drehpfeil(mitte: np.ndarray, moment: np.ndarray, radius: float):
         radius=0.2 * radius,
         resolution=24,
     )
-    return rohr.merge(spitze).extract_surface(algorithm="dataset_surface")
+    netz = rohr.merge(spitze)
+    if beide:  # am Anfang (0 Grad) zeigt die Bewegung in Richtung +v, die Umkehr also nach -v
+        netz = netz.merge(
+            pv.Cone(
+                center=bogen[0] - 0.2 * radius * v,
+                direction=-v,
+                height=0.5 * radius,
+                radius=0.2 * radius,
+                resolution=24,
+            )
+        )
+    return netz.extract_surface(algorithm="dataset_surface")
 
 
 def drehpfeile(system, punkte, kraefte, toleranz: float) -> list[tuple[int, int, object]]:
@@ -1034,6 +1074,7 @@ def drehpfeile(system, punkte, kraefte, toleranz: float) -> list[tuple[int, int,
     for nummer, angabe in enumerate(kraefte):
         if not (np.any(angabe.moment_Nmm) or angabe.torsion_Nmm):
             continue
+        beide = getattr(angabe, "gegenanteil", None) is not None
         for k, roh in enumerate(auswahlen_von(angabe)):
             auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
             achse = getattr(auswahl, "achse", None)
@@ -1062,7 +1103,7 @@ def drehpfeile(system, punkte, kraefte, toleranz: float) -> list[tuple[int, int,
                 n = np.asarray(normale, dtype=np.float64) / float(np.linalg.norm(normale))
                 quer_zu_n = float(np.sqrt(max(0.0, 1.0 - float(e @ n) ** 2)))
                 mitte = mitte + (0.25 + quer_zu_n) * radius * n
-            pfeile.append((nummer, k, drehpfeil(mitte, e, radius)))
+            pfeile.append((nummer, k, drehpfeil(mitte, e, radius, beide)))
     return pfeile
 
 
@@ -1078,8 +1119,6 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     man, wo die Last angreift, statt eines Pfeils, der im Bauteil
     steckt.
     """
-    import pyvista as pv
-
     # Eine gelöschte Kraft darf keinen Pfeil zurücklassen: erst alle alten wegnehmen.
     for alt in [n for n in list(ansicht.actors) if str(n).startswith("kraftpfeil_")]:
         ansicht.remove_actor(alt, render=False)
@@ -1088,7 +1127,12 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     stellen, laenge = kraftpfeile(system, punkte, konfiguration.kraefte, toleranz)
     for nummer, k, mitte, einheit in stellen:
         ansicht.add_mesh(
-            pv.Arrow(start=mitte - einheit * laenge, direction=einheit, scale=laenge),
+            lastpfeil(
+                mitte,
+                einheit,
+                laenge,
+                getattr(konfiguration.kraefte[nummer], "gegenanteil", None) is not None,
+            ),
             color=FARBE_KRAFT,
             name=f"kraftpfeil_{nummer}_{k}",
             pickable=False,
@@ -1096,7 +1140,7 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     bogen = drehpfeile(system, punkte, konfiguration.kraefte, toleranz)
     for nummer, k, netz in bogen:
         ansicht.add_mesh(
-            netz, color=FARBE_KRAFT, name=f"kraftpfeil_{nummer}_{k}_dreh", pickable=False
+            netz, color=FARBE_DREHPFEIL, name=f"kraftpfeil_{nummer}_{k}_dreh", pickable=False
         )
     return len(stellen) + len(bogen)
 
@@ -1399,9 +1443,17 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
     abstand_gruppe = GRUPPENABSTAND * float(aufgabe.gitter.h_mm)
 
     # Zuerst alle Stellen sammeln: Die Pfeilgröße hängt davon ab, wie viele es sind.
-    pfeile: list[tuple[int, int, np.ndarray, np.ndarray, np.ndarray]] = []
+    pfeile: list[tuple[int, int, np.ndarray, np.ndarray, bool]] = []
+    gegen = {f.gegen_zu: f for f in aufgabe.lastfaelle if f.gegen_zu is not None}
     for lastfall in aufgabe.lastfaelle:
+        if lastfall.gegen_zu is not None:
+            continue  # steht als zweite Spitze am Pfeil seines Lastfalls
         kraft = np.asarray(lastfall.kraft_N, dtype=np.float64).reshape(-1, 3)
+        zurueck = (
+            np.asarray(gegen[lastfall.nummer].kraft_N, dtype=np.float64).reshape(-1, 3)
+            if lastfall.nummer in gegen
+            else None
+        )
         betrag = np.linalg.norm(kraft, axis=1)
         traeger = np.flatnonzero(betrag > 0.0)
         if traeger.size == 0:
@@ -1419,6 +1471,9 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
                 orte = knoten[knoten_gruppe]
                 mitte = orte.mean(axis=0)
                 moment = np.cross(orte - mitte, kraft[knoten_gruppe]).sum(axis=0)
+                beide = zurueck is not None and bool(
+                    np.cross(orte - mitte, zurueck[knoten_gruppe]).sum(axis=0) @ moment < 0.0
+                )
                 if np.linalg.norm(moment) > 0.0:
                     e = moment / np.linalg.norm(moment)
                     hoehe = (orte - mitte) @ e
@@ -1427,18 +1482,17 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
                         0.35 * PFEILANTEIL * kante, min(1.3 * float(quer), PFEILANTEIL * kante)
                     )
                     ansicht.add_mesh(
-                        drehpfeil(mitte + (hoehe.max() + 0.1 * radius) * e, e, radius),
+                        drehpfeil(mitte + (hoehe.max() + 0.1 * radius) * e, e, radius, beide),
                         color=FARBE_KRAFT,
                         name=f"kraft{lastfall.nummer}_{nummer}",
                     )
                     gezeigt += 1
                 continue
-            pfeile.append(
-                (lastfall.nummer, nummer, knoten[knoten_gruppe], gesamt / laenge, knoten_gruppe)
-            )
+            beide = zurueck is not None and bool(zurueck[knoten_gruppe].sum(axis=0) @ gesamt < 0.0)
+            pfeile.append((lastfall.nummer, nummer, knoten[knoten_gruppe], gesamt / laenge, beide))
 
     anteil = PFEILANTEIL if len(pfeile) <= 1 else PFEILANTEIL_MEHRERE
-    for lastnummer, nummer, orte, richtung, _gruppe in pfeile:
+    for lastnummer, nummer, orte, richtung, beide in pfeile:
         # **Richtung, nicht Betrag.** Eine Laenge nach Kraftbetrag macht
         # kleine Lasten unsichtbar und grosse unuebersichtlich; die Betraege
         # stehen im Dialog und im Bericht.
@@ -1453,11 +1507,7 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
         # Eine Bohrung ist länglich (Länge größer als Durchmesser): Der Pfeil liegt am Rand der
         # Bohrung, auf der oberen Stirnseite, damit er nicht im Bohrungsinneren verschwindet.
         spitze = spitze + _stirnseitenversatz(orte, mitte)
-        pfeil = pv.Arrow(
-            start=spitze - richtung * anteil * kante,
-            direction=richtung,
-            scale=anteil * kante,
-        )
+        pfeil = lastpfeil(spitze, richtung, anteil * kante, beide)
         ansicht.add_mesh(pfeil, color=FARBE_KRAFT, name=f"kraft{lastnummer}_{nummer}")
         gezeigt += 1
 

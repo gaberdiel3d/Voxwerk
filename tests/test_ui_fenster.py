@@ -253,7 +253,7 @@ class TestMarkierungenKommenInDieKonfiguration:
             fund=ebenenfund_bei((0.0, 0.0, 10.0), (0.0, 0.0, 1.0)),
         )
         fenster._neue.append(
-            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])), 1)
+            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])), 1, None)
         )
 
         kraft = fenster.aktuelle_konfiguration().kraefte[-1]
@@ -295,6 +295,7 @@ class TestMarkierungenKommenInDieKonfiguration:
                 ),
                 (80.0, np.array([0.0, 1.0, 0.0])),
                 1,
+                None,
             )
         )
         (tmp_path / "materials").mkdir()
@@ -1008,6 +1009,9 @@ def _dialog_antwortet(
 
         def lastfall(self):
             return 1
+
+        def gegenanteil(self):
+            return None
 
         def richtungen(self):
             return ("x", "y", "z")
@@ -1942,6 +1946,7 @@ class TestNeuAusDreiDModell:
                 ),
                 (50.0, np.array([0.0, 0.0, -1.0])),
                 1,
+                None,
             )
         )
         fenster._zeige_markierungen()
@@ -2334,7 +2339,14 @@ class TestNeuAusDreiDModell:
 
         return [
             ("lager", "unten", ebene([0, 0, 0], [0, 0, -1]), None),
-            ("kraft", "oben", ebene([0, 0, 10], [0, 0, 1]), (50.0, np.array([0.0, 0.0, -1.0])), 1),
+            (
+                "kraft",
+                "oben",
+                ebene([0, 0, 10], [0, 0, 1]),
+                (50.0, np.array([0.0, 0.0, -1.0])),
+                1,
+                None,
+            ),
         ]
 
     def test_lager_und_kraft_haben_eine_deckende_flaeche_mit_rand(

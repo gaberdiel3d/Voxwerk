@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from voxwerk.core.problem import Aufgabe
+from voxwerk.core.problem import Aufgabe, gegenname
 from voxwerk.fem.operator import FEOperator, erzeuge_operator, simp_skalierung
 from voxwerk.material import steifigkeit
 from voxwerk.strength.auswertung import (
@@ -108,6 +108,8 @@ class Stufenbefund:
     """
     gewicht: float = 1.0
     """Das Gewicht des Lastfalls. Konzept: in Version 1 immer 1."""
+    gegen_zu: int | None = None
+    """Bei einem Gegenlastfall die Nummer des ursprünglichen (`Lastfall.gegen_zu`)."""
     mit_wechselwirkung: float = 0.0
     """Querzug und Schub quadratisch ueberlagert, an derselben Stelle.
 
@@ -117,6 +119,11 @@ class Stufenbefund:
     dahin zeigt diese Zahl, wie viel die Vereinfachung ausmacht -- und
     sie kostet nichts, weil sie aus denselben Spannungen kommt.
     """
+
+    @property
+    def lastfallname(self) -> str:
+        """`2` oder, beim Gegenlastfall, `2 (Gegenrichtung)`."""
+        return str(self.lastfall) if self.gegen_zu is None else gegenname(self.gegen_zu)
 
     @property
     def wert(self) -> float:
@@ -483,6 +490,7 @@ def pruefe_festigkeit(
                     lastfall=lastfall.nummer,
                     nachgiebigkeit=nachgiebigkeit,
                     gewicht=float(lastfall.gewicht),
+                    gegen_zu=lastfall.gegen_zu,
                     spitze=spitze,
                     mode=moden_von(werkstoff.festigkeit)[int(moden[spitze.element])],
                     in_geschuetzt=(

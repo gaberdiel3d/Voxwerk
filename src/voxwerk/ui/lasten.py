@@ -93,6 +93,8 @@ class Zeile:
     """Torsion um die Achse einer Zylinderauswahl; `None` heißt: keine."""
     angriffspunkt_mm: np.ndarray | None = None
     """Fernkraft: der Punkt (CAD-Koordinaten), an dem die Kraft wirkt; `None` heißt: keiner."""
+    gegenanteil: float | None = None
+    """Nur bei Kräften: wirkt auch umgekehrt, mit diesem Anteil (`KraftAngabe.gegenanteil`)."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei Lagern: die gesperrten Richtungen (CAD)."""
     steifigkeit_N_mm: np.ndarray | None = None
@@ -359,6 +361,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
             moment_Nmm=np.asarray(kraft.moment_Nmm, dtype=float).copy(),
             druck_MPa=kraft.druck_MPa,
             torsion_Nmm=kraft.torsion_Nmm,
+            gegenanteil=kraft.gegenanteil,
             angriffspunkt_mm=(
                 None
                 if kraft.angriffspunkt_mm is None
@@ -655,6 +658,7 @@ def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
         druck_MPa=druck,
         torsion_Nmm=torsion,
         angriffspunkt_mm=angriffspunkt,
+        gegenanteil=zeile.gegenanteil,
     )
 
 

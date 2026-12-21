@@ -4346,18 +4346,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Die Zahlen sind mit OK im Dialog geprüft (ungleich null, Feder nicht negativ).
         """
         unter = dialog.unterart()
+        fall = (dialog.lastfall(), dialog.gegenanteil())
         if art == "kraft" and unter == "druck":
-            return ("druck", name, auswahlen, dialog.druck_MPa(), dialog.lastfall())
+            return ("druck", name, auswahlen, dialog.druck_MPa(), *fall)
         if art == "kraft" and unter == "moment":
-            return ("moment", name, auswahlen, dialog.moment_Nmm(), dialog.lastfall())
+            return ("moment", name, auswahlen, dialog.moment_Nmm(), *fall)
         if art == "kraft" and unter == "torsion":
-            return ("torsion", name, auswahlen, dialog.torsion_Nmm(), dialog.lastfall())
+            return ("torsion", name, auswahlen, dialog.torsion_Nmm(), *fall)
         if art == "lager" and unter == "feder":
             return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
         auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
         if art == "lager":
             return ("lager", name, auswahl, dialog.richtungen())
-        return (art, name, auswahl, (dialog.betrag_N(), dialog.richtung()), dialog.lastfall())
+        return (art, name, auswahl, (dialog.betrag_N(), dialog.richtung()), *fall)
 
     def _frage_mit_bild(self, dialog, setze) -> bool:
         """Öffnet den Markierdialog neben dem Bild, mit Vorschau und Drehringen.
@@ -4526,6 +4527,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             kraftwinkel=self._kraftwinkel.get(zeile.name),
             werte=werte,
             richtungen=zeile.richtungen,
+            gegenanteil=zeile.gegenanteil,
         )
         druckkraft = None
         if unterart == "druck":
@@ -4597,6 +4599,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         werte: dict = {}
         if wahl.art == "kraft":
             werte["lastfall"] = dialog.lastfall()
+            werte["gegenanteil"] = dialog.gegenanteil()
         if unterart == "kraft":
             werte["kraft_N"] = dialog.betrag_N() * np.asarray(dialog.richtung(), float)
         elif unterart == "druck":
@@ -5229,13 +5232,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         ),
                         druck_MPa=float(eintrag[3]) if art == "druck" else None,
                         torsion_Nmm=float(eintrag[3]) if art == "torsion" else None,
+                        gegenanteil=eintrag[5],
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )
             elif art == "geschuetzt":
                 geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
-                _, name, angabe, last, lastfall = eintrag
+                _, name, angabe, last, lastfall, gegenanteil = eintrag
                 # **Die Richtung kommt aus dem Dialog.** Vorher wurde sie
                 # aus der Flaechennormalen gebildet -- eine Zylinderauswahl
                 # hat keine, und der Ablauf stuerzte mit `KeyError:
@@ -5252,6 +5256,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         auswahl=auswahlen[0],
                         kraft_N=richtung * float(betrag),
                         moment_Nmm=np.zeros(3),
+                        gegenanteil=gegenanteil,
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )

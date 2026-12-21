@@ -63,7 +63,19 @@ VORLAGEN: dict[str, str] = {
     "{0} Stellen, zusammen {1} mm2": "{0} places, {1} mm2 in total",
     "unter {0} mm": "below {0} mm",
     "Sicherheitsfaktor {0}": "safety factor {0}",
-    "{0} (Lastfall {1}): {2} N": "{0} (load case {1}): {2} N",
+    "{0} (Lastfall {1}): {2}": "{0} (load case {1}): {2}",
+    "{0}, in Gegenrichtung {1} %": "{0}, {1} % in the opposite direction",
+    "{0} (Gegenrichtung)": "{0} (opposite direction)",
+    "Auslastung im Lastfall {0}": "Utilisation in load case {0}",
+    (
+        "Das Feld 'gegenanteil' in {0} muss größer als null sein, angegeben ist {1}. Es nennt die "
+        "Größe der Last in Gegenrichtung als Anteil (1 heißt gleich groß); wirkt sie nur in eine "
+        "Richtung, das Feld weglassen."
+    ): (
+        "The field 'gegenanteil' in {0} must be greater than zero (received {1}). It gives the "
+        "size of the load in the opposite direction as a share (1 means equally large); if it "
+        "acts in one direction only, leave the field out."
+    ),
     "{0}: {1} gesperrt": "{0}: {1} fixed",
     "  Kurzfassung des Berichts nicht geschrieben: {0}": "  Summary report not written: {0}",
     # Oberfläche (27.11.2026)

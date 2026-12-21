@@ -122,6 +122,9 @@ class _Dialog:
     def lastfall(self):
         return 1
 
+    def gegenanteil(self):
+        return None
+
     def richtungen(self):
         return ("x", "y", "z")
 

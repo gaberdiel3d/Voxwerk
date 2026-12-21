@@ -295,6 +295,11 @@ class Zonen:
         return rho
 
 
+def gegenname(ursprung: int) -> str:
+    """Der Name des Gegenlastfalls zu Lastfall `ursprung`."""
+    return f"{ursprung} (Gegenrichtung)"
+
+
 @dataclass(frozen=True)
 class Lastfall:
     """Ein Lastfall: Kraftvektor ueber alle Freiheitsgrade, dazu ein Gewicht.
@@ -318,6 +323,8 @@ class Lastfall:
     Spalte e ist die Last von Element e bei Dichte eins; die Last bei der Dichte rho ist
     `einleitung_N + V rho` (`kraft_bei`). `kraft_N` ist die Last des vollen Entwurfsraums, also bei
     rho = 1."""
+    gegen_zu: int | None = None
+    """Bei einem Gegenlastfall (Last in beide Richtungen) die Nummer des ursprünglichen."""
 
     def __post_init__(self) -> None:
         if not isinstance(self.nummer, int | np.integer) or self.nummer < 1:

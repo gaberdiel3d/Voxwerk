@@ -2239,12 +2239,32 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     (
         "Lasten mit derselben Nummer wirken gleichzeitig. Eine andere Nummer ist ein "
-        "eigener Fall, zum Beispiel dieselbe Kraft in Gegenrichtung; das Bauteil muss "
+        "eigener Fall, zum Beispiel eine Kraft von der Seite; das Bauteil muss "
         "jeden Fall für sich aushalten."
     ): (
         "Loads with the same number act at the same time. Another number is a case of its own, "
-        "for example the same force in the opposite direction; the part must withstand each case "
-        "by itself."
+        "for example a force from the side; the part must withstand each case by itself."
+    ),
+    "wirkt in beide Richtungen": "acts in both directions",
+    "Gegenrichtung": "Opposite direction",
+    "Die Größe in Gegenrichtung muss größer als null sein.": (
+        "The size in the opposite direction must be greater than zero."
+    ),
+    (
+        "Für Lasten, die mal drücken und mal ziehen. Voxwerk rechnet die umgekehrte Last "
+        "als eigenen Lastfall; das Bauteil muss beide aushalten. Lasten ohne den Haken "
+        "und das Eigengewicht bleiben darin, wie sie sind."
+    ): (
+        "For loads that push at times and pull at others. Voxwerk calculates the reversed load as "
+        "a load case of its own; the part must withstand both. Loads without the check mark and "
+        "the part's own weight stay as they are in it."
+    ),
+    (
+        "Wie groß die Last in Gegenrichtung ist. 100 % heißt gleich groß; drückt sie "
+        "zum Beispiel mit 100 N und zieht nur mit 40 N, trage 40 N ein."
+    ): (
+        "How large the load is in the opposite direction. 100 % means equally large; if it pushes "
+        "with 100 N, for example, but pulls with only 40 N, enter 40 N."
     ),
     (
         "Der Druck auf eine ganze Bohrung hebt sich rundherum auf. Nimm für einen Bolzen "

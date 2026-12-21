@@ -380,7 +380,10 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 if zeile.art in arten:
                     eintrag = QtWidgets.QTreeWidgetItem(gruppe, [zeile.name])
                     eintrag.setData(0, QtCore.Qt.ItemDataRole.UserRole, zeile)
-                    eintrag.setToolTip(0, zeile.name + "\n" + uebersetze(zeile.beschreibung))
+                    hinweis = zeile.name + "\n" + uebersetze(zeile.beschreibung)
+                    if zeile.gegenanteil is not None:
+                        hinweis += "\n" + uebersetze("wirkt in beide Richtungen")
+                    eintrag.setToolTip(0, hinweis)
                     if gewaehlt == (zeile.art, zeile.name):
                         self.baum.setCurrentItem(eintrag)
                         wiedergefunden = True

@@ -14343,3 +14343,31 @@ und sind grün.
 - **Veröffentlicht am 21.12.2026:** GitHub-Release v0.11.0 (Tag auf 238dbb3), Prüfsummen beider Downloads gleich den
   Dateien in `dist/`. Die GitHub-Action hat den Post in #releases (Deutsch und Englisch) selbst gesendet, erster
   erfolgreicher Lauf. Die Update-Abfrage des Programms liefert 0.11.0. Discord-Anleitungen 2, 5, 6, 7, 10, 11 aktualisiert.
+
+### Lasten in beide Richtungen (21.12.2026)
+
+Wunsch des Nutzers, Regel im Konzept (Abschnitt „Lager und Lasten“). Haken „wirkt in beide Richtungen“ bei Kraft, Druck, Moment
+und Torsion, dazu die Größe in Gegenrichtung als Wert oder in Prozent (Voreinstellung 100 %). Im Bild steht dafür ein
+Doppelpfeil. YAML: `gegenanteil`. Wirkt eine zweite Last in eine ganz andere Richtung, bleibt sie ein eigener Lastfall.
+
+**1. Analyse.** *Gemessen* am x-Achsen-Teil (120 N, Kante 1,33 mm), Knopfdruck bis Ergebnis, alle Prüfungen bestanden:
+
+| Fall | Dauer |
+|---|---|
+| Kraft, eine Richtung | 129 s |
+| Kraft, beide Richtungen | 133 s |
+| Kraft, beide Richtungen, mit Eigengewicht | 164 s |
+| Bolzenlager radial, eine Richtung | 151 s |
+| Bolzenlager radial, beide Richtungen | 201 s |
+
+Ohne Eigengewicht und Bolzenkontakt ist die Verschiebung der Gegenrichtung ein Vielfaches der ersten und wird nicht
+neu gelöst; der Entwurf ist derselbe (Nachgiebigkeit 8,02 und 16,04, Grauanteil je 1,35 %). Ausnutzung am Netz 0,0941
+hin und 0,0856 zurück: Die Festigkeit unterscheidet Zug und Druck, beide Richtungen müssen geprüft werden.
+*Angenommen:* Die Last wechselt langsam. Ermüdung und Schwingung sind nicht geprüft.
+*Frühere Befunde:* unberührt, ohne Haken bleibt die Rechnung gleich.
+
+**2. Aufräumen.** Der Kurzbericht zeigte Druck, Moment und Torsion als „0 N“; er nennt jetzt ihre Größe. Der Drehpfeil
+war über der markierten Fläche kaum zu sehen (Rot auf Rot) und ist dort jetzt dunkler.
+**3. Optimierung.** Nur die Wiederverwendung der Lösung oben; keine Vergleichszahl ohne sie gemessen.
+**4. Richtigkeit.** Betroffene Tests grün, neu `tests/test_gegenrichtung.py`; ruff check und format sauber. Volle Suite
+nicht gelaufen. Handtest des Nutzers bestanden.

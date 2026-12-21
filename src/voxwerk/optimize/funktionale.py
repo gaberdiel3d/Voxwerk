@@ -28,6 +28,7 @@ from voxwerk.core.problem import Lastfall, Zonen
 from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.design.stufen import Entwurfskette
 from voxwerk.fem.kontakt import kontaktzustand, nachgefuehrt
+from voxwerk.fem.lasten import vielfache_lasten
 from voxwerk.fem.loeser import (
     GRENZE_DIREKT_NDOF,
     STANDARD_TOLERANZ,
@@ -439,7 +440,12 @@ class Funktionale:
         else:
             loeser = self._loeser_fuer(self.operator, skalierung)
             loesungen = []
+            vielfache = vielfache_lasten(kraefte)
             for nummer, f in enumerate(kraefte):
+                vielfaches = vielfache[nummer]
+                if vielfaches is not None:
+                    loesungen.append(vielfaches[1] * loesungen[vielfaches[0]])
+                    continue
                 start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
                 u = loeser.solve(f, start=start)
                 if self.warmstart is not None:

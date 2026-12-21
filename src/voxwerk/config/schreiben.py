@@ -167,6 +167,8 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         # Datei mit Zeilen, die nichts sagen.
         if k.verteilung != "gleichmaessig":
             eintrag["verteilung"] = k.verteilung
+        if k.gegenanteil is not None:
+            eintrag["gegenanteil"] = float(k.gegenanteil)
         kraefte.append(eintrag)
 
     ergebnis = {

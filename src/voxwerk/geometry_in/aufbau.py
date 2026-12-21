@@ -32,6 +32,8 @@ from voxwerk.config.lesen import (
     Konfiguration,
     KraftAngabe,
     auswahlen_von,
+    gegenlastfaelle,
+    wirkende_kraefte,
 )
 from voxwerk.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from voxwerk.fem.lasten import (
@@ -978,7 +980,7 @@ def baue_aufgabe(
 
     # --- Lasten ----------------------------------------------------------- #
     je_lastfall: dict[int, np.ndarray] = {}
-    for angabe in konfiguration.kraefte:
+    for angabe in wirkende_kraefte(konfiguration):
         # Eine Kraft auf mehrere Auswahlen gilt fuer deren Vereinigung: Jeder Knoten zaehlt einmal
         # und traegt gleich viel (statisch nach Flaeche), Kraft und Moment der Gesamtheit stimmen.
         auswahlen = [
@@ -1038,8 +1040,12 @@ def baue_aufgabe(
     einleitung = {nummer: vektor.copy() for nummer, vektor in je_lastfall.items()}
     volumenlasten: dict[int, Any] = {}
 
-    def _volumenlast_dazu(nummer: int, je_element: np.ndarray) -> None:
-        """Legt die Elementlast (bei Dichte eins) auf den Lastfall; Lager tragen sie selbst."""
+    gegen = gegenlastfaelle(konfiguration)
+
+    def _volumenlast_dazu(lastfall: int, je_element: np.ndarray) -> None:
+        """Legt die Elementlast (bei Dichte eins) auf den Lastfall; Lager tragen sie selbst.
+
+        Sein Gegenlastfall bekommt dieselbe: Umgekehrt werden nur die Lasten an Auswahlen."""
         v = volumenlast_matrix(gitter.elementknoten(), gitter.ndof, je_element).tolil()
         v[gesperrte_dofs, :] = 0.0  # was an gesperrten Freiheitsgraden angreift, trägt das Lager
         v = v.tocsr()
@@ -1047,8 +1053,9 @@ def baue_aufgabe(
             from voxwerk.fem.schraeg import projektor  # noqa: PLC0415
 
             v = (projektor(gitter.ndof, (schraeg_knoten, schraeg_q)) @ v).tocsr()
-        volumenlasten[nummer] = v if nummer not in volumenlasten else volumenlasten[nummer] + v
-        je_lastfall[nummer] = je_lastfall[nummer] + v @ np.ones(gitter.nel)
+        for nummer in (lastfall, *([gegen[lastfall]] if lastfall in gegen else [])):
+            volumenlasten[nummer] = v if nummer not in volumenlasten else volumenlasten[nummer] + v
+            je_lastfall[nummer] = je_lastfall[nummer] + v @ np.ones(gitter.nel)
 
     sw = konfiguration.schwerkraft
     if sw is not None:
@@ -1080,12 +1087,14 @@ def baue_aufgabe(
             ),
         )
 
+    ursprung = {neu: alt for alt, neu in gegen.items()}
     lastfaelle = tuple(
         Lastfall(
             nummer=nummer,
             kraft_N=je_lastfall[nummer],
             einleitung_N=einleitung[nummer] if nummer in volumenlasten else None,
             volumenlast=volumenlasten.get(nummer),
+            gegen_zu=ursprung.get(nummer),
         )
         for nummer in sorted(je_lastfall)
     )
@@ -1120,7 +1129,8 @@ def baue_aufgabe(
         lastfaelle=lastfaelle,
         drucker=konfiguration.drucker,
         ziel=ziel,
-        warnungen=tuple(warnungen),
+        # Der Gegenlastfall trifft dieselben Knoten und meldete dasselbe noch einmal.
+        warnungen=tuple(dict.fromkeys(warnungen)),
         feder_dofs=feder_dofs,
         feder_N_mm=feder_k,
         symmetrie=symmetrie,
