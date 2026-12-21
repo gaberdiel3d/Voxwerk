@@ -155,7 +155,7 @@ Lade **`Voxwerk-Setup-<Version>-linux.sh`** von der
 Terminal:
 
 ```bash
-bash Voxwerk-Setup-0.10.0-linux.sh
+bash Voxwerk-Setup-0.11.0-linux.sh
 ```
 
 Root-Rechte sind nicht nötig. Alles landet in `~/.local/share/voxwerk`, und Voxwerk erscheint in deinem
