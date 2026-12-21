@@ -14328,3 +14328,13 @@ bestanden, 6 übersprungen, 2 fehlgeschlagen. Beide lagen am Test, nicht am Prog
 Original vor dem Nachweis, wenn sein Netz zuerst fertig ist; `test_netzspannung.py` und `test_nachweis_am_netz.py`
 setzten die alte Reihenfolge voraus. Sie unterscheiden jetzt nach der Netzdatei beziehungsweise rechnen ohne Original
 und sind grün.
+
+### Release 0.11.0 vorbereitet (21.12.2026)
+
+- Setups aus 238dbb3: `dist/Voxwerk-Setup-0.11.0.exe` (3.002.852 Byte) und `-linux.sh` (1.263.070 Byte).
+- **Windows** über die vorige Test-Fassung installiert: Rückgabe 0 nach 27 s, Version 0.11.0, C-Feinkern 2,90x/3,83x
+  (f64/f32), Fenster mit allen neuen Knöpfen, x-Achse in 118 s, alle Prüfungen bestanden. Der erste Fensterstart, gleichzeitig
+  mit dem Lauf, kam in 90 s nicht zu Ende; allein danach öffnete es sofort. Ursache nicht untersucht.
+- **Linux** (WSL, Ubuntu 24.04) über die vorige Fassung: Rückgabe 0 nach 8 s, Version 0.11.0, C-Feinkern 2,62x/3,37x.
+  Das Fenster selbst wurde dort nicht geöffnet.
+- Notizen: `docs/release_0.11.0.md`. Offen: Hochladen, GitHub-Release, Discord.
