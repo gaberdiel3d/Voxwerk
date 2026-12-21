@@ -960,6 +960,32 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
     return gezeichnet
 
 
+def kraftpfeile(
+    system, punkte, kraefte, toleranz: float
+) -> tuple[list[tuple[int, int, np.ndarray, np.ndarray]], float]:
+    """Wo die Kraftpfeile stehen: je markierter Stelle eine Spitze, dazu die Länge aller Pfeile.
+
+    Returns:
+        Die Liste (Nummer der Kraft, Nummer der Stelle, Spitze, Einheitsvektor der Richtung) und
+        die Pfeillänge in mm.
+    """
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl
+
+    kante = float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
+    stellen: list[tuple[int, int, np.ndarray, np.ndarray]] = []
+    for nummer, angabe in enumerate(kraefte):
+        richtung = np.asarray(system.richtung_hin(angabe.kraft_N), dtype=np.float64)
+        betrag = float(np.linalg.norm(richtung))
+        if betrag < 1e-12:
+            continue
+        for k, roh in enumerate(auswahlen_von(angabe)):
+            auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
+            getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
+            if getroffen.size:
+                stellen.append((nummer, k, getroffen.mean(axis=0), richtung / betrag))
+    return stellen, (PFEILANTEIL if len(stellen) <= 1 else PFEILANTEIL_MEHRERE) * kante
+
+
 def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:
     """Je Kraft und **je markierter Stelle** ein Pfeil in Kraftrichtung.
 
@@ -974,26 +1000,12 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     """
     import pyvista as pv
 
-    from voxwerk.geometry_in.aufbau import _flaechenauswahl
-
     # Eine gelöschte Kraft darf keinen Pfeil zurücklassen: erst alle alten wegnehmen.
     for alt in [n for n in list(ansicht.actors) if str(n).startswith("kraftpfeil_")]:
         ansicht.remove_actor(alt, render=False)
     if not konfiguration.kraefte or not len(punkte):
         return 0
-    kante = float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
-    stellen: list[tuple[int, int, np.ndarray, np.ndarray]] = []
-    for nummer, angabe in enumerate(konfiguration.kraefte):
-        richtung = np.asarray(system.richtung_hin(angabe.kraft_N), dtype=np.float64)
-        betrag = float(np.linalg.norm(richtung))
-        if betrag < 1e-12:
-            continue
-        for k, roh in enumerate(auswahlen_von(angabe)):
-            auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
-            getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
-            if getroffen.size:
-                stellen.append((nummer, k, getroffen.mean(axis=0), richtung / betrag))
-    laenge = (PFEILANTEIL if len(stellen) <= 1 else PFEILANTEIL_MEHRERE) * kante
+    stellen, laenge = kraftpfeile(system, punkte, konfiguration.kraefte, toleranz)
     for nummer, k, mitte, einheit in stellen:
         ansicht.add_mesh(
             pv.Arrow(start=mitte - einheit * laenge, direction=einheit, scale=laenge),

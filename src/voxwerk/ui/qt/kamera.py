@@ -166,7 +166,12 @@ def setze_markierstil(ansicht) -> Markierstil:
 
     Der Stil muss am Leben bleiben, solange das Fenster steht; der
     Aufrufer bewahrt ihn deshalb auf.
+
+    **Angemeldet bei pyvista, nicht am VTK-Interactor vorbei.** pyvista setzt nach einem
+    Doppelklick mit der linken Taste „seinen“ Stil wieder ein (`_set_context_style`). Kannte es
+    unseren nicht, war danach der Trackball-Stil aktiv: Die linke Taste drehte das Bild, und
+    Ziehen im Bild kam bei niemandem an (gefunden 21.12.2026, steckte auch in 0.10.0).
     """
     stil = Markierstil()
-    ansicht.iren.interactor.SetInteractorStyle(stil)
+    ansicht.iren.style = stil
     return stil

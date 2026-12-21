@@ -83,6 +83,9 @@ class _Neu:
     def richtung(self):
         return np.array([0.0, 0.0, -1.0]) if self._art == "kraft" else None
 
+    def drehung_grad(self, stelle=0):
+        return None
+
     def offset_mm(self):
         return _Neu.offset
 
@@ -101,7 +104,15 @@ class _Bearbeiten:
     abbrechen = False
 
     def __init__(
-        self, art, vorschlag, fund=None, eltern=None, einheiten=None, anzahl=1, vorbelegung=None
+        self,
+        art,
+        vorschlag,
+        fund=None,
+        eltern=None,
+        einheiten=None,
+        anzahl=1,
+        vorbelegung=None,
+        nach_cad=None,
     ):
         _Bearbeiten.gesehen.append(
             {"art": art, "name": vorschlag, "fund": fund, "vorbelegung": vorbelegung}
@@ -122,6 +133,9 @@ class _Bearbeiten:
 
     def richtung(self):
         return np.asarray(_Bearbeiten.antwort.get("richtung", self._vor.richtung), float)
+
+    def drehung_grad(self, stelle=0):
+        return None
 
     def offset_mm(self):
         return _Bearbeiten.antwort.get("offset", self._vor.offset_mm)

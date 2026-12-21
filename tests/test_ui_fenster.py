@@ -1011,6 +1011,9 @@ def _dialog_antwortet(
         def name(self):
             return name
 
+        def drehung_grad(self, stelle=0):
+            return None
+
         def offset_mm(self):
             return offset
 

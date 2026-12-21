@@ -131,6 +131,7 @@ from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
+from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild
 from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.stil import festbreite
@@ -206,6 +207,18 @@ def _als_liste(auswahl) -> list:
 
 AUS = "aus"
 """Keine Markierart aktiv -- dann dreht und zoomt man nur."""
+
+GESPERRTE_EREIGNISSE = frozenset(
+    {
+        QtCore.QEvent.Type.MouseButtonPress,
+        QtCore.QEvent.Type.MouseButtonDblClick,
+        QtCore.QEvent.Type.Wheel,
+        QtCore.QEvent.Type.KeyPress,
+        QtCore.QEvent.Type.ContextMenu,
+        QtCore.QEvent.Type.Shortcut,
+    }
+)
+"""Was das Hauptfenster außerhalb des Bilds nicht annimmt, solange der Markierdialog offen ist."""
 
 SAMMELNDE_ARTEN: tuple[str, ...] = ("lager", "kraft", "geschuetzt")
 """Die Markierarten, in denen Strg+Klick Flächen sammelt und ein Klick ohne Strg sie anlegt."""
@@ -381,6 +394,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._messpunkte: list = []
         # Was angeklickt wurde und noch nicht in der Datei steht.
         self._neue: list[tuple] = []
+        # Vorschau und Drehringe, solange der Markierdialog offen ist (`_frage_mit_bild`)
+        self._markierbild: Markierbild | None = None
+        # Ringwinkel je Kraft (Name), damit ein zweites Drehen dort weiterzählt, wo man aufhörte
+        self._kraftwinkel: dict[str, tuple] = {}
         self._symmetrie_gemerkt: list[tuple[np.ndarray, np.ndarray]] = []
         self._sammlung: list[Stelle] = []
         # Strg loslassen nach dem Sammeln öffnet das Fenster für die Definition (`eventFilter`)
@@ -1059,7 +1076,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         anordnung.addWidget(senkrecht)
         stil.ansichtshintergrund(self.ansicht)
         self.ansicht.add_axes()
-        self.ansicht.track_click_position(self._angeklickt, side="left")
+        # Erst nach dem Tastendruck: Der Markierdialog wartet in einer eigenen Schleife und lässt
+        # das Bild dabei bedienbar; die Ansicht soll mit dem Klick vorher fertig sein.
+        klick_ref = weakref.WeakMethod(self._angeklickt)
+
+        def _klick(*_ort) -> None:
+            klick = klick_ref()
+            if klick is not None:
+                QtCore.QTimer.singleShot(0, klick)
+
+        self.ansicht.track_click_position(_klick, side="left")
 
         # **Gedreht wird mit dem Mausrad, nicht mit der linken Taste.**
         # Vorher lagen Markieren und Drehen beide auf links: Wer eine
@@ -1209,7 +1235,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Der Nutzer hält Strg, wählt Flächen und lässt Strg los (16.11.2026): Dann folgt, was er
         im Modus eingestellt hat (Kraft, Lager, Offset). Es sieht nur nach, ob etwas gesammelt
         ist; verbraucht wird das Ereignis nie.
+
+        **Solange der Markierdialog offen ist, ist nur das Bild bedienbar.** Der Dialog ist nicht
+        modal (sonst ließe sich im Bild nichts ziehen); Leiste, Menüs, Felder und Kürzel des
+        Hauptfensters sind deshalb hier gesperrt.
         """
+        if self._markierbild is not None and self._gesperrt(objekt, ereignis):
+            return True
         if (
             ereignis.type() == QtCore.QEvent.Type.KeyRelease
             and isinstance(ereignis, QtGui.QKeyEvent)
@@ -1220,6 +1252,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ):
             QtCore.QTimer.singleShot(0, self._strg_losgelassen)
         return False
+
+    def _gesperrt(self, objekt, ereignis) -> bool:
+        """Ob das Ereignis dem gesperrten Teil des Hauptfensters gilt (siehe `eventFilter`)."""
+        art = ereignis.type()
+        if art not in GESPERRTE_EREIGNISSE:
+            return False
+        if isinstance(objekt, QtWidgets.QWidget):
+            bild = self.ansicht.interactor
+            if objekt.window() is not self or objekt is bild or bild.isAncestorOf(objekt):
+                return False
+            if art == QtCore.QEvent.Type.MouseButtonPress and self._markierbild is not None:
+                self._markierbild.dialog.raise_()
+                self._markierbild.dialog.activateWindow()
+            return True
+        return art == QtCore.QEvent.Type.Shortcut and isinstance(
+            objekt, QtGui.QAction | QtGui.QShortcut
+        )
 
     def _strg_losgelassen(self) -> None:
         if not (self._sammlung and self._markierung in SAMMELNDE_ARTEN):
@@ -1287,7 +1336,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _maus_bewegt(self, *_args) -> None:
         """Startet die Wartezeit neu -- gerechnet wird erst in der Ruhe."""
-        if self._markierung == AUS or self._system is None:
+        if self._markierung == AUS or self._system is None or self._markierbild is not None:
             return
         if self._markierung in SYMMETRIE_PUNKTMODI:
             return  # Punkte statt Flächen: Das Einfärben der Fläche unter dem Zeiger stört nur.
@@ -1306,7 +1355,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             faerbe_flaechen,
         )
 
-        if self._markierung == AUS or self._system is None:
+        if self._markierung == AUS or self._system is None or self._markierbild is not None:
             return
         treffer = self._picke()
         if treffer is None:
@@ -3517,6 +3566,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         quelle = self.aufbau if self.aufbau is not None else self.vorschau
         if quelle is None or self.konfiguration is None:
             return
+        # Markierungen ändern den Bildausschnitt nicht: pyvista passt ihn sonst bei jedem neuen
+        # Akteur neu ein, bis der Nutzer die Kamera selbst bewegt hat. Mit der Vorschau beim
+        # Markieren spränge das Bild bei jeder Eingabe.
+        self.ansicht.renderer.camera_set = True
         try:
             self.gezeigt.update(
                 zeichne_markierungen(
@@ -3902,6 +3955,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Umrechnung ins CAD-System macht `ui.klick` -- hier wird nicht
         gerechnet.
         """
+        if self._markierbild is not None:
+            return  # Der Markierdialog ist offen; im Bild wird gerade höchstens gedreht.
         art = self._markierung
         if art == AUS and self._messmodus is not None:
             self._messe_klick()
@@ -4104,19 +4159,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self,
             self._einheiten,
             anzahl=len(stellen),
+            nach_cad=self._system.richtung_zurueck,
         )
-        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+        vorher = list(self._neue)
+
+        def setze() -> Gezeigt:
+            eintraege, gezeigt = self._eintraege(art, stellen, dialog)
+            self._neue[:] = [*vorher, *eintraege]
+            return gezeigt
+
+        if not self._frage_mit_bild(dialog, setze):
             self._markieren_abgebrochen()
             return
         name = dialog.name()
         offset = dialog.offset_mm()
-
-        zonen = []
-        for s in stellen:
-            zone = None
-            if offset > 0.0 and s.fund is not None:
-                zone = self._baue_zone(s.fund, offset, dialog.seite())
-            zonen.append(zone)
+        eintraege, gezeigt = self._eintraege(art, stellen, dialog)
+        self._neue.extend(eintraege)
+        self._aenderung()
+        anzahl_zonen = len(gezeigt.zonen)
 
         if len(stellen) == 1:
             s = stellen[0]
@@ -4140,55 +4200,107 @@ class Hauptfenster(QtWidgets.QMainWindow):
             beschreibung = f"{len(stellen)} {uebersetze('Stellen')}"
 
         if art == "geschuetzt":
-            # Hier **ist** die Zone die Markierung; eine Flaechenauswahl daneben waere ein Lager
-            # ohne Last.
-            if offset <= 0.0 or any(z is None for z in zonen):
-                raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
-            for i, zone in enumerate(zonen, start=1):
-                zname = name if len(zonen) == 1 else f"{name}_{i}"
-                self._neue.append((art, zname, zone, None))
-            self._aenderung()
             self.statusBar().showMessage(
                 f"Geschützter Bereich '{name}' vorgemerkt: {beschreibung}, "
                 f"Offset {self._laenge_text(offset)}.",
                 8000,
             )
             return
-
-        auswahlen = [s.auswahl for s in stellen]
-        auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
-        unter = dialog.unterart()
-        # Die Zahlen stehen im Dialog und sind dort geprüft (ungleich null, Feder nicht negativ).
-        if art == "kraft" and unter == "druck":
-            self._neue.append(("druck", name, auswahlen, dialog.druck_MPa()))
-        elif art == "kraft" and unter == "moment":
-            self._neue.append(("moment", name, auswahlen, dialog.moment_Nmm()))
-        elif art == "kraft" and unter == "torsion":
-            self._neue.append(("torsion", name, auswahlen, dialog.torsion_Nmm()))
-        elif art == "lager" and unter == "feder":
-            self._neue.append(("feder", name, auswahlen, dialog.steifigkeit_N_mm()))
-        else:
-            betrag = dialog.betrag_N()
-            richtung = dialog.richtung()
-            self._neue.append((art, name, auswahl, None if betrag is None else (betrag, richtung)))
-        self._aenderung()
         zusatz = ""
-        if any(z is not None for z in zonen):
-            for i, zone in enumerate(zonen, start=1):
-                if zone is None:
-                    continue
-                zname = f"{name}_zone" if len(zonen) == 1 else f"{name}_zone{i}"
-                self._neue.append(("geschuetzt", zname, zone, None))
-            self._aenderung()
+        if anzahl_zonen:
             zusatz = (
                 f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
-                if len(zonen) == 1
-                else f" -- dazu {len(zonen)} geschützte Zonen mit {self._laenge_text(offset)}"
+                if len(stellen) == 1
+                else f" -- dazu {anzahl_zonen} geschützte Zonen mit {self._laenge_text(offset)}"
             )
         self.statusBar().showMessage(
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
             8000,
         )
+
+    def _eintraege(self, art: str, stellen: list[Stelle], dialog) -> tuple[list[tuple], Gezeigt]:
+        """Was der Markierdialog gerade beschreibt, als Einträge für `_neue`.
+
+        Vorschau und fertige Markierung laufen hier durch: Was man vor OK im Bild sieht, ist genau
+        das, was danach dasteht.
+
+        Raises:
+            ValueError: bei einem geschützten Bereich ohne Offset oder einer Kraft ohne Richtung.
+        """
+        name = dialog.name() or "?"  # leer nur während des Tippens; OK verlangt einen Namen
+        offset = dialog.offset_mm()
+        zonen: list[tuple[int, object]] = []
+        for i, s in enumerate(stellen):
+            if offset > 0.0 and s.fund is not None:
+                zone = self._baue_zone(s.fund, offset, dialog.seite())
+                grad = dialog.drehung_grad(i)
+                if grad is not None and lasten_modul.drehung_von(zone) is not None:
+                    zone = lasten_modul.mit_drehung(zone, grad)
+                zonen.append((i, zone))
+
+        gezeigt = Gezeigt()
+        eintraege: list[tuple] = []
+        if art == "geschuetzt":
+            # Hier **ist** die Zone die Markierung; eine Flaechenauswahl daneben waere ein Lager
+            # ohne Last.
+            if len(zonen) < len(stellen):
+                raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
+            basis, trenner = name, "_"
+        else:
+            eintrag = self._lasteintrag(art, name, [s.auswahl for s in stellen], dialog)
+            eintraege.append(eintrag)
+            if eintrag[0] == "kraft":
+                gezeigt.kraft = name
+            basis, trenner = f"{name}_zone", ""
+        for i, zone in zonen:
+            zname = basis if len(stellen) == 1 else f"{basis}{trenner}{i + 1}"
+            eintraege.append(("geschuetzt", zname, zone, None))
+            gezeigt.zonen.append((i, zname))
+        return eintraege, gezeigt
+
+    @staticmethod
+    def _lasteintrag(art: str, name: str, auswahlen: list, dialog) -> tuple:
+        """Der Eintrag eines Lagers oder einer Last, je nach der Art im Dialog.
+
+        Die Zahlen sind mit OK im Dialog geprüft (ungleich null, Feder nicht negativ).
+        """
+        unter = dialog.unterart()
+        if art == "kraft" and unter == "druck":
+            return ("druck", name, auswahlen, dialog.druck_MPa())
+        if art == "kraft" and unter == "moment":
+            return ("moment", name, auswahlen, dialog.moment_Nmm())
+        if art == "kraft" and unter == "torsion":
+            return ("torsion", name, auswahlen, dialog.torsion_Nmm())
+        if art == "lager" and unter == "feder":
+            return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
+        auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
+        betrag = dialog.betrag_N()
+        return (art, name, auswahl, None if betrag is None else (betrag, dialog.richtung()))
+
+    def _frage_mit_bild(self, dialog, setze) -> bool:
+        """Öffnet den Markierdialog neben dem Bild, mit Vorschau und Drehringen.
+
+        `setze` schreibt den Stand des Dialogs zum Zeigen in das Fenster; danach gilt wieder, was
+        vorher galt, und der Aufrufer übernimmt die Werte selbst.
+
+        Returns:
+            Ob mit OK geschlossen wurde.
+        """
+        neue, konfiguration = list(self._neue), self.konfiguration
+        bild = Markierbild(self, dialog, setze)
+        self._markierbild = bild
+        dialog.vorschau = bild.zeige
+        try:
+            angenommen = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
+            if angenommen and bild.kraftwinkel is not None:
+                self._kraftwinkel[dialog.name()] = bild.kraftwinkel
+            return angenommen
+        finally:
+            dialog.vorschau = None
+            self._markierbild = None
+            bild.schliesse()
+            self._neue[:] = neue
+            self.konfiguration = konfiguration
 
     def _markieren_abgebrochen(self) -> None:
         """Ein Abbruch beim Anlegen: Das Bild zeigt wieder nur, was wirklich markiert ist.
@@ -4328,25 +4440,68 @@ class Hauptfenster(QtWidgets.QMainWindow):
             offset_mm=offset,
             seite=seite,
             offset_aenderbar=aenderbar,
+            kraftwinkel=self._kraftwinkel.get(zeile.name),
         )
         dialog = MarkierDialog(
-            wahl.art, zeile.name, fund, self, self._einheiten, anzahl=anzahl, vorbelegung=vor
+            wahl.art,
+            zeile.name,
+            fund,
+            self,
+            self._einheiten,
+            anzahl=anzahl,
+            vorbelegung=vor,
+            nach_cad=self._system.richtung_zurueck,
         )
-        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-            return
+        alt = self.konfiguration
 
+        def setze() -> Gezeigt:
+            self.konfiguration, gezeigt = self._bearbeitet(
+                alt, zeilen, zeile, wahl, eigene, fund, vor, dialog
+            )
+            return gezeigt
+
+        if not self._frage_mit_bild(dialog, setze):
+            self._markieren_abgebrochen()
+            return
+        try:
+            ergebnis, _gezeigt = self._bearbeitet(
+                alt, zeilen, zeile, wahl, eigene, fund, vor, dialog
+            )
+        except ValueError as fehler:
+            self._markieren_abgebrochen()
+            QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), str(fehler))
+            return
         name = dialog.name()
+        self.konfiguration = ergebnis
+        self._veraltet = True
+        self._aenderung()
+        self._definitionen_neu_zeigen()
+        self.statusBar().showMessage(
+            f"'{name}' {uebersetze('geändert')}. {uebersetze(UEBERNEHMEN_RECHNET)}", 8000
+        )
+        self._protokolliere(f"Bearbeitet: {wahl.art} '{name}'.")
+
+    def _bearbeitet(self, alt, zeilen, zeile, wahl, eigene, fund, vor, dialog):
+        """Die Konfiguration nach dem Bearbeiten, so wie der Dialog gerade steht.
+
+        Vorschau und Übernahme laufen hier durch. Die Zeilen selbst bleiben, wie sie sind.
+
+        Returns:
+            Die neue Konfiguration und was davon im Bild drehbar ist.
+        """
+        name = dialog.name() or "?"  # leer nur während des Tippens
         neu = {id(zeile): replace(zeile, name=name)}
         if wahl.art == "kraft":
             neu[id(zeile)] = replace(
                 neu[id(zeile)], kraft_N=dialog.betrag_N() * np.asarray(dialog.richtung(), float)
             )
 
-        def umbenannt(alt: str) -> str:
-            return name + alt[len(wahl.name) :]
+        def umbenannt(bisher: str) -> str:
+            return name + bisher[len(wahl.name) :]
 
         zusatz: list = []
-        if aenderbar:
+        offset, seite = vor.offset_mm, vor.seite
+        if vor.offset_aenderbar:
             neuer_offset, neue_seite = dialog.offset_mm(), dialog.seite()
             geaendert = not math.isclose(neuer_offset, offset, abs_tol=1e-9) or (
                 isinstance(fund, Ebenenfund) and neue_seite != seite
@@ -4386,21 +4541,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 if id(z) not in neu:
                     neu[id(z)] = replace(z, name=umbenannt(z.name))
 
+        gezeigt = Gezeigt(kraft=name if wahl.art == "kraft" else None)
+        for i, z in enumerate(eigene or zusatz):
+            fertig = neu.get(id(z), z)
+            if fertig is None:
+                continue
+            grad = dialog.drehung_grad(i)
+            if grad is not None and lasten_modul.drehung_von(fertig.quelle.auswahl) is not None:
+                fertig.drehung_grad = grad
+            gezeigt.zonen.append((i, fertig.name))
+
         neue_zeilen = [neu.get(id(z), z) for z in zeilen]
         neue_zeilen = [z for z in neue_zeilen if z is not None] + zusatz
-        try:
-            ergebnis = lasten_modul.uebernimm(self.konfiguration, neue_zeilen)
-        except ValueError as fehler:
-            QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), str(fehler))
-            return
-        self.konfiguration = ergebnis
-        self._veraltet = True
-        self._aenderung()
-        self._definitionen_neu_zeigen()
-        self.statusBar().showMessage(
-            f"'{name}' {uebersetze('geändert')}. {uebersetze(UEBERNEHMEN_RECHNET)}", 8000
-        )
-        self._protokolliere(f"Bearbeitet: {wahl.art} '{name}'.")
+        return lasten_modul.uebernimm(alt, neue_zeilen), gezeigt
 
     def _lasten_bearbeiten(self) -> None:
         """Die Liste aller Lager und Kräfte öffnen.
@@ -5817,6 +5970,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         os._exit(0)
 
     def closeEvent(self, ereignis) -> None:  # noqa: N802 -- Qt gibt den Namen vor
+        if self._markierbild is not None:
+            ereignis.ignore()  # Der Markierdialog wartet noch auf OK oder Abbrechen.
+            self._markierbild.dialog.raise_()
+            return
         if self._laufende_vorgaenge():
             # Audit B2: Schließen zerstörte den laufenden Rechenthread („QThread: Destroyed while
             # thread is still running“) und brachte das Programm zum Absturz.

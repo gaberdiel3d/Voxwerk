@@ -14199,3 +14199,57 @@ Art, Torsion nur an einer Bohrung, Null wird gemeldet, kein Textfenster mehr, To
 Hauptfenster, Umlaute) 306 bestanden; ruff sauber. Handtest des Nutzers bestanden. Die Rechnung ist unverändert.
 *Offen:* Beim Bearbeiten einer vorhandenen Last (Vorbelegung) bleibt es bei Betrag und Richtung; Druck, Moment und
 Torsion ändert dort weiter die Lastenliste.
+
+## Drehen im Bild beim Markieren: Ringe an Offset-Bereich und Kraft (21.12.2026)
+
+**Anlass (Nutzer):** Offset-Bereiche und Kräfte sollen sich drehen lassen, **während** man sie festlegt, Vorbild Move
+in SolidCraft; der Knopf „Drehen“ soll weg. Der erste Stand vom 20.12. (Ring erst nach OK, eigenes Fensterchen, Knopf,
+Knopf in der Liste) ist verworfen und nie eingecheckt worden.
+
+**Vorbild gelesen, kein Code übernommen:** SolidCraft (`crates/ui-egui/src/dialogs_move.rs`, MIT/Apache-2.0): Der Dialog
+bleibt neben dem Bild offen, je Achse ein Ring, der Winkel zählt ab Beginn des Zugs, Felder und Bild zeigen dasselbe.
+
+**Geändert:**
+- `ui/qt/markierdialog.py`: nicht mehr modal, sondern neben dem Bild (eigene Ereignisschleife in `exec`), Feld
+  „Drehung“ bei genau einem Bereich auf einer ebenen Fläche. Das Hauptfenster sperrt solange alles außer dem Bild
+  (`fenster._gesperrt`), damit Menüs und Kürzel nicht dazwischenkommen.
+- `ui/qt/markierbild.py` (neu): Vorschau und Ringe. Vorschau und fertige Markierung laufen durch dieselbe Funktion
+  (`_eintraege`, beim Bearbeiten `_bearbeitet`); was man vor OK sieht, ist das, was entsteht.
+- `ui/drehgriff.py` (Rechnung, qt-frei) und `ui/qt/drehgriff.py` (Ringe zeichnen, anfassen, ziehen). Offset: ein oranger
+  Ring um die Dicke. Kraft: je CAD-Achse ein Ring um den Angriffspunkt. Strg rastet in 15°-Schritten ein.
+- Ein Klick auf eine vorhandene Markierung öffnet denselben Dialog mit denselben Ringen.
+- Die Kraftrichtung wird genau gerechnet, nicht mehr mit den drei Nachkommastellen der Felder (betrifft schräge Flächen
+  und das Bearbeiten vorhandener schräger Kräfte; achsparallele Kräfte sind unverändert).
+
+**Dabei gefundener Fehler, auch in 0.10.0:** Nach einem Doppelklick mit der linken Taste ins Bild setzte pyvista seinen
+Trackball-Stil wieder ein; danach drehte die linke Taste das Bild. Ursache: `Markierstil` war nur beim VTK-Interactor
+angemeldet, nicht bei pyvista. Jetzt über `ansicht.iren.style` (`kamera.setze_markierstil`), Test vorher rot, nachher grün.
+Außerdem ändern Markierungen den Bildausschnitt nicht mehr (pyvista passte ihn bei jedem neuen Akteur neu ein).
+
+**Kraft als Fx, Fy, Fz (Wunsch nach dem Handtest, 21.12.2026):** Statt der Richtung mit Zahlen zwischen -1 und 1 stehen
+im Markierdialog die Anteile der Kraft in der gewählten Krafteinheit. Sie sind mit dem Betrag gekoppelt: Der Betrag
+skaliert sie, aus ihnen folgen Betrag und Richtung; ein Zug am Ring ändert die Anteile, nicht den Betrag. Gerechnet wird
+ungerundet. Eine Kraft null meldet der Dialog und bleibt offen. 380 betroffene Tests bestanden.
+
+**Drei Ringe mit eigenem Winkel (Wunsch nach dem zweiten Handtest, 21.12.2026):**
+- Es gibt immer alle drei Kraftringe, auch den um die Achse der Kraft selbst; bisher fehlte er. Er bewegt den Pfeil erst,
+  wenn ein anderer Ring ihn gekippt hat. Ringe und Griffe liegen vor dem Bauteil.
+- Jeder Ring merkt sich seinen Winkel. Null heißt: senkrecht in die Fläche hinein. Die Richtung ist
+  Rz(c)·Ry(b)·Rx(a)·Bezug (`drehgriff.kraftrichtung`), der nächste Zug zählt vom gemerkten Winkel weiter. Beim erneuten
+  Bearbeiten stehen dieselben Winkel da, solange das Fenster offen ist. Nach dem Laden einer Datei oder nach getippten
+  Fx, Fy, Fz werden sie aus der Richtung bestimmt (`kraftwinkel`): Das ist eine von mehreren möglichen Aufteilungen, die
+  Richtung selbst stimmt immer.
+- Doppelklick auf einen Ring oder seinen Griff öffnet ein Feld für den Winkel, auch beim Offset-Bereich. Enter übernimmt,
+  Esc verwirft. Ein einfacher Klick dreht nichts (Totweg 3 Pixel).
+- **Behobener Fehler, älter als die Ringe:** Die vorgeschlagene Kraftrichtung kam im Druckkoordinatensystem ins Feld, gilt dort
+  aber im CAD. Bei gekippter Bauteillage stand deshalb eine falsche Richtung da (`_vorschlagsrichtung`, `nach_cad`).
+- Mit echten Mausereignissen (Wippe, Fontblock) gefunden und behoben: Lief ein anderer Ring vor einer Kugel vorbei, griff
+  man diesen. Jetzt geht die Kugel vor.
+
+*Gemessen/geprüft:* mit echten Mausereignissen im echten Fenster (Wippe, 512 Dreiecke): 10 bis 14 ms je Bewegung beim
+Ziehen, 32 bis 110 ms je Eingabe oder Loslassen. So fielen drei Fehler auf, die die nachgestellten Züge der Tests nicht
+zeigten: übereinanderliegende Griffe der Kraftringe, springende Kamera, verlorener Kamerastil. 55 neue Tests; alle 49
+betroffenen Testdateien 1103 bestanden; ruff sauber.
+Handtest des Nutzers bestanden (21.12.2026).
+*Offen:* An einem großen Netz ist die Vorschau nicht gemessen. Steht ein Ring genau auf Kante zum
+Blick, lässt er sich schlecht ziehen; Bild drehen hilft. Momente haben keine Ringe.

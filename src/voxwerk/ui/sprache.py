@@ -354,6 +354,23 @@ KATALOG: dict[str, str] = {
     ),
     "Mehrere Stellen": "Several places",
     "Federlager": "Spring fixture",
+    "Am orangen Ring im Bild ziehen dreht den Bereich.": (
+        "Drag the orange ring in the view to rotate the zone."
+    ),
+    "An den Ringen um den Pfeil ziehen dreht die Kraft.": (
+        "Drag the rings around the arrow to rotate the force."
+    ),
+    "Mit Strg in 15°-Schritten, Doppelklick zum Eintippen.": (
+        "With Ctrl in 15° steps, double-click to type the angle."
+    ),
+    "Die Kraft muss von null verschieden sein.": "The force must not be zero.",
+    (
+        "Anteil der Kraft in dieser Richtung, im CAD-Koordinatensystem. Der Betrag oben rechnet "
+        "sich daraus; änderst du ihn, bleibt die Richtung."
+    ): (
+        "Component of the force in this direction, in the CAD coordinate system. The magnitude "
+        "above follows from it; if you change the magnitude, the direction stays."
+    ),
     "Der Druck muss von null verschieden sein.": "The pressure must not be zero.",
     "Die Torsion muss von null verschieden sein.": "The torque must not be zero.",
     "Flächendruck statt Kraft; positiv drückt ins Bauteil. Er wirkt auf jede gewählte Fläche.": (
@@ -2195,13 +2212,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Öffnet ein Projekt mit seinen Werten. Ein STEP oder STL wird ein neuer, "
         "leerer Entwurf wie bei „Neu“."
     ): ("Opens a project with its values. A STEP or STL becomes a new, empty draft as with “New”."),
-    "Die Kraftrichtung ist der Nullvektor. Gib an, wohin die Last wirken soll.": (
-        "The force direction is the zero vector. Enter where the load should act."
-    ),
-    "Im CAD-Koordinatensystem. Der Betrag oben sagt, wie stark; diese drei sagen, wohin.": (
-        "In the CAD coordinate system. The magnitude above says how strong; "
-        "these three say where to."
-    ),
     "Senkung": "Countersink",
     "Stich": "Sag",
     "Wand senkrecht zur Senkung": "Wall perpendicular to the countersink",

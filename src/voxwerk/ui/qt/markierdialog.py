@@ -16,14 +16,22 @@ sie sinnlos.
 
 Der Dialog entscheidet nichts über Geometrie; er sammelt Zahlen. Was
 daraus wird, steht in `ui/klick.py`.
+
+**Er steht neben dem Bild, nicht davor** (Nutzer, 21.12.2026): Solange er offen ist, zeigt das Bild
+die Markierung schon, und an Ringen dreht man Offset-Bereich und Kraft. Das macht
+`ui/qt/markierbild.py`; der Dialog meldet jede Eingabe (`vorschau`) und nimmt Gezogenes an
+(`setze_gezogenes`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6 import QtWidgets
+import numpy as np
+from PySide6 import QtCore, QtWidgets
 
+from voxwerk.ui import drehgriff as dg
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
@@ -107,24 +115,29 @@ def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
     return uebersetze("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer.")
 
 
-def _vorschlagsrichtung(fund):
+def _vorschlagsrichtung(fund, nach_cad=None) -> tuple[float, float, float]:
     """Ein Vorschlag für die Kraftrichtung, aus der angeklickten Fläche.
 
     Bei einer ebenen Fläche die **Gegennormale**: Die Last drückt in das
     Bauteil hinein, und das ist der häufige Fall. Bei einer Bohrung gibt
     die Geometrie nichts her -- dort steht nach unten, und der Nutzer
     sagt, was gilt.
+
+    Der Fund steht im Bild, also im Druckkoordinatensystem; `nach_cad` dreht die Richtung ins CAD
+    zurück. Ohne das stand bei gekippter Bauteillage eine falsche Richtung im Feld (21.12.2026).
     """
     normale = getattr(fund, "normale", None)
     if normale is None:
         return (0.0, 0.0, -1.0)
-    import numpy as np
-
     n = np.asarray(normale, dtype=float)
     laenge = float(np.linalg.norm(n))
     if laenge < 1e-12:
         return (0.0, 0.0, -1.0)
-    return tuple(-n / laenge)
+    hinein = -n / laenge
+    if nach_cad is not None:
+        hinein = np.asarray(nach_cad(hinein), dtype=float)
+    x, y, z = np.round(hinein, 12) + 0.0
+    return (float(x), float(y), float(z))
 
 
 @dataclass(frozen=True)
@@ -144,6 +157,9 @@ class Vorbelegung:
     """Offset der zugehörigen Zone; 0 heißt: keine Zone."""
     seite: str = "beidseitig"
     """Einer der Werte aus `SEITEN`; gilt nur bei einer ebenen Fläche."""
+    kraftwinkel: tuple | None = None
+    """Bezug und Ringwinkel vom letzten Mal in dieser Sitzung; sie gelten, wenn sie noch zur
+    Richtung passen, sonst werden die Winkel aus der Richtung bestimmt."""
     offset_aenderbar: bool = True
     """`False`, wenn der Offset hier nicht änderbar ist (mehrere Zonen, unbekannte Form)."""
 
@@ -168,6 +184,7 @@ class MarkierDialog(QtWidgets.QDialog):
         einheiten: eh.Einheitenwahl = eh.METRISCH,
         anzahl: int = 1,
         vorbelegung: Vorbelegung | None = None,
+        nach_cad: Callable[[np.ndarray], np.ndarray] | None = None,
     ) -> None:
         super().__init__(eltern)
         self.art = art
@@ -175,6 +192,15 @@ class MarkierDialog(QtWidgets.QDialog):
         self.fund = fund
         self.anzahl = anzahl
         self._vor = vorbelegung
+        self.vorschau: Callable[[], None] | None = None
+        """Wird bei jeder Eingabe gerufen, solange der Dialog neben dem Bild steht."""
+        self._drehungen: dict[int, float] = {}
+        self._komponenten: list[EinheitenFeld] = []
+        self._bezug: np.ndarray | None = None
+        """Die Richtung bei Ringwinkeln null (CAD): hinein in die Fläche."""
+        self._kraftwinkel: tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self._richtung: np.ndarray | None = None
+        """Einheitsvektor der Kraft (CAD), ungerundet; die Felder zeigen nur ihre Stellen."""
         # Ganze Titel statt "Art + bearbeiten": "geschuetzt".capitalize() verlor das ü, und auf
         # Englisch stand "Support edit" (Audit 3.2/3.4, 05.12.2026).
         titel, bearbeiten = FENSTERTITEL[art]
@@ -225,39 +251,37 @@ class MarkierDialog(QtWidgets.QDialog):
             self._betrag.setToolTip(uebersetze("positiv drückt in das Bauteil hinein"))
             maske.addRow(uebersetze("Betrag"), self._betrag)
 
-            # **Die Richtung gehört dazu, und sie ist nicht immer
-            # abzulesen.** Bei einer ebenen Fläche ist die Normale ein
-            # brauchbarer Vorschlag -- die Last drückt hinein. Eine
-            # Bohrung hat keine: Ein Bolzen kann in jede Richtung quer
-            # zur Achse ziehen. Vorher nahm der Ablauf stillschweigend
-            # die Normale an und stürzte an einer Zylinderauswahl mit
-            # `KeyError: 'normale'` ab (24.10.2026, vom Nutzer gesehen).
-            self._richtung = []
-            zeile = QtWidgets.QWidget()
-            nebeneinander = QtWidgets.QHBoxLayout(zeile)
-            nebeneinander.setContentsMargins(0, 0, 0, 0)
-            start = (
-                _vorschlagsrichtung(fund)
-                if vorbelegung is None or vorbelegung.richtung is None
-                else vorbelegung.richtung
-            )
-            for achse, wert in zip("xyz", start, strict=True):
-                feld = QtWidgets.QDoubleSpinBox()
-                feld.setDecimals(3)
-                feld.setRange(-1.0, 1.0)
-                feld.setSingleStep(0.1)
-                feld.setValue(float(wert))
-                feld.setPrefix(f"{achse} ")
-                self._richtung.append(feld)
-                nebeneinander.addWidget(feld)
-            zeile.setToolTip(
-                uebersetze(
-                    "Im CAD-Koordinatensystem. Der Betrag oben sagt, wie stark; "
-                    "diese drei sagen, wohin."
+            # **Die Kraft steht als Fx, Fy, Fz da** (Nutzer, 21.12.2026: wie in anderen
+            # Programmen), gekoppelt mit dem Betrag: Der Betrag skaliert die drei, die drei geben
+            # Betrag und Richtung. Beim Anlegen steht ein Vorschlag darin, den man sieht: bei einer
+            # ebenen Fläche hinein; eine Bohrung hat keine Richtung, dort nach unten.
+            self._bezug = np.asarray(_vorschlagsrichtung(fund, nach_cad), dtype=float)
+            self._bezug /= float(np.linalg.norm(self._bezug))
+            self._richtung = self._bezug.copy()
+            if vorbelegung is not None and vorbelegung.richtung is not None:
+                start = np.asarray(vorbelegung.richtung, dtype=float)
+                self._richtung = start / float(np.linalg.norm(start))
+                gemerkt = vorbelegung.kraftwinkel
+                if gemerkt is not None and np.allclose(
+                    dg.kraftrichtung(*gemerkt), self._richtung, atol=1e-6
+                ):
+                    self._bezug, self._kraftwinkel = np.asarray(gemerkt[0], dtype=float), gemerkt[1]
+                else:
+                    self._kraftwinkel = dg.kraftwinkel(self._bezug, self._richtung)
+            for k, achse in enumerate("xyz"):
+                feld = EinheitenFeld(
+                    "kraft", einheiten.einheit("kraft"), KRAFT_AUFLOESUNG_N, -1e9, 1e9
                 )
-            )
-            maske.addRow(uebersetze("Richtung"), zeile)
-            self._richtungszeile = zeile
+                feld.setToolTip(
+                    uebersetze(
+                        "Anteil der Kraft in dieser Richtung, im CAD-Koordinatensystem. Der "
+                        "Betrag oben rechnet sich daraus; änderst du ihn, bleibt die Richtung."
+                    )
+                )
+                self._komponenten.append(feld)
+                maske.addRow(f"F{achse}", feld)
+                feld.valueChanged.connect(lambda _wert, k=k: self._komponente_getippt(k))
+            self._zeige_komponenten()
 
         # **Die Zahlen der anderen Arten.** Sie stehen auf null: Was gilt, sagt der Nutzer; eine
         # Null lehnt `_annehmen` ab, wie vorher das Textfenster.
@@ -371,11 +395,35 @@ class MarkierDialog(QtWidgets.QDialog):
             maske.addRow("", self._richtung_knopf)
             self._zeige_richtung()
 
+        # **Die Drehung um die Dicke**, nur bei genau einem Bereich auf einer ebenen Fläche; bei
+        # mehreren hat jeder seinen Ring im Bild. Sichtbar macht das Feld `zeige_griffe`.
+        self._drehung = QtWidgets.QDoubleSpinBox()
+        self._drehung.setRange(-90.0, 90.0)
+        self._drehung.setDecimals(1)
+        self._drehung.setSingleStep(1.0)
+        self._drehung.setSuffix(" °")
+        self._drehung.setToolTip(
+            uebersetze(
+                "Drehung des Quaders um seine Dickenrichtung, gemessen von der "
+                "CAD-x-Achse (steht die Dicke in x: von der y-Achse). 0 stellt ihn "
+                "gerade; Mitte, Kanten und Dicke bleiben."
+            )
+        )
+        maske.addRow(uebersetze("Drehung"), self._drehung)
+        maske.setRowVisible(self._drehung, False)
+
         if self._unterart is not None:
             self._unterart.currentIndexChanged.connect(self._zeige_art)
         self._zeige_art()
 
         anordnung.addLayout(maske)
+
+        self._griffhinweis = QtWidgets.QLabel()
+        self._griffhinweis.setWordWrap(True)
+        self._griffhinweis.setProperty("rolle", "hinweis")
+        self._griffhinweis.setVisible(False)
+        anordnung.addWidget(self._griffhinweis)
+        self._verbinde_vorschau()
 
         knoepfe = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
@@ -409,8 +457,6 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def moment_Nmm(self):
         """Mx, My, Mz in N·mm (CAD) bei der Art „Moment“, sonst `None`."""
-        import numpy as np
-
         if not self._momentfelder or self.unterart() != "moment":
             return None
         return np.array([f.value() for f in self._momentfelder], dtype=float)
@@ -423,33 +469,140 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def steifigkeit_N_mm(self):
         """kx, ky, kz in N/mm beim Federlager, sonst `None`."""
-        import numpy as np
-
         if not self._federfelder or self.unterart() != "feder":
             return None
         return np.array([f.value() for f in self._federfelder], dtype=float)
 
-    def richtung(self):
-        """Die Kraftrichtung als Einheitsvektor, oder None ohne Kraft.
-
-        Raises:
-            ValueError: wenn alle drei Zahlen null sind -- eine Kraft
-                ohne Richtung verschiebt nichts.
-        """
-        import numpy as np
-
-        if not getattr(self, "_richtung", None) or self.unterart() != "kraft":
+    def richtung(self) -> np.ndarray | None:
+        """Die Kraftrichtung als Einheitsvektor (CAD), oder None ohne Kraft."""
+        if self._richtung is None or self.unterart() != "kraft":
             return None
-        werte = np.array([f.value() for f in self._richtung], dtype=float)
-        laenge = float(np.linalg.norm(werte))
-        if laenge < 1e-12:
-            raise ValueError(
-                "Die Kraftrichtung ist der Nullvektor. Gib an, wohin die Last wirken soll."
-            )
-        return werte / laenge
+        return self._richtung.copy()
+
+    def kraftwinkel(self) -> tuple[np.ndarray, tuple[float, float, float]]:
+        """Die Richtung bei null (CAD) und die drei Ringwinkel; nur bei einer Kraft."""
+        assert self._bezug is not None
+        return self._bezug.copy(), self._kraftwinkel
 
     def offset_mm(self) -> float:
         return self._offset.intern()
+
+    def drehung_grad(self, stelle: int = 0) -> float | None:
+        """Die Drehung des Bereichs an einer Stelle in Grad; `None`: nicht gedreht."""
+        return self._drehungen.get(stelle)
+
+    # ----------------------------------------------------------------- #
+    # Zusammenspiel mit dem Bild (`ui/qt/markierbild.py`)
+    # ----------------------------------------------------------------- #
+
+    def exec(self) -> int:
+        """Zeigt den Dialog neben dem Bild und wartet auf OK oder Abbrechen.
+
+        Ein modaler Dialog sperrte das ganze Hauptfenster, auch das Bild. Hier wartet eine eigene
+        Ereignisschleife, und das Hauptfenster sperrt selbst alles außer dem Bild
+        (`fenster.eventFilter`). Ohne `vorschau` ist es ein gewöhnlicher modaler Dialog.
+        """
+        if self.vorschau is None:
+            return super().exec()
+        self.setWindowFlag(QtCore.Qt.WindowType.Tool, True)
+        self.setModal(False)
+        schleife = QtCore.QEventLoop()
+        self.finished.connect(schleife.quit)
+        self.show()
+        self._melde()
+        schleife.exec()
+        return self.result()
+
+    def zeige_griffe(self, drehungen: dict[int, float], kraft: bool) -> None:
+        """Welche Ringe im Bild stehen: Drehung je Stelle und ob sich die Kraft drehen lässt."""
+        eine = self.anzahl == 1 and len(drehungen) == 1
+        if eine:
+            self._setze_still(self._drehung, next(iter(drehungen.values())))
+        teile = []
+        if drehungen:
+            teile.append(uebersetze("Am orangen Ring im Bild ziehen dreht den Bereich."))
+        if kraft:
+            teile.append(uebersetze("An den Ringen um den Pfeil ziehen dreht die Kraft."))
+        if teile:
+            teile.append(uebersetze("Mit Strg in 15°-Schritten, Doppelklick zum Eintippen."))
+        text = " ".join(teile)
+        if text == self._griffhinweis.text() and eine == self._maske.isRowVisible(self._drehung):
+            return
+        self._maske.setRowVisible(self._drehung, eine)
+        self._griffhinweis.setText(text)
+        self._griffhinweis.setVisible(bool(teile))
+        self.adjustSize()
+
+    def fuehre_mit(self, kennung: tuple[str, int], wert: float) -> None:
+        """Während des Ziehens laufen die Felder mit, ohne dass etwas neu gebaut wird."""
+        art, nummer = kennung
+        if art == "zone":
+            self._drehungen[nummer] = float(wert)
+            self._setze_still(self._drehung, float(wert))
+            return
+        x, y, z = (float(wert) if k == nummer else w for k, w in enumerate(self._kraftwinkel))
+        self._kraftwinkel = (x, y, z)
+        self._richtung = dg.kraftrichtung(self._bezug, self._kraftwinkel)
+        self._zeige_komponenten()
+
+    def setze_gezogenes(self, kennung: tuple[str, int], wert: float) -> None:
+        """Beim Loslassen: Der Wert gilt, und das Bild wird neu gezeichnet."""
+        self.fuehre_mit(kennung, wert)
+        self._melde()
+
+    @staticmethod
+    def _setze_still(feld: QtWidgets.QDoubleSpinBox, wert: float) -> None:
+        feld.blockSignals(True)
+        feld.setValue(wert)
+        feld.blockSignals(False)
+
+    def _verbinde_vorschau(self) -> None:
+        self._name.textChanged.connect(self._melde)
+        if self._unterart is not None:
+            self._unterart.currentIndexChanged.connect(self._melde)
+        if self._betrag is not None:
+            self._betrag.valueChanged.connect(self._betrag_getippt)
+        for feld in (self._druck, self._offset):
+            if feld is not None:
+                feld.valueChanged.connect(self._melde)
+        if self._symmetrisch is not None and self._richtung_knopf is not None:
+            self._symmetrisch.toggled.connect(self._melde)
+            self._richtung_knopf.clicked.connect(self._melde)
+        self._drehung.valueChanged.connect(self._drehung_getippt)
+
+    def _melde(self, *_wert) -> None:
+        if self.vorschau is not None:
+            self.vorschau()
+
+    def _drehung_getippt(self, grad: float) -> None:
+        self._drehungen[0] = float(grad)
+        self._melde()
+
+    def _betrag_getippt(self, *_wert) -> None:
+        self._zeige_komponenten()
+        self._melde()
+
+    def _komponente_getippt(self, k: int) -> None:
+        """Aus Fx, Fy, Fz folgen Betrag und Richtung; die beiden anderen Anteile bleiben genau."""
+        assert self._betrag is not None and self._richtung is not None
+        kraft = self._betrag.intern() * self._richtung
+        kraft[k] = self._komponenten[k].intern()
+        betrag = float(np.linalg.norm(kraft))
+        if betrag > 0.0:
+            self._richtung = kraft / betrag  # bei null bleibt die alte Richtung für den Betrag
+            self._kraftwinkel = dg.kraftwinkel(self._bezug, self._richtung)
+        self._betrag.blockSignals(True)
+        self._betrag.setze_intern(betrag)
+        self._betrag.blockSignals(False)
+        self._melde()
+
+    def _zeige_komponenten(self) -> None:
+        assert self._betrag is not None and self._richtung is not None
+        anteile = self._betrag.intern() * self._richtung + 0.0
+        for feld, anteil in zip(self._komponenten, anteile, strict=True):
+            feld.blockSignals(True)
+            feld.setze_intern(float(anteil))
+            feld.blockSignals(False)
 
     def _zeige_wand(self) -> None:
         """Die Wand senkrecht zur Senkung zum eingestellten Offset."""
@@ -486,7 +639,7 @@ class MarkierDialog(QtWidgets.QDialog):
         art = self.unterart()
         zeilen = (
             (self._betrag, "kraft"),
-            (getattr(self, "_richtungszeile", None), "kraft"),
+            *((feld, "kraft") for feld in self._komponenten),
             (self._druck, "druck"),
             (self._moment, "moment"),
             (self._torsion, "torsion"),
@@ -506,12 +659,6 @@ class MarkierDialog(QtWidgets.QDialog):
                 uebersetze("Die Markierung braucht einen Namen."),
             )
             return
-        try:
-            self.richtung()
-        except ValueError as fehler:
-            # Hier prüfen, nicht erst im Fenster: Dort gingen alle Eingaben verloren (Audit B22).
-            QtWidgets.QMessageBox.warning(self, uebersetze("Markieren"), uebersetze(str(fehler)))
-            return
         fehler = self._fehlende_zahl()
         if fehler is not None:
             QtWidgets.QMessageBox.warning(self, uebersetze("Markieren"), uebersetze(fehler))
@@ -521,6 +668,8 @@ class MarkierDialog(QtWidgets.QDialog):
     def _fehlende_zahl(self) -> str | None:
         """Eine Last oder Feder, die nichts bewirkt, wird gemeldet statt angelegt."""
         art = self.unterart()
+        if art == "kraft" and self.betrag_N() == 0.0:
+            return "Die Kraft muss von null verschieden sein."
         if art == "druck" and self.druck_MPa() == 0.0:
             return "Der Druck muss von null verschieden sein."
         if art == "torsion" and self.torsion_Nmm() == 0.0:

@@ -80,7 +80,9 @@ class _Dialog:
     seite_name = "beidseitig"
     gesehen: list[dict] = []
 
-    def __init__(self, art, vorschlag, fund=None, eltern=None, einheiten=None, anzahl=1):
+    def __init__(
+        self, art, vorschlag, fund=None, eltern=None, einheiten=None, anzahl=1, nach_cad=None
+    ):
         _Dialog.gesehen.append({"art": art, "fund": fund, "anzahl": anzahl})
         self._art = art
 
@@ -95,6 +97,9 @@ class _Dialog:
 
     def richtung(self):
         return np.array([0.0, 0.0, -1.0]) if self._art == "kraft" else None
+
+    def drehung_grad(self, stelle=0):
+        return None
 
     def offset_mm(self):
         return _Dialog.offset
@@ -478,7 +483,7 @@ class TestDieZahlenImDialog:
 
     def test_je_art_nur_die_passenden_felder_und_alle_bedienbar(self, anwendung):
         d = self._dialog("kraft", "kraft")
-        assert self._sichtbar(d, d._betrag) and self._sichtbar(d, d._richtungszeile)
+        assert self._sichtbar(d, d._betrag) and all(self._sichtbar(d, f) for f in d._komponenten)
         assert not d._maske.isRowVisible(d._druck) and not d._maske.isRowVisible(d._moment)
         d._unterart.setCurrentIndex(d._unterart.findData("druck"))
         assert self._sichtbar(d, d._druck)

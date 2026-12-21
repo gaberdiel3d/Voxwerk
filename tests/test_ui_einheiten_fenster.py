@@ -201,7 +201,39 @@ class TestDieDialoge:
         assert dialog._betrag.suffix() == " lbf"
         assert dialog.betrag_N() == BETRAG_VORSCHLAG_N
 
-    def test_markierdialog_nullrichtung_bleibt_offen(self, anwendung, monkeypatch):
+    def test_markierdialog_kraft_in_komponenten(self, anwendung):
+        """Wunsch des Nutzers (21.12.2026): Fx, Fy, Fz eingeben wie in anderen Programmen."""
+        import numpy as np
+
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        dialog = MarkierDialog("kraft", "k1", None, None, eh.METRISCH)
+        for feld, wert in zip(dialog._komponenten, (0.0, -62.9, -158.1), strict=True):
+            feld.setValue(wert)
+        kraft = dialog.betrag_N() * dialog.richtung()
+        np.testing.assert_allclose(kraft, [0.0, -62.9, -158.1], atol=1e-12)
+        assert dialog._betrag.value() == pytest.approx(170.15, abs=0.0051)
+
+    def test_markierdialog_der_betrag_skaliert_die_komponenten(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        dialog = MarkierDialog("kraft", "k1", None, None, eh.METRISCH)
+        for feld, wert in zip(dialog._komponenten, (30.0, 0.0, -40.0), strict=True):
+            feld.setValue(wert)
+        dialog._betrag.setValue(100.0)
+        assert [f.value() for f in dialog._komponenten] == pytest.approx([60.0, 0.0, -80.0])
+        dialog._betrag.setValue(-100.0)  # negativ zeigt in die Gegenrichtung
+        assert [f.value() for f in dialog._komponenten] == pytest.approx([-60.0, 0.0, 80.0])
+
+    def test_markierdialog_komponenten_in_lbf(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        dialog = MarkierDialog("kraft", "k1", None, None, eh.Einheitenwahl(kraft="lbf"))
+        assert {f.suffix() for f in dialog._komponenten} == {" lbf"}
+        dialog._komponenten[2].setValue(-10.0)
+        assert dialog.betrag_N() == pytest.approx(44.482216152605)
+
+    def test_markierdialog_nullkraft_bleibt_offen(self, anwendung, monkeypatch):
         """Audit B22 (04.12.2026): Der Dialog schloss, und erst das Fenster scheiterte daran."""
         from PySide6 import QtWidgets
 
@@ -212,11 +244,11 @@ class TestDieDialoge:
             QtWidgets.QMessageBox, "warning", lambda *a, **k: gemeldet.append(a[2]) or None
         )
         dialog = MarkierDialog("kraft", "k1", None, None, eh.METRISCH)
-        for feld in dialog._richtung:
+        for feld in dialog._komponenten:
             feld.setValue(0.0)
         dialog._annehmen()
         assert dialog.result() != QtWidgets.QDialog.DialogCode.Accepted
-        assert gemeldet and "Nullvektor" in gemeldet[0]
+        assert gemeldet and "von null verschieden" in gemeldet[0]
 
     def test_markierdialog_getippte_lbf_werden_zu_n(self, anwendung):
         from voxwerk.ui.qt.markierdialog import MarkierDialog
