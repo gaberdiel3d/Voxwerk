@@ -29,7 +29,7 @@ from dataclasses import dataclass, fields
 
 from voxwerk.ui import zahlen
 
-GROESSEN: tuple[str, ...] = ("laenge", "kraft", "spannung", "masse")
+GROESSEN: tuple[str, ...] = ("laenge", "kraft", "spannung", "masse", "moment")
 """Die Größen, für die es eine Einheit zu wählen gibt."""
 
 GRAMM_IN_T = 1.0e-6
@@ -59,6 +59,7 @@ _EINHEITEN: dict[str, tuple[Einheit, ...]] = {
     ),
     "kraft": (
         Einheit("N", "kraft", 1.0),
+        Einheit("kN", "kraft", 1000.0),
         Einheit("lbf", "kraft", 4.4482216152605),
     ),
     "spannung": (
@@ -69,6 +70,11 @@ _EINHEITEN: dict[str, tuple[Einheit, ...]] = {
         Einheit("g", "masse", GRAMM_IN_T),
         Einheit("kg", "masse", 1.0e-3),
         Einheit("lb", "masse", _TONNEN_JE_POUND),
+    ),
+    "moment": (
+        Einheit("N·mm", "moment", 1.0),
+        Einheit("N·m", "moment", 1000.0),
+        Einheit("lbf·in", "moment", 4.4482216152605 * 25.4),
     ),
 }
 
@@ -155,7 +161,7 @@ def formatiere_flaeche(wert_mm2: float, laenge: Einheit, stellen_: int) -> str:
 class Einheitenwahl:
     """Welche Einheit je Größe angezeigt wird.
 
-    Voreingestellt ist metrisch (mm, N, MPa, g). Jede Einheit wird beim
+    Voreingestellt ist metrisch (mm, N, MPa, g, N·mm). Jede Einheit wird beim
     Anlegen geprüft.
     """
 
@@ -163,6 +169,7 @@ class Einheitenwahl:
     kraft: str = "N"
     spannung: str = "MPa"
     masse: str = "g"
+    moment: str = "N·mm"
 
     def __post_init__(self) -> None:
         for groesse in GROESSEN:

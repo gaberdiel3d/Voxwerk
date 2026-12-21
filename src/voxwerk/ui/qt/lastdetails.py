@@ -71,14 +71,10 @@ class KraftDetailDialog(QtWidgets.QDialog):
             if zeile.moment_Nmm is None
             else np.asarray(zeile.moment_Nmm, dtype=float)
         )
-        self._moment: list[QtWidgets.QDoubleSpinBox] = []
+        self._moment: list[EinheitenFeld] = []
         for achse, wert in zip(ACHSEN, moment, strict=True):
-            kasten = QtWidgets.QDoubleSpinBox()
-            kasten.setRange(-1e9, 1e9)
-            kasten.setDecimals(3)
-            kasten.setSuffix(" N·mm")
-            kasten.setKeyboardTracking(False)
-            kasten.setValue(float(wert))
+            kasten = EinheitenFeld("moment", einheiten.einheit("moment"), 0.001, -1e9, 1e9)
+            kasten.setze_intern(float(wert))
             self._moment.append(kasten)
             form2.addRow(achse, kasten)
         anordnung.addWidget(gruppe)
@@ -101,18 +97,22 @@ class KraftDetailDialog(QtWidgets.QDialog):
             if self._fern.isChecked()
             else None
         )
-        moment = np.array([k.value() for k in self._moment], dtype=float)
+        moment = np.array([k.intern() for k in self._moment], dtype=float)
         return punkt, moment
 
 
 class SchwerkraftDialog(QtWidgets.QDialog):
-    """Das Eigengewicht als Last: Lastfall, Richtung und Beschleunigung."""
+    """Das Eigengewicht als Last: Lastfall, Richtung und Beschleunigung.
+
+    `einschalten` setzt den Haken schon: Wer den Knopf der Leiste drückt, will die Last haben.
+    """
 
     def __init__(
         self,
         schwerkraft: SchwerkraftAngabe | None,
         lastfaelle: tuple[int, ...],
         eltern=None,
+        einschalten: bool = False,
     ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(uebersetze("Schwerkraft"))
@@ -128,7 +128,7 @@ class SchwerkraftDialog(QtWidgets.QDialog):
         anordnung.addWidget(hinweis)
 
         self._an = QtWidgets.QCheckBox(uebersetze("Eigengewicht berücksichtigen"))
-        self._an.setChecked(schwerkraft is not None)
+        self._an.setChecked(schwerkraft is not None or einschalten)
         anordnung.addWidget(self._an)
 
         form = QtWidgets.QFormLayout()
@@ -213,6 +213,8 @@ class FliehkraftDialog(QtWidgets.QDialog):
         lastfaelle: tuple[int, ...],
         eltern=None,
         einheiten: eh.Einheitenwahl = eh.METRISCH,
+        einschalten: bool = False,
+        achsen: list[tuple[str, np.ndarray, np.ndarray]] | None = None,
     ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(uebersetze("Fliehkraft"))
@@ -229,7 +231,7 @@ class FliehkraftDialog(QtWidgets.QDialog):
         anordnung.addWidget(hinweis)
 
         self._an = QtWidgets.QCheckBox(uebersetze("Fliehkraft berücksichtigen"))
-        self._an.setChecked(fliehkraft is not None)
+        self._an.setChecked(fliehkraft is not None or einschalten)
         anordnung.addWidget(self._an)
 
         form = QtWidgets.QFormLayout()
@@ -238,6 +240,19 @@ class FliehkraftDialog(QtWidgets.QDialog):
         self._lastfall.setRange(klein, gross)
         self._lastfall.setValue(klein if fliehkraft is None else int(fliehkraft.lastfall))
         form.addRow(uebersetze("Lastfall"), self._lastfall)
+
+        # **Die Achse aus einer markierten Bohrung** (21.12.2026): Punkt und Richtung musste man
+        # sonst im CAD ablesen und abtippen.
+        self._achsen = achsen or []
+        self._achswahl = QtWidgets.QComboBox()
+        self._achswahl.addItem(uebersetze("eigene Werte"))
+        for name, _punkt, _richtung in self._achsen:
+            self._achswahl.addItem(f"{uebersetze('Bohrung oder Welle')}: {name}")
+        self._achswahl.setToolTip(
+            uebersetze("Übernimmt die Achse einer Bohrung oder Welle, die schon markiert ist.")
+        )
+        self._achswahl.setEnabled(bool(self._achsen))
+        form.addRow(uebersetze("Drehachse"), self._achswahl)
 
         punkt = (
             (0.0, 0.0, 0.0)
@@ -275,6 +290,9 @@ class FliehkraftDialog(QtWidgets.QDialog):
         form.addRow(uebersetze("Drehzahl"), self._drehzahl)
         anordnung.addLayout(form)
         _felder_folgen(self._an, [self._lastfall, *self._punkt, *self._richtung, self._drehzahl])
+        self._achswahl.currentIndexChanged.connect(self._achse_gewaehlt)
+        if fliehkraft is None and self._achsen:
+            self._achswahl.setCurrentIndex(1)
 
         knoepfe = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
@@ -286,6 +304,15 @@ class FliehkraftDialog(QtWidgets.QDialog):
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
+
+    def _achse_gewaehlt(self, nummer: int) -> None:
+        if nummer < 1:
+            return
+        _name, punkt, richtung = self._achsen[nummer - 1]
+        for feld, wert in zip(self._punkt, punkt, strict=True):
+            feld.setze_intern(float(wert))
+        for kasten, wert in zip(self._richtung, richtung, strict=True):
+            kasten.setValue(float(wert))
 
     def ergebnis(self) -> FliehkraftAngabe | None:
         """Die Angabe der Maske; `None`, wenn die Fliehkraft ausgeschaltet ist.

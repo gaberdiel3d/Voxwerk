@@ -370,11 +370,10 @@ class TestKraftBeimFestlegen:
 
     def test_druck_hat_keine_ringe_fuer_die_richtung(self, fenster, monkeypatch):
         def tun(dialog, bild):
-            dialog._unterart.setCurrentIndex(dialog._unterart.findData("druck"))
             assert bild.ringe.kennungen() == []
             dialog._druck.setze_intern(1.0)
 
-        fenster._markiermodus_kraft()
+        fenster._markiermodus_druck()
         _klicke(fenster, monkeypatch, OBEN, tun)
 
     def test_eine_nullkraft_beim_tippen_stoert_nicht(self, fenster, monkeypatch):

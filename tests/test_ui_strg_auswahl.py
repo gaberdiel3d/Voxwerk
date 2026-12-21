@@ -81,7 +81,16 @@ class _Dialog:
     gesehen: list[dict] = []
 
     def __init__(
-        self, art, vorschlag, fund=None, eltern=None, einheiten=None, anzahl=1, nach_cad=None
+        self,
+        art,
+        vorschlag,
+        fund=None,
+        eltern=None,
+        einheiten=None,
+        anzahl=1,
+        nach_cad=None,
+        unterart=None,
+        rahmen=None,
     ):
         _Dialog.gesehen.append({"art": art, "fund": fund, "anzahl": anzahl})
         self._art = art
@@ -109,6 +118,12 @@ class _Dialog:
 
     def unterart(self):
         return _Dialog.art_der_last or self._art
+
+    def lastfall(self):
+        return 1
+
+    def richtungen(self):
+        return ("x", "y", "z")
 
     def druck_MPa(self):
         return _Dialog.druck
@@ -440,14 +455,8 @@ class TestDerDialog:
         assert MarkierDialog("kraft", "k1").unterart() == "kraft"
         assert MarkierDialog("lager", "l1").unterart() == "lager"
         assert MarkierDialog("geschuetzt", "g1").unterart() == "geschuetzt"
-        d = MarkierDialog("kraft", "k1")
-        d._unterart.setCurrentIndex(1)
-        assert d.unterart() == "druck"
-        d._unterart.setCurrentIndex(2)
-        assert d.unterart() == "moment"
-        e = MarkierDialog("lager", "l1")
-        e._unterart.setCurrentIndex(1)
-        assert e.unterart() == "feder"
+        for art, unter in (("kraft", "druck"), ("kraft", "moment"), ("lager", "feder")):
+            assert MarkierDialog(art, "x1", unterart=unter).unterart() == unter
 
 
 class TestDieZahlenImDialog:
@@ -458,8 +467,7 @@ class TestDieZahlenImDialog:
     def _dialog(art: str, unterart: str, fund=None, anzahl: int = 1):
         from voxwerk.ui.qt.markierdialog import MarkierDialog
 
-        d = MarkierDialog(art, "x1", fund, anzahl=anzahl)
-        d._unterart.setCurrentIndex(d._unterart.findData(unterart))
+        d = MarkierDialog(art, "x1", fund, anzahl=anzahl, unterart=unterart)
         assert d.unterart() == unterart
         return d
 
@@ -484,17 +492,17 @@ class TestDieZahlenImDialog:
     def test_je_art_nur_die_passenden_felder_und_alle_bedienbar(self, anwendung):
         d = self._dialog("kraft", "kraft")
         assert self._sichtbar(d, d._betrag) and all(self._sichtbar(d, f) for f in d._komponenten)
-        assert not d._maske.isRowVisible(d._druck) and not d._maske.isRowVisible(d._moment)
-        d._unterart.setCurrentIndex(d._unterart.findData("druck"))
-        assert self._sichtbar(d, d._druck)
-        assert not d._maske.isRowVisible(d._betrag) and not d._maske.isRowVisible(d._moment)
-        d._unterart.setCurrentIndex(d._unterart.findData("moment"))
-        assert self._sichtbar(d, d._moment) and all(f.isEnabled() for f in d._momentfelder)
-        assert not d._maske.isRowVisible(d._druck) and not d._maske.isRowVisible(d._betrag)
+        assert d._druck is None and not d._momentfelder and d.windowTitle() == "Kraft"
+        d = self._dialog("kraft", "druck")
+        assert self._sichtbar(d, d._druck) and d.windowTitle() == "Druck"
+        assert d._betrag is None and not d._momentfelder and d._komponenten == []
+        d = self._dialog("kraft", "moment")
+        assert len(d._momentfelder) == 3 and all(self._sichtbar(d, f) for f in d._momentfelder)
+        assert d._betrag is None and d._druck is None
         # Der Offset bleibt bei jeder Art.
         assert self._sichtbar(d, d._offset)
         e = self._dialog("lager", "feder")
-        assert self._sichtbar(e, e._feder) and all(f.isEnabled() for f in e._federfelder)
+        assert len(e._federfelder) == 3 and all(self._sichtbar(e, f) for f in e._federfelder)
 
     def test_druck_kommt_in_mpa_zurueck(self, anwendung):
         d = self._dialog("kraft", "druck")
@@ -516,14 +524,7 @@ class TestDieZahlenImDialog:
         np.testing.assert_allclose(d.steifigkeit_N_mm(), [0.5, 0.0, 1.25])
         assert min(f.minimum() for f in d._federfelder) == 0.0  # negativ geht gar nicht
 
-    def test_torsion_nur_an_genau_einer_bohrung(self, anwendung):
-        from voxwerk.ui.qt.markierdialog import MarkierDialog
-
-        arten = lambda d: [d._unterart.itemData(i) for i in range(d._unterart.count())]  # noqa: E731
-        assert "torsion" in arten(MarkierDialog("kraft", "k1", self._bohrung()))
-        # Mehrere Bohrungen: die Datei lehnt eine Torsion ab, also wird sie nicht angeboten.
-        assert "torsion" not in arten(MarkierDialog("kraft", "k1", None, anzahl=3))
-        assert "torsion" not in arten(MarkierDialog("kraft", "k1", TestDerDialog._ebenenfund()))
+    def test_torsion_kommt_als_zahl_zurueck(self, anwendung):
         d = self._dialog("kraft", "torsion", self._bohrung())
         assert self._sichtbar(d, d._torsion)
         d._torsion.setValue(-80.0)

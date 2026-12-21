@@ -253,7 +253,7 @@ class TestMarkierungenKommenInDieKonfiguration:
             fund=ebenenfund_bei((0.0, 0.0, 10.0), (0.0, 0.0, 1.0)),
         )
         fenster._neue.append(
-            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])))
+            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])), 1)
         )
 
         kraft = fenster.aktuelle_konfiguration().kraefte[-1]
@@ -294,6 +294,7 @@ class TestMarkierungenKommenInDieKonfiguration:
                     fund=ebenenfund_bei((5.0, 0.0, 5.0), (0.0, -1.0, 0.0)),
                 ),
                 (80.0, np.array([0.0, 1.0, 0.0])),
+                1,
             )
         )
         (tmp_path / "materials").mkdir()
@@ -1004,6 +1005,12 @@ def _dialog_antwortet(
 
         def unterart(self):
             return self._art
+
+        def lastfall(self):
+            return 1
+
+        def richtungen(self):
+            return ("x", "y", "z")
 
         def exec(self):
             return qt.QDialog.DialogCode.Accepted if annehmen else qt.QDialog.DialogCode.Rejected
@@ -1934,6 +1941,7 @@ class TestNeuAusDreiDModell:
                     },
                 ),
                 (50.0, np.array([0.0, 0.0, -1.0])),
+                1,
             )
         )
         fenster._zeige_markierungen()
@@ -2326,7 +2334,7 @@ class TestNeuAusDreiDModell:
 
         return [
             ("lager", "unten", ebene([0, 0, 0], [0, 0, -1]), None),
-            ("kraft", "oben", ebene([0, 0, 10], [0, 0, 1]), (50.0, np.array([0.0, 0.0, -1.0]))),
+            ("kraft", "oben", ebene([0, 0, 10], [0, 0, 1]), (50.0, np.array([0.0, 0.0, -1.0])), 1),
         ]
 
     def test_lager_und_kraft_haben_eine_deckende_flaeche_mit_rand(

@@ -28,6 +28,13 @@ gefunden** -- er fragte, wie man denn Flaechen markieren solle. Ein
 Knopf je Art ist sichtbar; dass genau einer gedrueckt ist, zeigt den
 Zustand gleich mit.
 
+## Einwirkungen: direkt und allgemein
+
+Jede Last hat ihren eigenen Knopf (Nutzer, 21.12.2026); bis dahin war „Kraft“ der Knopf, und Druck,
+Moment und Torsion waehlte man erst im Dialog. **Direkt** wirkt auf eine angeklickte Flaeche oder
+Bohrung, **allgemein** auf das ganze Bauteil, ohne Klick. Schwerkraft und Fliehkraft standen vorher
+nur in der Lastenliste.
+
 ## Die Symbole sind gezeichnet, nicht geladen
 
 Ein Symbolsatz waere eine neue Abhaengigkeit, und seine Symbole passen
@@ -38,6 +45,7 @@ Kraft rot) und wachsen mit der Schriftgroesse.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from PySide6 import QtCore, QtGui
@@ -137,15 +145,14 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 farbe=FARBE_LAGER,
             ),
             Befehl(
-                "markieren.kraft",
-                "Kraft",
-                "Legt eine Last auf eine Fläche oder in eine Bohrung, mit Strg auf mehrere "
-                "zugleich (die Gesamtkraft verteilt sich). Betrag und Richtung fragt der Dialog "
-                "nach dem Klick.",
-                "kraft",
-                "_markiermodus_kraft",
+                "markieren.feder",
+                "Federlager",
+                "Hält das Bauteil federnd fest, mit einer Steifigkeit je Richtung. Danach die "
+                "Fläche oder Bohrung anklicken, mit Strg mehrere zugleich.",
+                "feder",
+                "_markiermodus_feder",
                 schaltet=True,
-                farbe=FARBE_KRAFT,
+                farbe=FARBE_LAGER,
             ),
             Befehl(
                 "markieren.geschuetzt",
@@ -166,6 +173,75 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "bettflaeche",
                 "_markiermodus_bettflaeche",
                 schaltet=True,
+            ),
+        ),
+    ),
+    Gruppe(
+        "DIREKTE EINWIRKUNGEN",
+        (
+            Befehl(
+                "markieren.kraft",
+                "Kraft",
+                "Legt eine Kraft auf eine Fläche oder in eine Bohrung, mit Strg auf mehrere "
+                "zugleich (die Gesamtkraft verteilt sich). Betrag und Richtung fragt der Dialog "
+                "nach dem Klick.",
+                "kraft",
+                "_markiermodus_kraft",
+                schaltet=True,
+                farbe=FARBE_KRAFT,
+            ),
+            Befehl(
+                "markieren.druck",
+                "Druck",
+                "Legt einen Flächendruck auf eine Fläche, mit Strg auf mehrere. Er wirkt "
+                "senkrecht zur Fläche, und positiv drückt ins Bauteil.",
+                "druck",
+                "_markiermodus_druck",
+                schaltet=True,
+                farbe=FARBE_KRAFT,
+            ),
+            Befehl(
+                "markieren.moment",
+                "Moment",
+                "Legt ein Drehmoment Mx, My, Mz auf eine Fläche oder in eine Bohrung, mit Strg "
+                "auf mehrere zugleich.",
+                "moment",
+                "_markiermodus_moment",
+                schaltet=True,
+                farbe=FARBE_KRAFT,
+            ),
+            Befehl(
+                "markieren.torsion",
+                "Torsion",
+                "Verdreht eine Bohrung oder Welle um ihre eigene Achse. Danach genau eine "
+                "Zylinderfläche anklicken.",
+                "torsion",
+                "_markiermodus_torsion",
+                schaltet=True,
+                farbe=FARBE_KRAFT,
+            ),
+        ),
+    ),
+    Gruppe(
+        "ALLGEMEINE EINWIRKUNGEN",
+        (
+            Befehl(
+                "einwirkung.schwerkraft",
+                "Schwerkraft",
+                "Das Eigengewicht des Bauteils als Last. Es wirkt auf das ganze Bauteil, "
+                "angeklickt wird nichts.",
+                "schwerkraft",
+                "_schwerkraft_festlegen",
+                farbe=FARBE_KRAFT,
+            ),
+            Befehl(
+                "einwirkung.fliehkraft",
+                "Fliehkraft",
+                "Das Bauteil dreht sich um eine Achse. Die Fliehkraft wirkt auf das ganze "
+                "Bauteil, angeklickt wird nichts.",
+                "fliehkraft",
+                "_fliehkraft_festlegen",
+                farbe=FARBE_KRAFT,
             ),
         ),
     ),
@@ -305,7 +381,17 @@ ANORDNUNG_FEST_LINKS: tuple[str, ...] = ("DATEI",)
 """Gruppen, die links immer sichtbar sind (Namen aus `GRUPPEN`)."""
 
 REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "BAUTEILLAGE", "MESSEN")),
+    (
+        "VORBEREITEN",
+        (
+            "MARKIEREN",
+            "DIREKTE EINWIRKUNGEN",
+            "ALLGEMEINE EINWIRKUNGEN",
+            "SYMMETRIE",
+            "BAUTEILLAGE",
+            "MESSEN",
+        ),
+    ),
     ("RECHNEN", ("RECHNEN",)),
     ("ERGEBNIS", ()),
 )
@@ -363,6 +449,74 @@ def _kraft(m: QtGui.QPainter, k: float) -> None:
     weg.lineTo(0.70 * k, 0.58 * k)
     weg.closeSubpath()
     m.fillPath(weg, m.pen().color())
+
+
+def _spitze(m: QtGui.QPainter, k: float, x: float, y: float, dx: float, dy: float) -> None:
+    """Eine Pfeilspitze bei (x, y) in Richtung (dx, dy), in Anteilen von `k`."""
+    laenge = math.hypot(dx, dy)
+    ux, uy = dx / laenge, dy / laenge
+    weg = QtGui.QPainterPath()
+    weg.moveTo(x * k, y * k)
+    for seite in (1.0, -1.0):
+        weg.lineTo((x - 0.18 * ux - seite * 0.10 * uy) * k, (y - 0.18 * uy + seite * 0.10 * ux) * k)
+    weg.closeSubpath()
+    m.fillPath(weg, m.pen().color())
+
+
+def _druck(m: QtGui.QPainter, k: float) -> None:
+    """Drei Pfeile nebeneinander auf eine Fläche."""
+    for x in (0.22, 0.50, 0.78):
+        m.drawLine(QtCore.QPointF(x * k, 0.18 * k), QtCore.QPointF(x * k, 0.56 * k))
+        _spitze(m, k, x, 0.70, 0.0, 1.0)
+    m.drawLine(QtCore.QPointF(0.12 * k, 0.18 * k), QtCore.QPointF(0.88 * k, 0.18 * k))
+    m.drawLine(QtCore.QPointF(0.12 * k, 0.80 * k), QtCore.QPointF(0.88 * k, 0.80 * k))
+
+
+def _moment(m: QtGui.QPainter, k: float) -> None:
+    """Ein Drehpfeil um einen Punkt."""
+    feld = QtCore.QRectF(0.20 * k, 0.20 * k, 0.60 * k, 0.60 * k)
+    m.drawArc(feld, 0, 270 * 16)
+    _spitze(m, k, 0.64, 0.80, 1.0, 0.0)
+    m.drawEllipse(QtCore.QRectF(0.46 * k, 0.46 * k, 0.08 * k, 0.08 * k))
+
+
+def _torsion(m: QtGui.QPainter, k: float) -> None:
+    """Eine Welle mit einem Drehpfeil um ihre Achse."""
+    m.drawEllipse(QtCore.QRectF(0.08 * k, 0.40 * k, 0.16 * k, 0.40 * k))
+    m.drawLine(QtCore.QPointF(0.16 * k, 0.40 * k), QtCore.QPointF(0.90 * k, 0.40 * k))
+    m.drawLine(QtCore.QPointF(0.16 * k, 0.80 * k), QtCore.QPointF(0.90 * k, 0.80 * k))
+    m.drawArc(QtCore.QRectF(0.44 * k, 0.16 * k, 0.24 * k, 0.76 * k), -80 * 16, 200 * 16)
+    _spitze(m, k, 0.46, 0.30, -0.5, 1.0)
+
+
+def _feder(m: QtGui.QPainter, k: float) -> None:
+    """Eine Zickzackfeder auf dem Boden."""
+    punkte = [(0.50, 0.12), (0.50, 0.22)]
+    punkte += [(0.68 if i % 2 else 0.32, 0.28 + 0.09 * i) for i in range(5)]
+    punkte += [(0.50, 0.70), (0.50, 0.78)]
+    m.drawPolyline(QtGui.QPolygonF([QtCore.QPointF(x * k, y * k) for x, y in punkte]))
+    m.drawLine(QtCore.QPointF(0.20 * k, 0.78 * k), QtCore.QPointF(0.80 * k, 0.78 * k))
+    for i in range(4):
+        x = (0.26 + 0.16 * i) * k
+        m.drawLine(QtCore.QPointF(x, 0.78 * k), QtCore.QPointF(x - 0.07 * k, 0.90 * k))
+
+
+def _schwerkraft(m: QtGui.QPainter, k: float) -> None:
+    """Ein Körper, der nach unten gezogen wird."""
+    m.drawRect(QtCore.QRectF(0.24 * k, 0.12 * k, 0.52 * k, 0.34 * k))
+    m.drawLine(QtCore.QPointF(0.5 * k, 0.46 * k), QtCore.QPointF(0.5 * k, 0.76 * k))
+    _spitze(m, k, 0.5, 0.90, 0.0, 1.0)
+
+
+def _fliehkraft(m: QtGui.QPainter, k: float) -> None:
+    """Eine Drehachse mit Pfeilen nach außen."""
+    m.drawEllipse(QtCore.QRectF(0.34 * k, 0.34 * k, 0.32 * k, 0.32 * k))
+    for dx, dy in ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)):
+        m.drawLine(
+            QtCore.QPointF((0.5 + 0.16 * dx) * k, (0.5 + 0.16 * dy) * k),
+            QtCore.QPointF((0.5 + 0.28 * dx) * k, (0.5 + 0.28 * dy) * k),
+        )
+        _spitze(m, k, 0.5 + 0.44 * dx, 0.5 + 0.44 * dy, dx, dy)
 
 
 def _geschuetzt(m: QtGui.QPainter, k: float) -> None:
@@ -534,6 +688,12 @@ SYMBOLE: dict[str, object] = {
     "speichern": _speichern,
     "lager": _lager,
     "kraft": _kraft,
+    "druck": _druck,
+    "moment": _moment,
+    "torsion": _torsion,
+    "feder": _feder,
+    "schwerkraft": _schwerkraft,
+    "fliehkraft": _fliehkraft,
     "geschuetzt": _geschuetzt,
     "bettflaeche": _bettflaeche,
     "symmetrie_mitte": _symmetrie_mitte,

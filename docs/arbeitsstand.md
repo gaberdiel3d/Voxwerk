@@ -14253,3 +14253,53 @@ betroffenen Testdateien 1103 bestanden; ruff sauber.
 Handtest des Nutzers bestanden (21.12.2026).
 *Offen:* An einem großen Netz ist die Vorschau nicht gemessen. Steht ein Ring genau auf Kante zum
 Blick, lässt er sich schlecht ziehen; Bild drehen hilft. Momente haben keine Ringe.
+
+## Einwirkungen: direkt und allgemein, jede mit eigenem Knopf; kN (21.12.2026)
+
+**Anlass (Nutzer):** Kraft, Druck und Drehmoment sollen je einen eigenen Knopf oben haben, eingeteilt in direkte
+Einwirkungen (auf eine Fläche) und allgemeine (auf das ganze Bauteil). Dazu kN als Krafteinheit.
+
+**Geändert:**
+- `ui/qt/leiste.py`: Gruppe DIREKTE EINWIRKUNGEN (Kraft, Druck, Moment, Torsion) und ALLGEMEINE EINWIRKUNGEN
+  (Schwerkraft, Fliehkraft); Federlager steht neben Lager. Die Leiste ist 1246 px breit; in schmaleren Fenstern lässt
+  sie sich wie bisher seitlich schieben.
+- Der Knopf bestimmt die Art (`fenster._unterart`); das Feld „Art“ im Markierdialog entfällt. Namen folgen der Art
+  („druck1“ statt „kraft1“). Eine Torsion auf einer ebenen Fläche oder auf mehreren Stellen wird mit Erklärung abgelehnt.
+- Schwerkraft und Fliehkraft öffnen die vorhandenen Dialoge, der Haken ist schon gesetzt. Bisher gab es sie nur in der
+  Liste „Alle Definitionen“. Sie brauchen weiter einen Lastfall mit direkter Einwirkung (Regel der Datei, unverändert).
+- Projektübersicht: dieselbe Einteilung; allgemeine Einwirkungen stehen darin, Doppelklick öffnet, Entf löscht.
+- Krafteinheit kN (`ui/einheiten.py`), wählbar in den Einstellungen.
+
+*Geprüft:* neue Tests `tests/test_ui_einwirkungen.py`, betroffene UI-Testdateien bestanden, ruff sauber, Bild des
+echten Fensters angesehen. Die Rechnung ist unverändert.
+*Offen:* Handtest des Nutzers. **Temperatur** (vom Nutzer als Beispiel genannt) gibt es in der Rechnung nicht (Konzept:
+nicht im Modell; `docs/v2.md`); ein Knopf dafür fehlt deshalb.
+
+### Angaben je Definition durchgesehen (21.12.2026)
+
+Auftrag des Nutzers: prüfen, ob die Angaben der einzelnen Definitionen Sinn ergeben und so
+funktionieren, wie man sie benutzt; dazu die Frage nach wechselnden Kräften. Die Temperatur ist auf
+nach 0.11.0 verschoben (Nutzer).
+
+| Befund | Jetzt |
+|---|---|
+| Druck, Moment und Torsion zeigten im Bild nichts | Druck: Pfeil senkrecht zur Fläche; Moment und Torsion: Drehpfeil nach der Rechte-Hand-Regel, schon beim Eintippen |
+| Klick auf Druck, Moment, Torsion oder Federlager öffnete die große Liste | derselbe Dialog wie beim Anlegen; die Liste nur, wenn ein Eintrag mehrere Lasten vereint |
+| Gesperrte Richtungen eines Lagers standen nur in der Liste | Haken X, Y, Z im Dialog, an Bohrungen auch radial, axial, tangential |
+| Lastfall in keinem Dialog wählbar | Feld „Lastfall“ bei jeder Last, höchstens eine neue Nummer |
+| Druck auf eine Bohrung scheiterte erst beim Übernehmen | wird beim Anklicken erklärt und abgelehnt |
+| Größe der Druckkraft unbekannt | „ergibt zusammen“ zeigt die Gesamtkraft, mit der Rechnung des Aufbaus |
+| Momente nur in N·mm | Einheit wählbar: N·mm, N·m, lbf·in |
+| Drehachse der Fliehkraft von Hand abzutippen | Auswahl aus den markierten Bohrungen und Wellen |
+| Eigenschaften zeigten bei jeder Last alle Felder | nur die der Lastart |
+| Reines Moment nach dem Übernehmen: Pfeil in zufälliger Richtung (Rest aus der Rundung) | Drehpfeil |
+
+Intern bleibt alles in N·mm; an Aufbau und Rechnung ändert sich nichts. Gemessen im echten Fenster
+an der Wippe: 0,2 MPa ergeben 765 N. *Bleibt so:* Nach dem Übernehmen fasst das Bild Lasten auf
+zusammenhängenden Knoten zu einem Pfeil zusammen, ein Moment neben einem Druck hat dann keinen
+eigenen Drehpfeil.
+
+**Wechselnde Kräfte.** Ein Richtungswechsel geht statisch über zwei Lastfälle (hin und zurück);
+jeder wird für sich nachgewiesen. Viele Lastwechsel (Ermüdung) schließt das Konzept aus; dafür
+fehlen Wöhlerlinien des gedruckten Materials, auch in z. Steht nach 0.11.0 zusammen mit der
+Eigenfrequenz an.

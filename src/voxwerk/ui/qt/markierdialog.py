@@ -36,24 +36,22 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.lastendialog import richtungskaesten
 from voxwerk.ui.sprache import uebersetze
 from voxwerk.ui.zahlen import zahl
 
-UNTERARTEN: dict[str, tuple[tuple[str, str], ...]] = {
-    "kraft": (("Kraft", "kraft"), ("Druck", "druck"), ("Moment", "moment")),
-    "lager": (("Fest", "lager"), ("Federlager", "feder")),
+UNTERARTEN: dict[str, dict[str, str]] = {
+    "kraft": {"kraft": "Kraft", "druck": "Druck", "moment": "Moment", "torsion": "Torsion"},
+    "lager": {"lager": "Lager", "feder": "Federlager"},
 }
-"""Was sich aus einer Markierung der Art anlegen lässt: (Anzeige, Schlüssel)."""
-
-TORSION = ("Torsion", "torsion")
-"""Kommt bei der Kraft dazu, wenn genau eine Bohrung oder Welle gewählt ist: Die Datei nimmt eine
-Torsion nur auf einer einzelnen Zylinderauswahl an (`config/lesen.py`)."""
+"""Was sich aus einer Markierung der Art anlegen lässt: Schlüssel und Anzeige. Welche es wird, sagt
+der Knopf der Leiste (Nutzer, 21.12.2026); bis dahin stand die Wahl als Feld „Art“ im Dialog."""
 
 KRAFT_AUFLOESUNG_N = 0.01
 """Eingabegenauigkeit der Kraft in N (zwei Nachkommastellen, wie bisher)."""
 
-MINDESTBREITE_DREIERFELD_PX = 110
-"""Breite eines der drei Felder für Moment und Feder; etwa 12345.678 bleibt lesbar."""
+MOMENT_AUFLOESUNG_NMM = 0.001
+"""Eingabegenauigkeit von Moment und Torsion in N·mm."""
 
 DRUCK_AUFLOESUNG_MPA = 0.001
 """Eingabegenauigkeit des Drucks in MPa, wie in der Lastenliste (`lastendialog.py`)."""
@@ -145,8 +143,7 @@ class Vorbelegung:
     """Was beim **Bearbeiten** schon feststeht: die gespeicherten Werte einer Definition.
 
     Mit einer Vorbelegung geht derselbe Dialog auf wie beim Anlegen (Nutzer, 16.11.2026), nur mit
-    den Werten von damals und ohne die Wahl der Art (eine Kraft bleibt eine Kraft; Druck, Moment
-    und Federlager bearbeitet die Liste).
+    den Werten von damals.
     """
 
     betrag_N: float | None
@@ -160,16 +157,40 @@ class Vorbelegung:
     kraftwinkel: tuple | None = None
     """Bezug und Ringwinkel vom letzten Mal in dieser Sitzung; sie gelten, wenn sie noch zur
     Richtung passen, sonst werden die Winkel aus der Richtung bestimmt."""
+    werte: tuple[float, ...] = ()
+    """Druck in MPa oder Torsion in N·mm (eine Zahl), Moment in N·mm oder Steifigkeit in N/mm
+    (drei Zahlen)."""
+    richtungen: tuple[str, ...] = ("x", "y", "z")
+    """Nur bei einem Lager: die gesperrten Richtungen."""
     offset_aenderbar: bool = True
     """`False`, wenn der Offset hier nicht änderbar ist (mehrere Zonen, unbekannte Form)."""
 
 
+@dataclass(frozen=True)
+class Rahmen:
+    """Was der Dialog vom Fenster über die Stellen und die Aufgabe wissen muss."""
+
+    lastfall: int = 1
+    """Der Lastfall, der zuerst im Feld steht."""
+    lastfaelle: int = 0
+    """Der höchste Lastfall der übrigen Lasten (0: keine); wählbar ist auch der nächste. Weiter
+    nicht, denn die Nummern müssen fortlaufend sein."""
+    nur_bohrungen: bool = False
+    """Alle Stellen sind Bohrungen oder Wellen: Ein Lager kann auch radial und axial sperren."""
+    druckkraft_N_je_MPa: float | None = None
+    """Die Gesamtkraft von 1 MPa auf den gewählten Flächen."""
+
+
 FENSTERTITEL = {
     "lager": ("Lager", "Lager bearbeiten"),
+    "feder": ("Federlager", "Federlager bearbeiten"),
     "kraft": ("Kraft", "Kraft bearbeiten"),
+    "druck": ("Druck", "Druck bearbeiten"),
+    "moment": ("Moment", "Moment bearbeiten"),
+    "torsion": ("Torsion", "Torsion bearbeiten"),
     "geschuetzt": ("Geschützter Bereich", "Geschützten Bereich bearbeiten"),
 }
-"""Je Art der Fenstertitel beim Anlegen und beim Bearbeiten."""
+"""Je Unterart der Fenstertitel beim Anlegen und beim Bearbeiten."""
 
 
 class MarkierDialog(QtWidgets.QDialog):
@@ -185,6 +206,8 @@ class MarkierDialog(QtWidgets.QDialog):
         anzahl: int = 1,
         vorbelegung: Vorbelegung | None = None,
         nach_cad: Callable[[np.ndarray], np.ndarray] | None = None,
+        unterart: str | None = None,
+        rahmen: Rahmen | None = None,
     ) -> None:
         super().__init__(eltern)
         self.art = art
@@ -203,7 +226,10 @@ class MarkierDialog(QtWidgets.QDialog):
         """Einheitsvektor der Kraft (CAD), ungerundet; die Felder zeigen nur ihre Stellen."""
         # Ganze Titel statt "Art + bearbeiten": "geschuetzt".capitalize() verlor das ü, und auf
         # Englisch stand "Support edit" (Audit 3.2/3.4, 05.12.2026).
-        titel, bearbeiten = FENSTERTITEL[art]
+        self._unterart = art if unterart is None else unterart
+        rahmen = Rahmen() if rahmen is None else rahmen
+        werte = () if vorbelegung is None else vorbelegung.werte
+        titel, bearbeiten = FENSTERTITEL[self._unterart]
         self.setWindowTitle(uebersetze(bearbeiten if vorbelegung else titel))
 
         anordnung = QtWidgets.QVBoxLayout(self)
@@ -224,22 +250,8 @@ class MarkierDialog(QtWidgets.QDialog):
         self._name = QtWidgets.QLineEdit(vorschlag)
         maske.addRow(uebersetze("Name"), self._name)
 
-        # **Die Art der Last bzw. des Lagers.** Druck, Moment und Federlager gab es nur im Knopf
-        # „Mehrfach“; ohne ihn bleiben sie als Art hier erreichbar. Ihre Zahlen stehen in eigenen
-        # Feldern hier im Dialog; bis zum 20.12.2026 fragte erst nach OK ein Textfenster, und
-        # der Dialog zeigte bis dahin nur ausgegraute Felder (vom Nutzer gesehen).
-        self._unterart: QtWidgets.QComboBox | None = None
-        arten = None if vorbelegung is not None else UNTERARTEN.get(art)
-        if arten is not None and art == "kraft" and anzahl == 1 and isinstance(fund, Zylinderfund):
-            arten = (*arten, TORSION)
-        if arten is not None:
-            self._unterart = QtWidgets.QComboBox()
-            for anzeige, schluessel in arten:
-                self._unterart.addItem(uebersetze(anzeige), schluessel)
-            maske.addRow(uebersetze("Art"), self._unterart)
-
         self._betrag: EinheitenFeld | None = None
-        if art == "kraft":
+        if self._unterart == "kraft":
             self._betrag = EinheitenFeld(
                 "kraft", einheiten.einheit("kraft"), KRAFT_AUFLOESUNG_N, -1e9, 1e9
             )
@@ -283,20 +295,20 @@ class MarkierDialog(QtWidgets.QDialog):
                 feld.valueChanged.connect(lambda _wert, k=k: self._komponente_getippt(k))
             self._zeige_komponenten()
 
-        # **Die Zahlen der anderen Arten.** Sie stehen auf null: Was gilt, sagt der Nutzer; eine
-        # Null lehnt `_annehmen` ab, wie vorher das Textfenster.
+        # **Die Zahlen der anderen Arten.** Beim Anlegen stehen sie auf null: Was gilt, sagt der
+        # Nutzer; eine Null lehnt `_annehmen` ab.
         self._druck: EinheitenFeld | None = None
-        self._moment: QtWidgets.QWidget | None = None
-        self._momentfelder: tuple[QtWidgets.QDoubleSpinBox, ...] = ()
-        self._torsion: QtWidgets.QDoubleSpinBox | None = None
-        self._feder: QtWidgets.QWidget | None = None
-        self._federfelder: tuple[QtWidgets.QDoubleSpinBox, ...] = ()
-        schluessel = {s for _a, s in arten} if arten is not None else set()
-        if "druck" in schluessel:
+        self._druckkraft: QtWidgets.QLabel | None = None
+        self._je_MPa = rahmen.druckkraft_N_je_MPa
+        self._momentfelder: list[EinheitenFeld] = []
+        self._torsion: EinheitenFeld | None = None
+        self._federfelder: list[QtWidgets.QDoubleSpinBox] = []
+        self._richtungen: dict[str, QtWidgets.QCheckBox] = {}
+        if self._unterart == "druck":
             self._druck = EinheitenFeld(
                 "spannung", einheiten.einheit("spannung"), DRUCK_AUFLOESUNG_MPA, -1e6, 1e6
             )
-            self._druck.setze_intern(0.0)
+            self._druck.setze_intern(werte[0] if werte else 0.0)
             self._druck.setToolTip(
                 uebersetze(
                     "Flächendruck statt Kraft; positiv drückt ins Bauteil. Er wirkt auf jede "
@@ -304,36 +316,73 @@ class MarkierDialog(QtWidgets.QDialog):
                 )
             )
             maske.addRow(uebersetze("Druck"), self._druck)
-        if "moment" in schluessel:
-            self._moment, self._momentfelder = _dreierzeile(" N·mm", -1e9, 1e9)
-            self._moment.setToolTip(
-                uebersetze(
-                    "Moment Mx, My, Mz im CAD-Koordinatensystem, für alle gewählten Stellen "
-                    "zusammen; Drehsinn nach der Rechte-Hand-Regel um die jeweilige Achse."
+            if self._je_MPa is not None:
+                # Zur Kontrolle: Druck mal Fläche verschätzt man leicht um eine Zehnerpotenz.
+                self._druckkraft = QtWidgets.QLabel()
+                maske.addRow(uebersetze("ergibt zusammen"), self._druckkraft)
+                self._druck.valueChanged.connect(self._zeige_druckkraft)
+                self._zeige_druckkraft()
+        if self._unterart == "moment":
+            for k, achse in enumerate("xyz"):
+                feld = self._momentfeld(werte[k] if werte else 0.0)
+                feld.setToolTip(
+                    uebersetze(
+                        "Moment um diese Achse im CAD-Koordinatensystem, für alle gewählten "
+                        "Stellen zusammen. Der Drehpfeil im Bild zeigt den Drehsinn."
+                    )
                 )
-            )
-            maske.addRow(uebersetze("Moment"), self._moment)
-        if "torsion" in schluessel:
-            self._torsion = QtWidgets.QDoubleSpinBox()
-            self._torsion.setRange(-1e9, 1e9)
-            self._torsion.setDecimals(3)
-            self._torsion.setSuffix(" N·mm")
+                self._momentfelder.append(feld)
+                maske.addRow(f"M{achse}", feld)
+        if self._unterart == "torsion":
+            self._torsion = self._momentfeld(werte[0] if werte else 0.0)
             self._torsion.setToolTip(
                 uebersetze(
-                    "Moment um die Achse des Zylinders (Rechte-Hand-Regel um die Achsrichtung "
-                    "der Auswahl); null heißt: keine Torsion."
+                    "Moment um die Achse der Bohrung oder Welle. Der Drehpfeil im Bild zeigt den "
+                    "Drehsinn; ein Minus kehrt ihn um."
                 )
             )
             maske.addRow(uebersetze("Torsion"), self._torsion)
-        if "feder" in schluessel:
-            self._feder, self._federfelder = _dreierzeile(" N/mm", 0.0, 1e9)
-            self._feder.setToolTip(
+        if self._unterart == "feder":
+            for k, achse in enumerate("xyz"):
+                kasten = QtWidgets.QDoubleSpinBox()
+                kasten.setRange(0.0, 1e9)
+                kasten.setDecimals(3)
+                kasten.setSuffix(" N/mm")
+                kasten.setKeyboardTracking(False)
+                kasten.setValue(werte[k] if werte else 0.0)
+                kasten.setToolTip(
+                    uebersetze(
+                        "Steifigkeit in dieser Richtung (CAD), für alle Stellen zusammen: so viel "
+                        "Kraft je mm Weg. Null heißt: in der Richtung frei beweglich."
+                    )
+                )
+                self._federfelder.append(kasten)
+                maske.addRow(f"k{achse}", kasten)
+        if self._unterart == "lager":
+            zeile = QtWidgets.QWidget()
+            reihe = QtWidgets.QHBoxLayout(zeile)
+            reihe.setContentsMargins(0, 0, 0, 0)
+            self._richtungen = richtungskaesten(reihe, bohrung=rahmen.nur_bohrungen, gross=True)
+            gesperrt = ("x", "y", "z") if vorbelegung is None else vorbelegung.richtungen
+            for r, haken in self._richtungen.items():
+                haken.setChecked(r in gesperrt)
+            maske.addRow(uebersetze("Gesperrt in"), zeile)
+
+        # **Der Lastfall** (Nutzer, 21.12.2026: wechselnde Kräfte): Er war nur in der Liste und in
+        # der Projektübersicht zu ändern.
+        self._lastfall: QtWidgets.QSpinBox | None = None
+        if art == "kraft":
+            self._lastfall = QtWidgets.QSpinBox()
+            self._lastfall.setRange(1, max(rahmen.lastfaelle + 1, rahmen.lastfall))
+            self._lastfall.setValue(rahmen.lastfall)
+            self._lastfall.setToolTip(
                 uebersetze(
-                    "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen (CAD-Koordinaten); "
-                    "null heißt: in der Richtung keine Feder."
+                    "Lasten mit derselben Nummer wirken gleichzeitig. Eine andere Nummer ist ein "
+                    "eigener Fall, zum Beispiel dieselbe Kraft in Gegenrichtung; das Bauteil muss "
+                    "jeden Fall für sich aushalten."
                 )
             )
-            maske.addRow(uebersetze("Steifigkeit"), self._feder)
+            maske.addRow(uebersetze("Lastfall"), self._lastfall)
 
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
@@ -412,10 +461,6 @@ class MarkierDialog(QtWidgets.QDialog):
         maske.addRow(uebersetze("Drehung"), self._drehung)
         maske.setRowVisible(self._drehung, False)
 
-        if self._unterart is not None:
-            self._unterart.currentIndexChanged.connect(self._zeige_art)
-        self._zeige_art()
-
         anordnung.addLayout(maske)
 
         self._griffhinweis = QtWidgets.QLabel()
@@ -445,37 +490,60 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def betrag_N(self) -> float | None:
         """Der Betrag einer Kraft in N; `None` bei jeder anderen Art."""
-        if self._betrag is None or self.unterart() != "kraft":
+        if self._betrag is None:
             return None
         return self._betrag.intern()
 
     def druck_MPa(self) -> float | None:
         """Der Druck in MPa bei der Art „Druck“, sonst `None`."""
-        if self._druck is None or self.unterart() != "druck":
+        if self._druck is None:
             return None
         return self._druck.intern()
 
     def moment_Nmm(self):
         """Mx, My, Mz in N·mm (CAD) bei der Art „Moment“, sonst `None`."""
-        if not self._momentfelder or self.unterart() != "moment":
+        if not self._momentfelder:
             return None
-        return np.array([f.value() for f in self._momentfelder], dtype=float)
+        return np.array([f.intern() for f in self._momentfelder], dtype=float)
 
     def torsion_Nmm(self) -> float | None:
         """Das Moment um die Zylinderachse in N·mm bei der Art „Torsion“, sonst `None`."""
-        if self._torsion is None or self.unterart() != "torsion":
+        if self._torsion is None:
             return None
-        return float(self._torsion.value())
+        return self._torsion.intern()
 
     def steifigkeit_N_mm(self):
         """kx, ky, kz in N/mm beim Federlager, sonst `None`."""
-        if not self._federfelder or self.unterart() != "feder":
+        if not self._federfelder:
             return None
         return np.array([f.value() for f in self._federfelder], dtype=float)
 
+    def richtungen(self) -> tuple[str, ...]:
+        """Die gesperrten Richtungen eines Lagers."""
+        return tuple(r for r, haken in self._richtungen.items() if haken.isChecked())
+
+    def lastfall(self) -> int:
+        """Der Lastfall einer Last (1 bei allem anderen)."""
+        return 1 if self._lastfall is None else self._lastfall.value()
+
+    def _momentfeld(self, wert: float) -> EinheitenFeld:
+        feld = EinheitenFeld(
+            "moment", self._einheiten.einheit("moment"), MOMENT_AUFLOESUNG_NMM, -1e9, 1e9
+        )
+        feld.setze_intern(wert)
+        return feld
+
+    def _zeige_druckkraft(self, *_wert) -> None:
+        if self._druckkraft is not None and self._druck is not None and self._je_MPa is not None:
+            self._druckkraft.setText(
+                eh.formatiere(
+                    self._druck.intern() * self._je_MPa, self._einheiten.einheit("kraft"), 0.1
+                )
+            )
+
     def richtung(self) -> np.ndarray | None:
         """Die Kraftrichtung als Einheitsvektor (CAD), oder None ohne Kraft."""
-        if self._richtung is None or self.unterart() != "kraft":
+        if self._richtung is None:
             return None
         return self._richtung.copy()
 
@@ -558,11 +626,9 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def _verbinde_vorschau(self) -> None:
         self._name.textChanged.connect(self._melde)
-        if self._unterart is not None:
-            self._unterart.currentIndexChanged.connect(self._melde)
         if self._betrag is not None:
             self._betrag.valueChanged.connect(self._betrag_getippt)
-        for feld in (self._druck, self._offset):
+        for feld in (self._druck, self._torsion, *self._momentfelder, self._offset):
             if feld is not None:
                 feld.valueChanged.connect(self._melde)
         if self._symmetrisch is not None and self._richtung_knopf is not None:
@@ -619,10 +685,8 @@ class MarkierDialog(QtWidgets.QDialog):
         return SEITEN[1] if self._nach_innen else SEITEN[2]
 
     def unterart(self) -> str:
-        """Was angelegt wird: `kraft`, `druck`, `moment`; `lager`, `feder`; sonst die Art selbst."""
-        if self._unterart is None:
-            return self.art
-        return str(self._unterart.currentData())
+        """Was angelegt wird: `kraft`, `druck`, `moment`, `torsion`, `lager`, `feder` ..."""
+        return self._unterart
 
     def _richtung_umkehren(self) -> None:
         self._nach_innen = not self._nach_innen
@@ -633,22 +697,6 @@ class MarkierDialog(QtWidgets.QDialog):
             return
         self._richtung_knopf.setText(uebersetze(SEITEN[1] if self._nach_innen else SEITEN[2]))
         self._richtung_knopf.setEnabled(not self._symmetrisch.isChecked())
-
-    def _zeige_art(self) -> None:
-        """Nur die Felder der gewählten Art; die übrigen sind ausgeblendet, nicht ausgegraut."""
-        art = self.unterart()
-        zeilen = (
-            (self._betrag, "kraft"),
-            *((feld, "kraft") for feld in self._komponenten),
-            (self._druck, "druck"),
-            (self._moment, "moment"),
-            (self._torsion, "torsion"),
-            (self._feder, "feder"),
-        )
-        for feld, zu in zeilen:
-            if feld is not None:
-                self._maske.setRowVisible(feld, art == zu)
-        self.adjustSize()
 
     def _annehmen(self) -> None:
         """Ein Name gehört dazu -- er steht später in der Datei."""
@@ -675,29 +723,8 @@ class MarkierDialog(QtWidgets.QDialog):
         if art == "torsion" and self.torsion_Nmm() == 0.0:
             return "Die Torsion muss von null verschieden sein."
         werte = self.moment_Nmm() if art == "moment" else self.steifigkeit_N_mm()
+        if art == "lager" and not self.richtungen():
+            return "Ein Lager muss mindestens eine Richtung sperren."
         if art in ("moment", "feder") and not any(w != 0.0 for w in werte):
             return "Mindestens ein Wert muss von null verschieden sein."
         return None
-
-
-def _dreierzeile(
-    einheit: str, unten: float, oben: float
-) -> tuple[QtWidgets.QWidget, tuple[QtWidgets.QDoubleSpinBox, ...]]:
-    """Drei Zahlenfelder x, y, z nebeneinander, alle auf null."""
-    zeile = QtWidgets.QWidget()
-    nebeneinander = QtWidgets.QHBoxLayout(zeile)
-    nebeneinander.setContentsMargins(0, 0, 0, 0)
-    felder = []
-    for achse in "xyz":
-        feld = QtWidgets.QDoubleSpinBox()
-        feld.setRange(unten, oben)
-        feld.setDecimals(3)
-        feld.setPrefix(f"{achse} ")
-        feld.setSuffix(einheit)
-        # Der weite Zahlenbereich soll das Fenster nicht verbreitern (sonst über 1000 px): Die drei
-        # Felder teilen sich die Breite der übrigen Zeilen.
-        feld.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed)
-        feld.setMinimumWidth(MINDESTBREITE_DREIERFELD_PX)
-        felder.append(feld)
-        nebeneinander.addWidget(feld)
-    return zeile, tuple(felder)

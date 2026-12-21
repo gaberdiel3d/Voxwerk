@@ -347,7 +347,6 @@ KATALOG: dict[str, str] = {
     "Das hat mehr Angaben als das Fenster zeigt; die Liste öffnet sich.": (
         "This has more settings than the window shows; the list opens."
     ),
-    "Fest": "Fixed",
     "symmetrisch (beide Seiten)": "symmetric (both sides)",
     "Kehrt die Richtung um: ins Bauteil oder nach außen.": (
         "Reverses the direction: into the part or outwards."
@@ -2110,16 +2109,120 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "coordinate system, i.e. ready for the slicer."
     ),
     (
-        "Legt eine Last auf eine Fläche oder in eine Bohrung, mit Strg auf "
+        "Legt eine Kraft auf eine Fläche oder in eine Bohrung, mit Strg auf "
         "mehrere zugleich (die Gesamtkraft verteilt sich). Betrag und Richtung "
         "fragt der Dialog nach dem Klick."
     ): (
-        "Puts a load on a face or into a hole, with Ctrl on several at once (the "
+        "Puts a force on a face or into a hole, with Ctrl on several at once (the "
         "total force is distributed). Magnitude and direction are asked by the "
         "dialog after the click."
     ),
     "Liste": "List",
     "MARKIEREN": "MARK",
+    "DIREKTE EINWIRKUNGEN": "DIRECT LOADS",
+    "ALLGEMEINE EINWIRKUNGEN": "GENERAL LOADS",
+    "Direkte Einwirkungen": "Direct loads",
+    "Allgemeine Einwirkungen": "General loads",
+    (
+        "Hält das Bauteil federnd fest, mit einer Steifigkeit je Richtung. Danach die "
+        "Fläche oder Bohrung anklicken, mit Strg mehrere zugleich."
+    ): (
+        "Holds the part elastically, with a stiffness per direction. Then click the face or "
+        "hole, with Ctrl several at once."
+    ),
+    (
+        "Legt einen Flächendruck auf eine Fläche, mit Strg auf mehrere. Er wirkt "
+        "senkrecht zur Fläche, und positiv drückt ins Bauteil."
+    ): (
+        "Puts a surface pressure on a face, with Ctrl on several. It acts perpendicular to the "
+        "face, and positive pushes into the part."
+    ),
+    (
+        "Legt ein Drehmoment Mx, My, Mz auf eine Fläche oder in eine Bohrung, mit Strg "
+        "auf mehrere zugleich."
+    ): "Puts a moment Mx, My, Mz on a face or into a hole, with Ctrl on several at once.",
+    (
+        "Verdreht eine Bohrung oder Welle um ihre eigene Achse. Danach genau eine "
+        "Zylinderfläche anklicken."
+    ): "Twists a hole or shaft about its own axis. Then click exactly one cylindrical face.",
+    (
+        "Das Eigengewicht des Bauteils als Last. Es wirkt auf das ganze Bauteil, "
+        "angeklickt wird nichts."
+    ): "The part's own weight as a load. It acts on the whole part; nothing is clicked.",
+    (
+        "Das Bauteil dreht sich um eine Achse. Die Fliehkraft wirkt auf das ganze "
+        "Bauteil, angeklickt wird nichts."
+    ): (
+        "The part rotates about an axis. The centrifugal force acts on the whole part; nothing "
+        "is clicked."
+    ),
+    "Eine Bohrung oder Welle anklicken, die sich um ihre eigene Achse verdrehen soll.": (
+        "Click a hole or shaft that is to be twisted about its own axis."
+    ),
+    (
+        "Eine Torsion braucht genau eine Bohrung oder Welle: Sie verdreht um deren Achse. "
+        "Für ebene Flächen oder mehrere Stellen nimm ein Moment."
+    ): (
+        "A torsion needs exactly one hole or shaft: it twists about its axis. For flat faces or "
+        "several places use a moment."
+    ),
+    (
+        "Eine allgemeine Einwirkung wirkt zusammen mit einer direkten. Lege zuerst "
+        "eine Kraft, einen Druck, ein Moment oder eine Torsion fest."
+    ): (
+        "A general load acts together with a direct one. First define a force, a pressure, a "
+        "moment or a torsion."
+    ),
+    "ist festgelegt": "is set",
+    "Federlager bearbeiten": "Edit spring fixture",
+    "Druck bearbeiten": "Edit pressure",
+    "Moment bearbeiten": "Edit moment",
+    "Torsion bearbeiten": "Edit torsion",
+    "ergibt zusammen": "total force",
+    "eigene Werte": "custom values",
+    "Bohrung oder Welle": "Hole or shaft",
+    "Drehachse": "Axis of rotation",
+    "Übernimmt die Achse einer Bohrung oder Welle, die schon markiert ist.": (
+        "Takes the axis of a hole or shaft that is already marked."
+    ),
+    "Ein Lager muss mindestens eine Richtung sperren.": (
+        "A fixture must lock at least one direction."
+    ),
+    (
+        "Moment um diese Achse im CAD-Koordinatensystem, für alle gewählten "
+        "Stellen zusammen. Der Drehpfeil im Bild zeigt den Drehsinn."
+    ): (
+        "Moment about this axis in the CAD coordinate system, for all selected places together. "
+        "The curved arrow in the view shows the sense of rotation."
+    ),
+    (
+        "Moment um die Achse der Bohrung oder Welle. Der Drehpfeil im Bild zeigt den "
+        "Drehsinn; ein Minus kehrt ihn um."
+    ): (
+        "Moment about the axis of the hole or shaft. The curved arrow in the view shows the sense "
+        "of rotation; a minus reverses it."
+    ),
+    (
+        "Steifigkeit in dieser Richtung (CAD), für alle Stellen zusammen: so viel "
+        "Kraft je mm Weg. Null heißt: in der Richtung frei beweglich."
+    ): (
+        "Stiffness in this direction (CAD), for all places together: that much force per mm of "
+        "travel. Zero means free to move in that direction."
+    ),
+    (
+        "Lasten mit derselben Nummer wirken gleichzeitig. Eine andere Nummer ist ein "
+        "eigener Fall, zum Beispiel dieselbe Kraft in Gegenrichtung; das Bauteil muss "
+        "jeden Fall für sich aushalten."
+    ): (
+        "Loads with the same number act at the same time. Another number is a case of its own, "
+        "for example the same force in the opposite direction; the part must withstand each case "
+        "by itself."
+    ),
+    (
+        "Der Druck auf eine ganze Bohrung hebt sich rundherum auf. Nimm für einen Bolzen "
+        "oder eine Schraube eine Kraft."
+    ): ("The pressure on a whole hole cancels out all around. For a bolt or a screw use a force."),
+    "ist aus": "is off",
     "MESSEN": "MEASURE",
     (
         "Material, das die Optimierung nicht anfassen darf -- etwa eine "

@@ -46,6 +46,7 @@ from voxwerk.config.lesen import (
     LagerAngabe,
     SchwerkraftAngabe,
     SymmetrieAngabe,
+    auswahlen_von,
 )
 from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.ui.zahlen import zahl as _zahl
@@ -378,6 +379,39 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
         for zone in konfiguration.geschuetzt
     )
     return liste
+
+
+def unterart_von(zeile: Zeile) -> str | None:
+    """Welcher Knopf der Leiste zu einer Zeile gehört; `None`, wenn sie mehrere Lasten vereint.
+
+    Eine Kraft darf ein zusätzliches Moment tragen (Fernkraft, `KraftDetailDialog`); es bleibt beim
+    Bearbeiten stehen.
+    """
+    if not zeile.ist_kraft:
+        return zeile.art
+    kraft = zeile.kraft_N is not None and bool(np.any(zeile.kraft_N))
+    moment = zeile.moment_Nmm is not None and bool(np.any(zeile.moment_Nmm))
+    druck, torsion = bool(zeile.druck_MPa), bool(zeile.torsion_Nmm)
+    if kraft:
+        return None if druck or torsion else "kraft"
+    vorhanden = [n for n, da in (("druck", druck), ("moment", moment), ("torsion", torsion)) if da]
+    return vorhanden[0] if len(vorhanden) == 1 else None
+
+
+def bohrungsachsen(konfiguration: Konfiguration) -> list[tuple[str, np.ndarray, np.ndarray]]:
+    """Name, Punkt und Richtung (CAD) der Achse jeder markierten Bohrung oder Welle."""
+    achsen = []
+    for eintrag in (*konfiguration.lager, *konfiguration.federn, *konfiguration.kraefte):
+        for auswahl in auswahlen_von(eintrag):
+            if auswahl.art == "zylinder":
+                achsen.append(
+                    (
+                        eintrag.name,
+                        np.asarray(auswahl.werte["mittelpunkt_mm"], dtype=float),
+                        np.asarray(auswahl.werte["achse"], dtype=float),
+                    )
+                )
+    return achsen
 
 
 def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguration:

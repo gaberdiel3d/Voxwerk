@@ -30,6 +30,7 @@ from voxwerk.config.lesen import (
     MODELLLAGE,
     Bettflaeche,
     Konfiguration,
+    KraftAngabe,
     auswahlen_von,
 )
 from voxwerk.core.problem import Aufgabe, Gitter, Lastfall, Zonen
@@ -150,6 +151,28 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahlen, h_mm: float, an
             nah[nummern] = np.einsum("ij,ij->i", normalen[nummern], bei) >= 0.9
         gewaehlt |= nah
     return druck_resultierende(ecken[gewaehlt], angabe.druck_MPa)
+
+
+def druckkraft_je_MPa(netz, system, auswahlen, h_mm: float) -> np.ndarray:
+    """Die Resultierende von 1 MPa auf den Auswahlen, im Druckkoordinatensystem in N.
+
+    Für die Oberfläche: Sie zeigt zum Druck die Gesamtkraft und lehnt eine Auswahl, auf der sich
+    der Druck aufhebt, schon beim Anklicken ab -- mit derselben Rechnung wie beim Aufbau.
+
+    Raises:
+        ValueError: wie `fem.lasten.druck_resultierende`.
+    """
+    auswahlen = tuple(auswahlen)
+    gebaut = [_flaechenauswahl(a, "druck", system, "Der Druck") for a in auswahlen]
+    angabe = KraftAngabe(
+        name="druck",
+        lastfall=1,
+        auswahl=auswahlen[0],
+        kraft_N=np.zeros(3),
+        moment_Nmm=np.zeros(3),
+        druck_MPa=1.0,
+    )
+    return _druckkraft(netz, system, gebaut, h_mm, angabe)
 
 
 def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):

@@ -32,6 +32,7 @@ EINHEIT_NAMEN: dict[str, str] = {
     "laenge": "Länge",
     "kraft": "Kraft",
     "spannung": "Spannung",
+    "moment": "Moment",
     "masse": "Masse",
 }
 """Die Beschriftung der Auswahlfelder je Größe (Schlüssel im Katalog)."""

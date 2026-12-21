@@ -77,6 +77,12 @@ class _Neu:
     def name(self):
         return _Neu.name_
 
+    def lastfall(self):
+        return 1
+
+    def richtungen(self):
+        return ("x", "y", "z")
+
     def betrag_N(self):
         return 100.0 if self._art == "kraft" else None
 
@@ -113,12 +119,21 @@ class _Bearbeiten:
         anzahl=1,
         vorbelegung=None,
         nach_cad=None,
+        unterart=None,
+        rahmen=None,
     ):
         _Bearbeiten.gesehen.append(
-            {"art": art, "name": vorschlag, "fund": fund, "vorbelegung": vorbelegung}
+            {
+                "art": art,
+                "name": vorschlag,
+                "fund": fund,
+                "vorbelegung": vorbelegung,
+                "unterart": unterart,
+            }
         )
         self._vor = vorbelegung
         self._vorschlag = vorschlag
+        self._rahmen = rahmen
 
     def exec(self):
         if _Bearbeiten.abbrechen:
@@ -127,6 +142,27 @@ class _Bearbeiten:
 
     def name(self):
         return _Bearbeiten.antwort.get("name", self._vorschlag)
+
+    def lastfall(self):
+        return _Bearbeiten.antwort.get("lastfall", self._rahmen.lastfall)
+
+    def richtungen(self):
+        return _Bearbeiten.antwort.get("richtungen", self._vor.richtungen)
+
+    def _werte(self):
+        return _Bearbeiten.antwort.get("werte", self._vor.werte)
+
+    def druck_MPa(self):
+        return self._werte()[0]
+
+    def torsion_Nmm(self):
+        return self._werte()[0]
+
+    def moment_Nmm(self):
+        return np.array(self._werte())
+
+    def steifigkeit_N_mm(self):
+        return np.array(self._werte())
 
     def betrag_N(self):
         return _Bearbeiten.antwort.get("betrag", self._vor.betrag_N)
@@ -382,9 +418,13 @@ class TestMehrereTreffer:
         assert _Bearbeiten.gesehen == []
 
 
-class TestWasInDieListeGeht:
+class TestJedeLastart:
+    """Bis zum 21.12.2026 öffneten Druck, Moment und Federlager die große Liste."""
+
     @pytest.mark.parametrize("last", ["druck", "moment", "feder"])
-    def test_druck_moment_und_feder_oeffnen_die_liste(self, mit_bauteil, monkeypatch, last):
+    def test_ein_klick_oeffnet_denselben_dialog_mit_den_werten(
+        self, mit_bauteil, monkeypatch, last
+    ):
         from dataclasses import replace
 
         f = mit_bauteil
@@ -399,18 +439,53 @@ class TestWasInDieListeGeht:
             f.konfiguration = replace(f.konfiguration, lager=(), federn=(feder,))
         else:
             _lege_an(f, monkeypatch, "kraft", OBEN)
-            kraft = f.konfiguration.kraefte[0]
+            _lege_an(f, monkeypatch, "kraft", LINKS, name="zweite")
+            kraft, zweite = f.konfiguration.kraefte
             kraft = replace(
                 kraft,
                 kraft_N=np.zeros(3),
                 druck_MPa=2.0 if last == "druck" else None,
                 moment_Nmm=np.array([0.0, 50.0, 0.0]) if last == "moment" else np.zeros(3),
             )
-            f.konfiguration = replace(f.konfiguration, kraefte=(kraft,))
+            f.konfiguration = replace(f.konfiguration, kraefte=(kraft, zweite))
+        werte = {"druck": (2.0,), "moment": (0.0, 50.0, 0.0), "feder": (0.0, 0.0, 5.0)}[last]
+        _Bearbeiten.antwort = {"werte": tuple(2.0 * w for w in werte), "lastfall": 2}
+        _klicke(f, monkeypatch, OBEN)
+        (gesehen,) = _Bearbeiten.gesehen
+        assert gesehen["unterart"] == last and gesehen["vorbelegung"].werte == werte
+        k = f.konfiguration
+        if last == "feder":
+            np.testing.assert_allclose(k.federn[0].steifigkeit_N_mm, [0.0, 0.0, 10.0])
+            return
+        assert k.kraefte[0].lastfall == 2
+        if last == "druck":
+            assert k.kraefte[0].druck_MPa == 4.0 and not np.any(k.kraefte[0].moment_Nmm)
+        else:
+            np.testing.assert_allclose(k.kraefte[0].moment_Nmm, [0.0, 100.0, 0.0])
+
+    def test_mehrere_lasten_in_einem_eintrag_oeffnen_die_liste(self, mit_bauteil, monkeypatch):
+        from dataclasses import replace
+
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        kraft = replace(
+            f.konfiguration.kraefte[0],
+            kraft_N=np.zeros(3),
+            druck_MPa=2.0,
+            moment_Nmm=np.array([0.0, 50.0, 0.0]),
+        )
+        f.konfiguration = replace(f.konfiguration, kraefte=(kraft,))
         geoeffnet: list[bool] = []
         monkeypatch.setattr(type(f), "_lasten_bearbeiten", lambda _s: geoeffnet.append(True))
         _klicke(f, monkeypatch, OBEN)
         assert geoeffnet == [True] and _Bearbeiten.gesehen == []
+
+    def test_die_richtungen_eines_lagers(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "lager", OBEN)
+        _Bearbeiten.antwort = {"richtungen": ("z",)}
+        _klicke(f, monkeypatch, OBEN)
+        assert f.konfiguration.lager[0].richtungen == ("z",)
 
 
 class TestDerEchteDialog:
@@ -455,7 +530,7 @@ class TestDerEchteDialog:
         from voxwerk.ui.qt.markierdialog import MarkierDialog
 
         d = MarkierDialog("kraft", "last", self._ebenenfund(), vorbelegung=self._vor())
-        assert d._unterart is None
+        assert d.unterart() == "kraft"
 
     def test_eine_einseitige_zone_zeigt_die_richtung(self, anwendung):
         from voxwerk.ui.qt.markierdialog import MarkierDialog

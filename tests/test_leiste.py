@@ -85,9 +85,13 @@ class TestDieMarkierarten:
         for art in ARTEN:
             assert befehl_zu(f"markieren.{art}").schaltet
 
-    def test_und_stehen_in_einer_gruppe(self):
-        gruppen = {g.name for g in GRUPPEN for b in g.befehle if b.kennung.startswith("markieren.")}
-        assert len(gruppen) == 1
+    def test_jede_einwirkung_hat_einen_knopf_direkt_oder_allgemein(self):
+        """Direkt wirkt auf eine angeklickte Fläche, allgemein auf das ganze Bauteil (Nutzer,
+        21.12.2026)."""
+        gruppen = {g.name: [b.beschriftung for b in g.befehle] for g in GRUPPEN}
+        assert gruppen["DIREKTE EINWIRKUNGEN"] == ["Kraft", "Druck", "Moment", "Torsion"]
+        assert gruppen["ALLGEMEINE EINWIRKUNGEN"] == ["Schwerkraft", "Fliehkraft"]
+        assert "Federlager" in gruppen["MARKIEREN"]
 
 
 class TestDieSymbole:
@@ -151,7 +155,17 @@ class TestDieReiter:
         assert ANORDNUNG_FEST_LINKS == ("DATEI",)
         assert ANORDNUNG_FEST_RECHTS == ("PROGRAMM",)
         assert REITER == (
-            ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "BAUTEILLAGE", "MESSEN")),
+            (
+                "VORBEREITEN",
+                (
+                    "MARKIEREN",
+                    "DIREKTE EINWIRKUNGEN",
+                    "ALLGEMEINE EINWIRKUNGEN",
+                    "SYMMETRIE",
+                    "BAUTEILLAGE",
+                    "MESSEN",
+                ),
+            ),
             ("RECHNEN", ("RECHNEN",)),
             ("ERGEBNIS", ()),
         )

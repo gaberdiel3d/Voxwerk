@@ -30,6 +30,7 @@ das bei jedem Zug am Schieber einfriert.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import math
 import re
@@ -132,7 +133,7 @@ from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
 from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild
-from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
+from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.stil import festbreite
 from voxwerk.ui.qt.szene import (
@@ -227,6 +228,8 @@ STRG_HINWEIS = (
     "Fläche oder Bohrung anklicken. Für mehrere Stellen Strg gedrückt halten und die "
     "gewünschten Flächen anklicken. Strg loslassen, um die Auswahl gemeinsam zu bearbeiten."
 )
+
+TORSION_HINWEIS = "Eine Bohrung oder Welle anklicken, die sich um ihre eigene Achse verdrehen soll."
 
 
 @dataclass
@@ -363,6 +366,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # ein Auswahlmenü diesen Zustand; jetzt sind es Knöpfe, und der
         # Zustand gehört an eine Stelle, nicht in ein Bedienelement.
         self._markierung: str = AUS
+        # Was der gedrückte Knopf anlegt: bei „kraft“ auch Druck, Moment oder Torsion, bei „lager“
+        # auch ein Federlager; sonst die Art selbst.
+        self._unterart: str = AUS
         # Das Bauteil ohne Aufgabe -- gesetzt, solange ein Entwurf noch
         # kein Lager hat und nur angesehen werden kann.
         self.vorschau = None
@@ -1137,7 +1143,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._hoverflaeche: int | None = None
         return rahmen
 
-    def _setze_markierung(self, art: str) -> None:
+    def _setze_markierung(self, art: str, unterart: str | None = None) -> None:
         """Schaltet die Markierart um; ein zweiter Druck schaltet sie ab.
 
         **Genau eine ist aktiv.** Die Knöpfe sind gegenseitig
@@ -1145,7 +1151,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         das konnte ein Auswahlmenü auch, nur hat es niemand gesehen.
         """
         vorher = self._markierung
-        neu = AUS if art == self._markierung else art
+        unter = art if unterart is None else unterart
+        neu = AUS if (art, unter) == (vorher, self._unterart) else art
         self._markierung = neu
         self._zeige_zeiger()
         if neu != AUS and self._messmodus is not None:
@@ -1154,7 +1161,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if vorher in SAMMELNDE_ARTEN and self._sammlung:
             # Der Knopf noch einmal oder ein anderer Modus: Das Gesammelte wird angelegt.
             self._schliesse_sammlung_ab(vorher)
-        aktiv = neu if neu.startswith("symmetrie.") else f"markieren.{neu}"
+        self._unterart = (
+            AUS if neu == AUS else unter
+        )  # erst jetzt: Das Gesammelte war noch vom alten
+        aktiv = neu if neu.startswith("symmetrie.") else f"markieren.{self._unterart}"
         for kennung, knopf in self._knoepfe.items():
             if kennung.startswith(("markieren.", "symmetrie.")) and knopf.isCheckable():
                 knopf.setChecked(kennung == aktiv)
@@ -1167,6 +1177,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.ansicht.render()
         elif neu in SYMMETRIE_HINWEISE:
             self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[neu][0]))
+        elif self._unterart == "torsion":
+            self.statusBar().showMessage(uebersetze(TORSION_HINWEIS))
         elif neu in SAMMELNDE_ARTEN:
             self.statusBar().showMessage(uebersetze(STRG_HINWEIS))
         else:
@@ -1189,8 +1201,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _markiermodus_lager(self) -> None:
         self._setze_markierung("lager")
 
+    def _markiermodus_feder(self) -> None:
+        self._setze_markierung("lager", "feder")
+
     def _markiermodus_kraft(self) -> None:
         self._setze_markierung("kraft")
+
+    def _markiermodus_druck(self) -> None:
+        self._setze_markierung("kraft", "druck")
+
+    def _markiermodus_moment(self) -> None:
+        self._setze_markierung("kraft", "moment")
+
+    def _markiermodus_torsion(self) -> None:
+        self._setze_markierung("kraft", "torsion")
 
     # ----------------------------------------------------------------- #
     # Stellen sammeln (Strg+Klick) und auf allen zugleich festlegen
@@ -3712,7 +3736,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if neu is None:
             return
         if self._markierung != AUS:
-            self._setze_markierung(self._markierung)  # noch einmal drücken schaltet ab
+            self._setze_markierung(
+                self._markierung, self._unterart
+            )  # noch einmal drücken schaltet ab
         self.statusBar().showMessage(
             uebersetze(
                 "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand."
@@ -4150,16 +4176,46 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 "nur bei einem STEP-Bauteil wählen."
             )
 
+        unterart = self._unterart if self._unterart in UNTERARTEN.get(art, {}) else art
+        if unterart == "torsion" and not (
+            len(stellen) == 1 and isinstance(stellen[0].fund, Zylinderfund)
+        ):
+            # Die Datei nimmt eine Torsion nur auf einer einzelnen Zylinderauswahl an.
+            raise ValueError(
+                "Eine Torsion braucht genau eine Bohrung oder Welle: Sie verdreht um deren Achse. "
+                "Für ebene Flächen oder mehrere Stellen nimm ein Moment."
+            )
+
+        if unterart == "druck" and any(
+            isinstance(s.fund, Zylinderfund | Kegelfund) for s in stellen
+        ):
+            raise ValueError(
+                "Der Druck auf eine ganze Bohrung hebt sich rundherum auf. Nimm für einen Bolzen "
+                "oder eine Schraube eine Kraft."
+            )
+        auswahlen = [s.auswahl for s in stellen]
+        hoechster = max((k.lastfall for k in self.aktuelle_konfiguration().kraefte), default=0)
+        rahmen = Rahmen(
+            lastfall=max(1, hoechster),
+            lastfaelle=hoechster,
+            nur_bohrungen=all(a.art == "zylinder" for a in auswahlen),
+            druckkraft_N_je_MPa=(
+                self._druckkraft_je_MPa(auswahlen) if unterart == "druck" else None
+            ),
+        )
+
         nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen)
         fund = stellen[0].fund if len(stellen) == 1 or nur_ebenen else None
         dialog = MarkierDialog(
             art,
-            self._freier_name(art),
+            self._freier_name(unterart),
             fund,
             self,
             self._einheiten,
             anzahl=len(stellen),
             nach_cad=self._system.richtung_zurueck,
+            unterart=unterart,
+            rahmen=rahmen,
         )
         vorher = list(self._neue)
 
@@ -4214,9 +4270,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 else f" -- dazu {anzahl_zonen} geschützte Zonen mit {self._laenge_text(offset)}"
             )
         self.statusBar().showMessage(
-            f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
+            f"{UNTERARTEN[art][unterart]} '{name}' vorgemerkt: {beschreibung} "
+            f"(im CAD-System){zusatz}.",
             8000,
         )
+
+    def _druckkraft_je_MPa(self, auswahlen) -> float:
+        """Die Gesamtkraft von 1 MPa auf den Auswahlen in N.
+
+        Raises:
+            ValueError: wenn sich der Druck auf ihnen aufhebt (Vorder- und Rückseite zugleich).
+        """
+        from voxwerk.geometry_in.aufbau import druckkraft_je_MPa
+
+        quelle = self.aufbau if self.aufbau is not None else self.vorschau
+        kraft = druckkraft_je_MPa(
+            quelle.geometrie.netz, self._system, auswahlen, self._voxel.value() / SCHIEBER_JE_MM
+        )
+        return float(np.linalg.norm(kraft))
 
     def _eintraege(self, art: str, stellen: list[Stelle], dialog) -> tuple[list[tuple], Gezeigt]:
         """Was der Markierdialog gerade beschreibt, als Einträge für `_neue`.
@@ -4266,16 +4337,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         unter = dialog.unterart()
         if art == "kraft" and unter == "druck":
-            return ("druck", name, auswahlen, dialog.druck_MPa())
+            return ("druck", name, auswahlen, dialog.druck_MPa(), dialog.lastfall())
         if art == "kraft" and unter == "moment":
-            return ("moment", name, auswahlen, dialog.moment_Nmm())
+            return ("moment", name, auswahlen, dialog.moment_Nmm(), dialog.lastfall())
         if art == "kraft" and unter == "torsion":
-            return ("torsion", name, auswahlen, dialog.torsion_Nmm())
+            return ("torsion", name, auswahlen, dialog.torsion_Nmm(), dialog.lastfall())
         if art == "lager" and unter == "feder":
             return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
         auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
-        betrag = dialog.betrag_N()
-        return (art, name, auswahl, None if betrag is None else (betrag, dialog.richtung()))
+        if art == "lager":
+            return ("lager", name, auswahl, dialog.richtungen())
+        return (art, name, auswahl, (dialog.betrag_N(), dialog.richtung()), dialog.lastfall())
 
     def _frage_mit_bild(self, dialog, setze) -> bool:
         """Öffnet den Markierdialog neben dem Bild, mit Vorschau und Drehringen.
@@ -4341,8 +4413,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         Es öffnet sich dasselbe Fenster wie beim Anlegen, mit den Werten von damals
         (`ui/bearbeiten.py` sucht die Definition und liest Offset und Seite zurück). Liegen
-        mehrere übereinander, fragt ein Auswahlfenster, welche. Was das Fenster nicht kann
-        (Druck, Moment, Federlager), öffnet die Liste.
+        mehrere übereinander, fragt ein Auswahlfenster, welche. Vereint ein Eintrag mehrere Lasten
+        (aus der Datei), öffnet sich die Liste.
         """
         if self._system is None or self.konfiguration is None:
             return
@@ -4398,13 +4470,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zeile = next((z for z in zeilen if z.art == wahl.art and z.name == wahl.name), None)
         if zeile is None:
             return
-        einfach = wahl.art in ("lager", "geschuetzt") or (
-            wahl.art == "kraft"
-            and not zeile.druck_MPa
-            and not zeile.torsion_Nmm
-            and bool(np.any(zeile.kraft_N))
-        )
-        if not einfach:
+        unterart = lasten_modul.unterart_von(zeile)
+        if unterart is None:
             self.statusBar().showMessage(
                 uebersetze("Das hat mehr Angaben als das Fenster zeigt; die Liste öffnet sich."),
                 6000,
@@ -4430,7 +4497,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
             mass = zonenmass(self._system, eigene[0].quelle.auswahl, ort, normale)
             offset = 0.0 if mass is None else mass[0]
         betrag = richtung = None
-        if wahl.art == "kraft":
+        werte: tuple[float, ...] = ()
+        if unterart in ("moment", "feder"):
+            roh = zeile.moment_Nmm if unterart == "moment" else zeile.steifigkeit_N_mm
+            werte = tuple(float(x) for x in np.asarray(roh, dtype=float))
+        elif unterart in ("druck", "torsion"):
+            werte = (float((zeile.druck_MPa if unterart == "druck" else zeile.torsion_Nmm) or 0.0),)
+        if unterart == "kraft":
             kraft = np.asarray(zeile.kraft_N, dtype=float)
             betrag = float(np.linalg.norm(kraft))
             richtung = tuple(float(x) for x in kraft / betrag)
@@ -4441,9 +4514,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
             seite=seite,
             offset_aenderbar=aenderbar,
             kraftwinkel=self._kraftwinkel.get(zeile.name),
+            werte=werte,
+            richtungen=zeile.richtungen,
+        )
+        druckkraft = None
+        if unterart == "druck":
+            # Eine Datei kann Flächen enthalten, auf denen sich der Druck aufhebt. Das meldet der
+            # Aufbau; hier fehlt dann nur die Gesamtkraft, sonst ließe sich der Druck nicht ändern.
+            with contextlib.suppress(ValueError):
+                druckkraft = self._druckkraft_je_MPa(auswahlen_von(zeile.quelle))
+        rahmen = Rahmen(
+            lastfall=zeile.lastfall or 1,
+            lastfaelle=max(
+                (k.lastfall for k in self.konfiguration.kraefte if k is not zeile.quelle),
+                default=0,
+            ),
+            nur_bohrungen=zeile.ist_bohrungslager,
+            druckkraft_N_je_MPa=druckkraft,
         )
         dialog = MarkierDialog(
-            wahl.art,
+            "lager" if wahl.art == "feder" else wahl.art,
             zeile.name,
             fund,
             self,
@@ -4451,6 +4541,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             anzahl=anzahl,
             vorbelegung=vor,
             nach_cad=self._system.richtung_zurueck,
+            unterart=unterart,
+            rahmen=rahmen,
         )
         alt = self.konfiguration
 
@@ -4491,10 +4583,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         name = dialog.name() or "?"  # leer nur während des Tippens
         neu = {id(zeile): replace(zeile, name=name)}
+        unterart = lasten_modul.unterart_von(zeile)
+        werte: dict = {}
         if wahl.art == "kraft":
-            neu[id(zeile)] = replace(
-                neu[id(zeile)], kraft_N=dialog.betrag_N() * np.asarray(dialog.richtung(), float)
-            )
+            werte["lastfall"] = dialog.lastfall()
+        if unterart == "kraft":
+            werte["kraft_N"] = dialog.betrag_N() * np.asarray(dialog.richtung(), float)
+        elif unterart == "druck":
+            werte["druck_MPa"] = dialog.druck_MPa()
+        elif unterart == "moment":
+            werte["moment_Nmm"] = dialog.moment_Nmm()
+        elif unterart == "torsion":
+            werte["torsion_Nmm"] = dialog.torsion_Nmm()
+        elif unterart == "feder":
+            werte["steifigkeit_N_mm"] = dialog.steifigkeit_N_mm()
+        elif unterart == "lager":
+            werte["richtungen"] = dialog.richtungen()
+        neu[id(zeile)] = replace(neu[id(zeile)], **werte)
 
         def umbenannt(bisher: str) -> str:
             return name + bisher[len(wahl.name) :]
@@ -4541,7 +4646,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 if id(z) not in neu:
                     neu[id(z)] = replace(z, name=umbenannt(z.name))
 
-        gezeigt = Gezeigt(kraft=name if wahl.art == "kraft" else None)
+        gezeigt = Gezeigt(kraft=name if unterart == "kraft" else None)
         for i, z in enumerate(eigene or zusatz):
             fertig = neu.get(id(z), z)
             if fertig is None:
@@ -4555,6 +4660,82 @@ class Hauptfenster(QtWidgets.QMainWindow):
         neue_zeilen = [z for z in neue_zeilen if z is not None] + zusatz
         return lasten_modul.uebernimm(alt, neue_zeilen), gezeigt
 
+    def _vorgemerktes_uebernehmen(self) -> None:
+        """Neue Markierungen in die Konfiguration im Fenster; geschrieben wird dadurch nichts."""
+        if self._neue:
+            self.konfiguration = self.aktuelle_konfiguration()
+            self._neue.clear()
+            self._lage_menue_auffrischen()
+
+    def _schwerkraft_festlegen(self) -> None:
+        """Knopf „Schwerkraft“: das Eigengewicht, ohne Klick ins Bild."""
+        from voxwerk.ui.qt.lastdetails import SchwerkraftDialog
+
+        lastfaelle = self._lastfaelle_fuer_allgemeine()
+        if lastfaelle is None or self.konfiguration is None:
+            return
+        dialog = SchwerkraftDialog(
+            self.konfiguration.schwerkraft, lastfaelle, self, einschalten=True
+        )
+        self._allgemeine_uebernehmen(dialog, lasten_modul.mit_schwerkraft, "Schwerkraft")
+
+    def _fliehkraft_festlegen(self) -> None:
+        """Knopf „Fliehkraft“: Drehachse und Drehzahl, ohne Klick ins Bild."""
+        from voxwerk.ui.qt.lastdetails import FliehkraftDialog
+
+        lastfaelle = self._lastfaelle_fuer_allgemeine()
+        if lastfaelle is None or self.konfiguration is None:
+            return
+        dialog = FliehkraftDialog(
+            self.konfiguration.fliehkraft,
+            lastfaelle,
+            self,
+            self._einheiten,
+            einschalten=True,
+            achsen=lasten_modul.bohrungsachsen(self.konfiguration),
+        )
+        self._allgemeine_uebernehmen(dialog, lasten_modul.mit_fliehkraft, "Fliehkraft")
+
+    def _lastfaelle_fuer_allgemeine(self) -> tuple[int, ...] | None:
+        """Die Lastfälle, zu denen eine allgemeine Einwirkung gehören kann; `None` nach Meldung.
+
+        Schwerkraft und Fliehkraft gelten in einem Lastfall mit einer direkten Einwirkung, so
+        verlangt es auch die Datei (`config/lesen.py`).
+        """
+        if self.konfiguration is None:
+            self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."), 4000)
+            return None
+        self._vorgemerktes_uebernehmen()
+        lastfaelle = tuple(sorted({k.lastfall for k in self.konfiguration.kraefte}))
+        if not lastfaelle:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Allgemeine Einwirkungen"),
+                uebersetze(
+                    "Eine allgemeine Einwirkung wirkt zusammen mit einer direkten. Lege zuerst "
+                    "eine Kraft, einen Druck, ein Moment oder eine Torsion fest."
+                ),
+            )
+            return None
+        return lastfaelle
+
+    def _allgemeine_uebernehmen(self, dialog, setze, titel: str) -> None:
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        angabe = dialog.ergebnis()
+        try:
+            self.konfiguration = setze(self.konfiguration, angabe)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze(titel), uebersetze(str(fehler)))
+            return
+        self._veraltet = True
+        self._aenderung()
+        self._definitionen_neu_zeigen()
+        zustand = uebersetze("ist aus" if angabe is None else "ist festgelegt")
+        self.statusBar().showMessage(
+            f"{uebersetze(titel)} {zustand}. {uebersetze(UEBERNEHMEN_RECHNET)}", 8000
+        )
+
     def _lasten_bearbeiten(self) -> None:
         """Die Liste aller Lager und Kräfte öffnen.
 
@@ -4565,10 +4746,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         if self.konfiguration is None:
             return
-        if self._neue:
-            self.konfiguration = self.aktuelle_konfiguration()
-            self._neue.clear()
-            self._lage_menue_auffrischen()
+        self._vorgemerktes_uebernehmen()
 
         dialog = LastenDialog(self.konfiguration, self, self._einheiten)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
@@ -5012,6 +5190,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     LagerAngabe(
                         name=eintrag[1],
                         auswahl=auswahlen[0],
+                        richtungen=tuple(eintrag[3] or ("x", "y", "z")),
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )
@@ -5026,14 +5205,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     )
                 )
             elif art in ("druck", "moment", "torsion"):
-                # Druck, Moment und Torsion sind Arten der Last wie die Kraft: derselbe Lastfall
-                # (der höchste vorhandene), dieselbe Vereinigung der gesammelten Stellen. Eine
-                # Torsion bietet der Dialog nur auf genau einer Bohrung an.
+                # Druck, Moment und Torsion sind Arten der Last wie die Kraft: dieselbe Vereinigung
+                # der Stellen. Eine Torsion lässt `_lege_an` nur auf genau einer Bohrung zu.
                 auswahlen = _als_liste(eintrag[2])
                 kraefte.append(
                     KraftAngabe(
                         name=eintrag[1],
-                        lastfall=max((kr.lastfall for kr in kraefte), default=0) or 1,
+                        lastfall=eintrag[4],
                         auswahl=auswahlen[0],
                         kraft_N=np.zeros(3),
                         moment_Nmm=(
@@ -5047,7 +5225,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             elif art == "geschuetzt":
                 geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
-                _, name, angabe, last = eintrag
+                _, name, angabe, last, lastfall = eintrag
                 # **Die Richtung kommt aus dem Dialog.** Vorher wurde sie
                 # aus der Flaechennormalen gebildet -- eine Zylinderauswahl
                 # hat keine, und der Ablauf stuerzte mit `KeyError:
@@ -5060,7 +5238,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 kraefte.append(
                     KraftAngabe(
                         name=name,
-                        lastfall=max((kr.lastfall for kr in kraefte), default=0) or 1,
+                        lastfall=lastfall,
                         auswahl=auswahlen[0],
                         kraft_N=richtung * float(betrag),
                         moment_Nmm=np.zeros(3),

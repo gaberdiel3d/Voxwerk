@@ -976,18 +976,98 @@ def kraftpfeile(
     for nummer, angabe in enumerate(kraefte):
         richtung = np.asarray(system.richtung_hin(angabe.kraft_N), dtype=np.float64)
         betrag = float(np.linalg.norm(richtung))
-        if betrag < 1e-12:
+        if betrag < 1e-12 and not angabe.druck_MPa:
             continue
         for k, roh in enumerate(auswahlen_von(angabe)):
             auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
             getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
-            if getroffen.size:
-                stellen.append((nummer, k, getroffen.mean(axis=0), richtung / betrag))
+            if not getroffen.size:
+                continue
+            mitte = getroffen.mean(axis=0)
+            if not angabe.druck_MPa:
+                stellen.append((nummer, k, mitte, richtung / betrag))
+                continue
+            # Druck wirkt senkrecht zur Fläche, positiv ins Bauteil.
+            normale = getattr(auswahl, "normale", None)
+            if normale is None and hasattr(auswahl, "normale_bei"):
+                normale = auswahl.normale_bei(mitte[None, :])[0]
+            if normale is not None:
+                n = np.asarray(normale, dtype=np.float64) / float(np.linalg.norm(normale))
+                stellen.append((nummer, k, mitte, -np.sign(angabe.druck_MPa) * n))
     return stellen, (PFEILANTEIL if len(stellen) <= 1 else PFEILANTEIL_MEHRERE) * kante
 
 
+def drehpfeil(mitte: np.ndarray, moment: np.ndarray, radius: float):
+    """Ein Bogenpfeil um die Achse `moment`, im Drehsinn der Rechte-Hand-Regel."""
+    import pyvista as pv
+
+    e = np.asarray(moment, dtype=np.float64)
+    e = e / float(np.linalg.norm(e))
+    u = np.cross(e, np.eye(3)[int(np.argmin(np.abs(e)))])
+    u /= float(np.linalg.norm(u))
+    v = np.cross(e, u)
+    w = np.radians(np.linspace(0.0, 270.0, 49))[:, None]
+    bogen = mitte + radius * (np.cos(w) * u + np.sin(w) * v)
+    rohr = pv.lines_from_points(bogen).tube(radius=0.06 * radius)
+    # Am Ende (270 Grad) zeigt die Bewegung in Richtung +u.
+    spitze = pv.Cone(
+        center=bogen[-1] + 0.2 * radius * u,
+        direction=u,
+        height=0.5 * radius,
+        radius=0.2 * radius,
+        resolution=24,
+    )
+    return rohr.merge(spitze).extract_surface(algorithm="dataset_surface")
+
+
+def drehpfeile(system, punkte, kraefte, toleranz: float) -> list[tuple[int, int, object]]:
+    """Je Moment oder Torsion und je Stelle ein Bogenpfeil: (Nummer der Last, der Stelle, Netz).
+
+    Er schwebt über der Mitte einer ebenen Fläche und liegt bei einer Bohrung um ihr Ende herum,
+    sonst verschwände er darin.
+    """
+    from voxwerk.fem.lasten import wirkendes_moment
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl
+
+    kante = float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
+    pfeile = []
+    for nummer, angabe in enumerate(kraefte):
+        if not (np.any(angabe.moment_Nmm) or angabe.torsion_Nmm):
+            continue
+        for k, roh in enumerate(auswahlen_von(angabe)):
+            auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
+            achse = getattr(auswahl, "achse", None)
+            moment = wirkendes_moment(
+                system.richtung_hin(angabe.moment_Nmm),
+                angabe.torsion_Nmm if achse is not None else None,
+                achse,
+            )
+            getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
+            betrag = float(np.linalg.norm(moment))
+            if not getroffen.size or betrag < 1e-12:
+                continue
+            e = moment / betrag
+            mitte = getroffen.mean(axis=0)
+            weg = getroffen - mitte
+            hoehe = weg @ e
+            radius = 0.35 * PFEILANTEIL * kante
+            if achse is not None:
+                quer = np.linalg.norm(weg - hoehe[:, None] * e, axis=1)
+                radius = max(radius, 1.3 * float(quer.max()))
+            normale = getattr(auswahl, "normale", None)
+            if normale is None:
+                mitte = mitte + (float(hoehe.max()) + 0.1 * radius) * e
+            else:
+                # Vor der Fläche schweben, so weit der Bogen samt Spitze zu ihr hin reicht.
+                n = np.asarray(normale, dtype=np.float64) / float(np.linalg.norm(normale))
+                quer_zu_n = float(np.sqrt(max(0.0, 1.0 - float(e @ n) ** 2)))
+                mitte = mitte + (0.25 + quer_zu_n) * radius * n
+            pfeile.append((nummer, k, drehpfeil(mitte, e, radius)))
+    return pfeile
+
+
 def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:
-    """Je Kraft und **je markierter Stelle** ein Pfeil in Kraftrichtung.
+    """Je Kraft oder Druck und **je markierter Stelle** ein Pfeil, je Moment ein Drehpfeil.
 
     Die Länge richtet sich nach dem Bauteil, nicht nach dem Betrag:
     100 N und 100.000 N sollen beide sichtbar sein, und worauf es
@@ -1013,7 +1093,12 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
             name=f"kraftpfeil_{nummer}_{k}",
             pickable=False,
         )
-    return len(stellen)
+    bogen = drehpfeile(system, punkte, konfiguration.kraefte, toleranz)
+    for nummer, k, netz in bogen:
+        ansicht.add_mesh(
+            netz, color=FARBE_KRAFT, name=f"kraftpfeil_{nummer}_{k}_dreh", pickable=False
+        )
+    return len(stellen) + len(bogen)
 
 
 BESCHRIFTUNG = "beschriftung"
@@ -1328,8 +1413,25 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
             knoten_gruppe = traeger[gruppe]
             gesamt = kraft[knoten_gruppe].sum(axis=0)
             laenge = float(np.linalg.norm(gesamt))
-            if laenge <= 0.0:
-                # Kraefte, die sich aufheben -- ein Moment ohne Resultierende.
+            if laenge <= 1e-9 * float(betrag[knoten_gruppe].sum()):
+                # Kraefte, die sich aufheben -- ein Moment ohne Resultierende. Der Rest aus der
+                # Rundung ist nie genau null und ergab sonst einen Pfeil in zufaelliger Richtung.
+                orte = knoten[knoten_gruppe]
+                mitte = orte.mean(axis=0)
+                moment = np.cross(orte - mitte, kraft[knoten_gruppe]).sum(axis=0)
+                if np.linalg.norm(moment) > 0.0:
+                    e = moment / np.linalg.norm(moment)
+                    hoehe = (orte - mitte) @ e
+                    quer = np.linalg.norm(orte - mitte - hoehe[:, None] * e, axis=1).max()
+                    radius = max(
+                        0.35 * PFEILANTEIL * kante, min(1.3 * float(quer), PFEILANTEIL * kante)
+                    )
+                    ansicht.add_mesh(
+                        drehpfeil(mitte + (hoehe.max() + 0.1 * radius) * e, e, radius),
+                        color=FARBE_KRAFT,
+                        name=f"kraft{lastfall.nummer}_{nummer}",
+                    )
+                    gezeigt += 1
                 continue
             pfeile.append(
                 (lastfall.nummer, nummer, knoten[knoten_gruppe], gesamt / laenge, knoten_gruppe)

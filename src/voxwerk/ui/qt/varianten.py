@@ -5,13 +5,14 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui.bearbeiten import zonen_zu
-from voxwerk.ui.lasten import uebernimm, zeilen_aus
+from voxwerk.ui.lasten import uebernimm, unterart_von, zeilen_aus
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.lastendialog import richtungskaesten
@@ -27,6 +28,13 @@ LEISTENHOEHE_MIN = 94
 INSPEKTOR_MIN = 280
 DEFINITIONEN_MIN = 240
 """Kleinste Breiten der Seitenleisten in Bildpunkten."""
+
+
+ALLGEMEINE = {"schwerkraft": "Schwerkraft", "fliehkraft": "Fliehkraft"}
+"""Einwirkungen auf das ganze Bauteil: Feld der Konfiguration und Anzeige."""
+
+ROLLE_ALLGEMEIN = QtCore.Qt.ItemDataRole.UserRole + 1
+"""Im Baum: welche allgemeine Einwirkung der Eintrag ist (Schlüssel aus `ALLGEMEINE`)."""
 
 
 class Arbeitsoberflaeche(QtCore.QObject):
@@ -131,19 +139,12 @@ class Arbeitsoberflaeche(QtCore.QObject):
             "spannung", self.f._einheiten.einheit("spannung"), 0.001, -1e6, 1e6
         )
         eigenschaften.addRow("Druck", self.druck)
-        self.torsion = QtWidgets.QDoubleSpinBox()
-        self.torsion.setRange(-1e9, 1e9)
-        self.torsion.setDecimals(3)
-        self.torsion.setSuffix(" N·mm")
-        self.torsion.setKeyboardTracking(False)
+        moment = self.f._einheiten.einheit("moment")
+        self.torsion = EinheitenFeld("moment", moment, 0.001, -1e9, 1e9)
         eigenschaften.addRow("Torsion", self.torsion)
         self.momente = []
         for achse in ("X", "Y", "Z"):
-            feld = QtWidgets.QDoubleSpinBox()
-            feld.setRange(-1e12, 1e12)
-            feld.setDecimals(3)
-            feld.setSuffix(" N·mm")
-            feld.setKeyboardTracking(False)
+            feld = EinheitenFeld("moment", moment, 0.001, -1e12, 1e12)
             self.momente.append(feld)
             eigenschaften.addRow("M" + achse.lower(), feld)
         self.offset = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, 0, 1e6)
@@ -369,7 +370,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
         wiedergefunden = False
         for titel, arten in (
             ("Lager", ("lager", "feder")),
-            ("Kräfte", ("kraft",)),
+            ("Direkte Einwirkungen", ("kraft",)),
+            ("Allgemeine Einwirkungen", ()),
             ("Geschützte Bereiche", ("geschuetzt",)),
             ("Symmetrie", ("symmetrie",)),
         ):
@@ -382,6 +384,13 @@ class Arbeitsoberflaeche(QtCore.QObject):
                     if gewaehlt == (zeile.art, zeile.name):
                         self.baum.setCurrentItem(eintrag)
                         wiedergefunden = True
+            if titel == "Allgemeine Einwirkungen" and k is not None:
+                for art, name in ALLGEMEINE.items():
+                    if getattr(k, art) is not None:
+                        eintrag = QtWidgets.QTreeWidgetItem(gruppe, [uebersetze(name)])
+                        eintrag.setData(0, ROLLE_ALLGEMEIN, art)
+                        lastfall = f"{uebersetze('Lastfall')} {getattr(k, art).lastfall}"
+                        eintrag.setToolTip(0, f"{uebersetze(name)}\n{lastfall}")
             gruppe.setExpanded(True)
         if k is not None:
             material = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Material")])
@@ -414,11 +423,17 @@ class Arbeitsoberflaeche(QtCore.QObject):
             self._editor_kennung = self._eintrag_stand(self._ausgewaehlt)
             self.name.setText(zeile.name)
             form = self.eigenschaften.layout()
+            # Nur die Felder der Lastart; vereint ein Eintrag mehrere (aus der Datei), alle.
+            unter = unterart_von(zeile)
+
+            def zeigt(art: str) -> bool:
+                return zeile.ist_kraft and unter in (None, art)
+
             form.setRowVisible(self.lastfall, zeile.ist_kraft)
             self.lastfall.setValue(zeile.lastfall or 1)
             for i, feld in enumerate(self.komponenten):
                 feld.setze_einheit(self.f._einheiten.einheit("kraft"))
-                form.setRowVisible(feld, zeile.ist_kraft)
+                form.setRowVisible(feld, zeigt("kraft"))
                 feld.setze_intern(0.0 if zeile.kraft_N is None else zeile.kraft_N[i])
             form.setRowVisible(self.richtungsfeld, zeile.art == "lager")
             for achse, haken in self.richtungen.items():
@@ -429,18 +444,20 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 form.setRowVisible(feld, zeile.ist_feder)
                 feld.setValue(0 if zeile.steifigkeit_N_mm is None else zeile.steifigkeit_N_mm[i])
             self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
-            form.setRowVisible(self.druck, zeile.ist_kraft)
+            form.setRowVisible(self.druck, zeigt("druck"))
             self.druck.setze_intern(zeile.druck_MPa or 0.0)
             form.setRowVisible(
-                self.torsion, zeile.ist_kraft and zeile.quelle.auswahl.art == "zylinder"
+                self.torsion, zeigt("torsion") and zeile.quelle.auswahl.art == "zylinder"
             )
-            self.torsion.setValue(zeile.torsion_Nmm or 0.0)
+            self.torsion.setze_intern(zeile.torsion_Nmm or 0.0)
             moment = zeile.moment_Nmm
             if moment is None and zeile.ist_kraft:
                 moment = zeile.quelle.moment_Nmm
             for i, feld in enumerate(self.momente):
-                form.setRowVisible(feld, zeile.ist_kraft)
-                feld.setValue(0.0 if moment is None else moment[i])
+                form.setRowVisible(
+                    feld, zeigt("moment") or (zeigt("kraft") and bool(np.any(moment)))
+                )
+                feld.setze_intern(0.0 if moment is None else moment[i])
             self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
             form.setRowVisible(self.offset, zeile.offset_mm is not None)
             self.offset.setze_intern(zeile.offset_mm or 0.0)
@@ -487,8 +504,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
             zeile.lastfall = self.lastfall.value()
             zeile.kraft_N = np.asarray([feld.intern() for feld in self.komponenten])
             zeile.druck_MPa = self.druck.intern() or None
-            zeile.torsion_Nmm = self.torsion.value() or None
-            zeile.moment_Nmm = np.asarray([feld.value() for feld in self.momente])
+            zeile.torsion_Nmm = self.torsion.intern() or None
+            zeile.moment_Nmm = np.asarray([feld.intern() for feld in self.momente])
         if zeile.art == "lager":
             zeile.richtungen = tuple(
                 achse for achse, haken in self.richtungen.items() if haken.isChecked()
@@ -514,6 +531,11 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.aktualisiere()
 
     def _eintrag_oeffnen(self, eintrag: QtWidgets.QTreeWidgetItem, spalte: int) -> None:
+        allgemein = eintrag.data(0, ROLLE_ALLGEMEIN)
+        if allgemein is not None:
+            # Erst nach dem Klick: Der Dialog baut den Baum neu auf, samt diesem Eintrag.
+            QtCore.QTimer.singleShot(0, getattr(self.f, f"_{allgemein}_festlegen"))
+            return
         if eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole) is not None:
             self._auswahl(eintrag, None)
             self.name.setFocus()
@@ -525,9 +547,14 @@ class Arbeitsoberflaeche(QtCore.QObject):
             for item in self.baum.selectedItems()
             if (zeile := item.data(0, QtCore.Qt.ItemDataRole.UserRole)) is not None
         }
-        if not gewaehlt or self.f.konfiguration is None:
+        allgemein = {
+            art
+            for item in self.baum.selectedItems()
+            if (art := item.data(0, ROLLE_ALLGEMEIN)) is not None
+        }
+        if not (gewaehlt or allgemein) or self.f.konfiguration is None:
             return
-        k = self.f.aktuelle_konfiguration()
+        k = replace(self.f.aktuelle_konfiguration(), **dict.fromkeys(allgemein))
         zonen = set()
         for art, name in gewaehlt:
             if art in ("lager", "feder", "kraft"):

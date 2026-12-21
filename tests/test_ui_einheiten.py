@@ -30,6 +30,11 @@ class TestFaktoren:
     def test_zoll(self):
         assert e.einheit("laenge", "in").faktor == 25.4
 
+    def test_kn(self):
+        kn = e.einheit("kraft", "kN")
+        assert e.nach_intern(1.5, kn) == 1500.0
+        assert e.stellen(kn, 0.01) == 5  # 0,01 N bleiben auch in kN eingebbar
+
     def test_lbf(self):
         assert e.einheit("kraft", "lbf").faktor == 4.4482216152605
 
@@ -66,9 +71,11 @@ class TestFaktoren:
 class TestAuswahl:
     def test_moegliche_einheiten(self):
         assert e.namen("laenge") == ("mm", "in")
-        assert e.namen("kraft") == ("N", "lbf")
+        assert e.namen("kraft") == ("N", "kN", "lbf")
         assert e.namen("spannung") == ("MPa", "psi")
         assert e.namen("masse") == ("g", "kg", "lb")
+        assert e.namen("moment") == ("N·mm", "N·m", "lbf·in")
+        assert e.nach_intern(2.0, e.einheit("moment", "N·m")) == 2000.0
 
     def test_unbekannte_einheit_wird_abgelehnt(self):
         with pytest.raises(ValueError, match=r"Unbekannte Einheit 'furlong'.*mm, in"):
@@ -108,9 +115,7 @@ class TestAuswahl:
 
     def test_ein_unbekannter_gemerkter_wert_wird_gemeldet(self):
         with pytest.raises(ValueError, match="Unbekannte Einheit 'cm'"):
-            e.Einheitenwahl.aus_woerterbuch(
-                {"laenge": "cm", "kraft": "N", "spannung": "MPa", "masse": "g"}
-            )
+            e.Einheitenwahl.aus_woerterbuch({**e.METRISCH.als_woerterbuch(), "laenge": "cm"})
 
     def test_ein_fehlender_eintrag_wird_gemeldet(self):
         with pytest.raises(ValueError, match="fehlt"):

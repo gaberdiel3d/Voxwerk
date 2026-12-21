@@ -30,6 +30,7 @@ from voxwerk.ui import zahlen
 from voxwerk.ui.lasten import (
     OFFSET_BEDEUTUNG,
     Zeile,
+    bohrungsachsen,
     mit_fliehkraft,
     mit_schwerkraft,
     uebernimm,
@@ -149,6 +150,7 @@ class LastenDialog(QtWidgets.QDialog):
         # Ebenso der Druck (Audit B23): Der Satz nannte MPa auch bei psi.
         text = text.replace(" in N,", f" in {einheiten.kraft},", 1)
         text = text.replace(" in MPa ", f" in {einheiten.spannung} ", 1)
+        text = text.replace(" in N mm ", f" in {einheiten.moment} ", 1)
         kopf = QtWidgets.QLabel(text)
         kopf.setWordWrap(True)
         kopf.setProperty("rolle", "hinweis")
@@ -311,7 +313,9 @@ class LastenDialog(QtWidgets.QDialog):
         self.tabelle.horizontalHeaderItem(DRUCK).setText(
             uebersetze("Druck") + " [" + self._einheiten.spannung + "]"
         )
-        self.tabelle.horizontalHeaderItem(TORSION).setText(uebersetze("Torsion") + " [N·mm]")
+        self.tabelle.horizontalHeaderItem(TORSION).setText(
+            uebersetze("Torsion") + " [" + self._einheiten.moment + "]"
+        )
         self.tabelle.horizontalHeaderItem(OFFSET).setText(
             uebersetze("Offset") + " [" + self._einheiten.laenge + "]"
         )
@@ -403,14 +407,10 @@ class LastenDialog(QtWidgets.QDialog):
             # Nur ein einzelner Zylinder: Bei mehreren Auswahlen lehnt die Datei Torsion ab
             # (Audit B23, 04.12.2026).
             if zeile.quelle.auswahl.art == "zylinder" and len(zeile.quelle.auswahlen) == 1:
-                torsion = QtWidgets.QDoubleSpinBox()
-                torsion.setRange(-1e9, 1e9)
-                torsion.setDecimals(3)
-                torsion.setSuffix(" N·mm")
-                torsion.setKeyboardTracking(False)
-                torsion.setValue(0.0 if zeile.torsion_Nmm is None else float(zeile.torsion_Nmm))
-                # Der genaue Wert hinter der Anzeige: Bleibt sie, gilt er (keine stille Rundung).
-                torsion.setProperty("voxwerk_genau", (torsion.value(), zeile.torsion_Nmm))
+                torsion = EinheitenFeld(
+                    "moment", self._einheiten.einheit("moment"), 0.001, -1e9, 1e9
+                )
+                torsion.setze_intern(float(zeile.torsion_Nmm or 0.0))
                 torsion.setToolTip(
                     uebersetze(
                         "Moment um die Achse des Zylinders (Rechte-Hand-Regel um die Achsrichtung "
@@ -537,7 +537,13 @@ class LastenDialog(QtWidgets.QDialog):
         lastfaelle = tuple(
             sorted({int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall})
         )
-        dialog = FliehkraftDialog(self._fliehkraft, lastfaelle, self, self._einheiten)
+        dialog = FliehkraftDialog(
+            self._fliehkraft,
+            lastfaelle,
+            self,
+            self._einheiten,
+            achsen=bohrungsachsen(self._konfiguration),
+        )
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self._fliehkraft_setzen(dialog.ergebnis())
 
@@ -609,9 +615,7 @@ class LastenDialog(QtWidgets.QDialog):
                 zeile.druck_MPa = druck.intern()
             torsion = self.tabelle.cellWidget(nummer, TORSION)
             if torsion is not None:
-                gezeigt, genau = torsion.property("voxwerk_genau")
-                if torsion.value() != gezeigt or genau is None:
-                    zeile.torsion_Nmm = float(torsion.value())
+                zeile.torsion_Nmm = torsion.intern()
         return self._zeilen
 
     def _annehmen(self) -> None:
