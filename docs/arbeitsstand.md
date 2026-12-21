@@ -14333,8 +14333,10 @@ und sind grün.
 
 - Setups aus 238dbb3: `dist/Voxwerk-Setup-0.11.0.exe` (3.002.852 Byte) und `-linux.sh` (1.263.070 Byte).
 - **Windows** über die vorige Test-Fassung installiert: Rückgabe 0 nach 27 s, Version 0.11.0, C-Feinkern 2,90x/3,83x
-  (f64/f32), Fenster mit allen neuen Knöpfen, x-Achse in 118 s, alle Prüfungen bestanden. Der erste Fensterstart, gleichzeitig
-  mit dem Lauf, kam in 90 s nicht zu Ende; allein danach öffnete es sofort. Ursache nicht untersucht.
+  (f64/f32), Fenster mit allen neuen Knöpfen, x-Achse in 118 s, alle Prüfungen bestanden. Der stumme erste
+  Fensterstart war ein Fehler des Prüfskripts, kein Hänger: `os._exit` verwirft die gepufferte Ausgabe an einer Pipe.
+  Nachgemessen: dasselbe Skript bleibt auch allein stumm (Ende nach 3 s); Start bis sichtbar 3,4 s allein, 3,6 bis 4,1 s
+  neben einem Lauf, 19,9 s mit leeren Zwischenspeichern (`.pyc`, Numba) neben einem Lauf.
 - **Linux** (WSL, Ubuntu 24.04) über die vorige Fassung: Rückgabe 0 nach 8 s, Version 0.11.0, C-Feinkern 2,62x/3,37x.
   Das Fenster selbst wurde dort nicht geöffnet.
 - Notizen: `docs/release_0.11.0.md`.
