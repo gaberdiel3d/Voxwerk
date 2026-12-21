@@ -167,7 +167,7 @@ class TestDieReiter:
                 ),
             ),
             ("RECHNEN", ("RECHNEN",)),
-            ("ERGEBNIS", ()),
+            ("ERGEBNIS", ("ÖFFNEN IN",)),
         )
 
     def test_das_material_steht_nicht_in_der_leiste(self):

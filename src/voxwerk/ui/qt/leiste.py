@@ -334,6 +334,19 @@ GRUPPEN: tuple[Gruppe, ...] = (
         ),
     ),
     Gruppe(
+        "ÖFFNEN IN",
+        (
+            Befehl(
+                "oeffnen.hinzufuegen",
+                "Programm hinzufügen",
+                "Trägt einen Slicer oder ein CAD-Programm ein. Jedes bekommt hier einen eigenen "
+                "Knopf, der das Ergebnis direkt darin öffnet.",
+                "neu",
+                "_programm_hinzufuegen",
+            ),
+        ),
+    ),
+    Gruppe(
         "PROGRAMM",
         (
             Befehl(
@@ -393,7 +406,7 @@ REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("RECHNEN", ("RECHNEN",)),
-    ("ERGEBNIS", ()),
+    ("ERGEBNIS", ("ÖFFNEN IN",)),
 )
 """Die Reiter in der Reihenfolge des Arbeitsablaufs: Name und die Gruppen, die er zeigt."""
 
@@ -776,8 +789,9 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     weiss nichts ueber den Zustand des Fensters.
 
     Returns:
-        Das Widget (mit dem Attribut `reiterleiste`, der `QTabBar`) und die
-        Knoepfe nach Kennung, damit das Fenster sie ein- und ausschalten kann.
+        Das Widget (mit den Attributen `reiterleiste`, der `QTabBar`, und `reihen`, der
+        Knopfreihe je Gruppe) und die Knoepfe nach Kennung, damit das Fenster sie ein- und
+        ausschalten kann.
 
     Raises:
         KeyError: wenn die Anordnung eine Gruppe nennt, die es nicht gibt.
@@ -788,6 +802,7 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
 
     nach_name = {g.name: g for g in GRUPPEN}
     knoepfe: dict[str, object] = {}
+    reihen: dict[str, QtWidgets.QHBoxLayout] = {}
 
     def gruppen_spalte(name: str) -> QtWidgets.QVBoxLayout:
         if name not in nach_name:
@@ -797,6 +812,7 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
         spalte.setSpacing(0)
         reihe = QtWidgets.QHBoxLayout()
         reihe.setSpacing(1)
+        reihen[name] = reihe
         for befehl in gruppe.befehle:
             knopf = _knopf(befehl, fenster)
             knoepfe[befehl.kennung] = knopf
@@ -865,6 +881,7 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     # 447 px hoch statt 86 px (Nutzer, 23.11.2026).
     leiste.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed)
     leiste.reiterleiste = reiterleiste  # type: ignore[attr-defined]
+    leiste.reihen = reihen  # type: ignore[attr-defined]
     return leiste, knoepfe
 
 

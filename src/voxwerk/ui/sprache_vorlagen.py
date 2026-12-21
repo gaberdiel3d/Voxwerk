@@ -11,6 +11,10 @@ seiner Vorlage und setzt die Werte in die englische ein. Erzeugt und geprüft wi
 from __future__ import annotations
 
 VORLAGEN: dict[str, str] = {
+    "Das Format '{0}' gibt es nicht.": "The format '{0}' does not exist.",
+    "'{0}' ist für {1} schon eingetragen.": "'{0}' is already listed for {1}.",
+    "Das Programm '{0}' gibt es nicht mehr.": "The program '{0}' no longer exists.",
+    "Geöffnet in {0}: {1}": "Opened in {0}: {1}",
     "Download unvollständig: {0} von {1} Bytes.": "Download incomplete: {0} of {1} bytes.",
     "Kein gültiger Name für das Setup: {0}": "Not a valid name for the setup: {0}",
     "Die Feder '{0}' braucht drei Steifigkeiten (x, y, z) in N/mm.": (

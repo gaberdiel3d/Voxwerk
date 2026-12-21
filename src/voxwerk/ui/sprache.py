@@ -68,6 +68,34 @@ KATALOG: dict[str, str] = {
     "ja": "yes",
     "\n\nTrotzdem generieren?": "\n\nGenerate anyway?",
     "Exportieren": "Export",
+    "ÖFFNEN IN": "OPEN IN",
+    "Öffnen in": "Open in",
+    "Programm hinzufügen": "Add program",
+    "Programm ändern": "Change program",
+    "Programm ändern ...": "Change program ...",
+    "Programm entfernen": "Remove program",
+    "Programm auswählen": "Select program",
+    "Programm": "Program",
+    "Programme": "Programs",
+    "Auswählen ...": "Select ...",
+    "Format": "Format",
+    "Steht unter dem Knopf.": "Shown below the button.",
+    "Trägt einen Slicer oder ein CAD-Programm ein. Jedes bekommt hier einen eigenen Knopf, der das "
+    "Ergebnis direkt darin öffnet.": "Adds a slicer or CAD program. Each one gets its own button "
+    "here that opens the result directly in it.",
+    "Wähle deinen Slicer oder dein CAD-Programm. Danach gibt es dafür einen Knopf, der das "
+    "Ergebnis direkt darin öffnet.": "Select your slicer or CAD program. After that there is a "
+    "button that opens the result directly in it.",
+    "STL für Slicer. STEP für CAD-Programme; der erste Klick rechnet die Datei und kann einige "
+    "Minuten dauern.": "STL for slicers. STEP for CAD programs; the first click computes the file "
+    "and can take a few minutes.",
+    "Öffnet das gezeigte Ergebnis als {format} in {name}. Rechtsklick: ändern oder entfernen.": (
+        "Opens the result shown as {format} in {name}. Right-click: change or remove."
+    ),
+    "{name} ließ sich nicht starten.": "{name} could not be started.",
+    "Ergebnis an {name} übergeben.": "Result handed over to {name}.",
+    "Das Programm braucht einen Namen.": "The program needs a name.",
+    "Es ist kein Programm gewählt.": "No program is selected.",
     "STEP-Export": "STEP export",
     " U/min": " rpm",
     "U/min": "rpm",

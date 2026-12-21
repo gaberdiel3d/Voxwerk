@@ -14303,3 +14303,20 @@ eigenen Drehpfeil.
 jeder wird für sich nachgewiesen. Viele Lastwechsel (Ermüdung) schließt das Konzept aus; dafür
 fehlen Wöhlerlinien des gedruckten Materials, auch in z. Steht nach 0.11.0 zusammen mit der
 Eigenfrequenz an.
+
+### Öffnen in: das Ergebnis direkt an Slicer oder CAD (21.12.2026)
+
+Wunsch des Nutzers vom 14.12.2026. Im Reiter ERGEBNIS trägt „Programm hinzufügen“ ein Programm mit
+Namen und Format (STL oder STEP) ein; jedes bekommt einen eigenen Knopf mit seinem Symbol, der das
+gezeigte Ergebnis darin öffnet. Rechtsklick: ändern oder entfernen. Die Liste steht in den
+Einstellungen, nicht im Projekt (`ui/programme.py`).
+
+- **Ablage:** `oeffnen_in` im Laufordner, der Dateiname trägt die Laufnummer. Der Ordner kommt nicht
+  in die Projektdatei. Ein zweiter Klick benutzt dieselbe Datei, solange das Ergebnis nicht neuer ist.
+- **STEP** entsteht im Hintergrund mit der üblichen Auflösung, ohne Rückfrage, und nur aus einem
+  Bauteil, das als STEP geladen ist. Erst nach dem Export bekommt die Datei ihren endgültigen Namen.
+- **Start** mit Argumentliste und ohne die Qt- und Python-Variablen von Voxwerk.
+
+*Gemessen* mit dem echten Export an `ansicht_probe/.../lauf_001`: 80 s vom Klick bis zur Übergabe,
+79 MB, 28.446 Flächen. *Angenommen:* Das Programm öffnet eine Datei, die als Argument übergeben wird;
+mit Bambu Studio im Handtest des Nutzers bestätigt, für STEP in CAD-Programmen nicht einzeln belegt.

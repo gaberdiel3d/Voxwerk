@@ -611,8 +611,15 @@ def _lauf_ordner(wurzel: Path) -> list[Path]:
     return sorted(ordner, key=lambda p: int(p.name[5:]))
 
 
+UEBERGABE_ORDNER = "oeffnen_in"
+"""Unterordner eines Laufs für die Dateien, mit denen andere Programme gestartet werden."""
+
+
 def _in_die_datei(datei: Path) -> bool:
-    """Checkpoint (nur zum Fortsetzen) und STEP-Exporte (groß, neu erzeugbar) bleiben draußen."""
+    """Checkpoint (nur zum Fortsetzen), STEP-Exporte (groß, neu erzeugbar) und die Kopien für
+    andere Programme bleiben draußen."""
+    if datei.parent.name == UEBERGABE_ORDNER:
+        return False
     name = datei.name.lower()
     return name != "checkpoint.npz" and not name.endswith((".step", ".stp"))
 

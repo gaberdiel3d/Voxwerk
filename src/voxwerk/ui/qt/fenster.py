@@ -90,6 +90,7 @@ from voxwerk.strength.netzspannung import lies_netzspannung
 from voxwerk.ui import darstellung as darstellung_modul
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import lasten as lasten_modul
+from voxwerk.ui import programme as programme_modul
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
 from voxwerk.ui.ausrichtung import farbe_der_lage, kurzrechnung_geht_nicht, naechster_name
@@ -135,6 +136,7 @@ from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
 from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild
 from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
+from voxwerk.ui.qt.programmdialog import ProgrammDialog, programmlogo
 from voxwerk.ui.qt.stil import festbreite
 from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
@@ -591,6 +593,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._step_exportieren.setEnabled(False)
         self._step_exportieren.triggered.connect(self._ergebnis_als_step_exportieren)
         self._stepwerk: StepWerk | None = None
+        self._step_laeuft = False
+        self._step_danach: tuple = ()
 
         # Updates (Nutzer, 29.11. und 06.12.2026): von Hand hier, still beim Start, wenn das
         # Programm aus dem Setup installiert ist. Arbeit und Gründe: ui/qt/aktualisieren.py.
@@ -1031,6 +1035,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from voxwerk.ui.qt.leiste import baue_leiste
 
         self._leiste, self._knoepfe = baue_leiste(self)
+        self._programme = programme_modul.aus_ablage(
+            self._einstellungen.value(programme_modul.SCHLUESSEL)
+        )
+        self._programmknoepfe: list[QtWidgets.QToolButton] = []
+        self._baue_programmknoepfe()
 
         kopf = QtWidgets.QHBoxLayout()
         self._ansichtswahl = QtWidgets.QComboBox()
@@ -1595,6 +1604,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         keinem Katalog und muessen neu gebaut werden.
         """
         self._arbeitsoberflaeche.beschrifte_neu()
+        self._baue_programmknoepfe()
         for bereich in (self._drucker, self._material):
             bereich.aktualisiere()
         if self.aufbau is not None:
@@ -5657,7 +5667,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Zahlen daneben nicht gehoert.
         """
         self._exportieren.setEnabled(self._ergebnisnetz is not None)
-        self._step_exportieren.setEnabled(self._step_export_moeglich())
+        self._step_anbieten()
         self._neu_fertig_anbieten()
 
     def _neu_fertig_anbieten(self) -> None:
@@ -5787,22 +5797,169 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         if not ok:
             return
-        self._step_exportieren.setEnabled(False)
-        self.statusBar().showMessage(uebersetze("STEP-Export läuft ..."))
-        werk = StepWerk(ordner, Path(name), aufloesung, self)
+        self._starte_stepwerk(ordner, Path(name), aufloesung, self._step_fertig)
+
+    def _starte_stepwerk(self, ordner: Path, ziel: Path, aufloesung: float, bei_fertig) -> None:
+        """Schreibt das STEP im Hintergrund; zugleich läuft höchstens ein Export."""
+        werk = StepWerk(ordner, ziel, aufloesung, self)
         werk.meldung.connect(self._protokolliere)
-        werk.fertig.connect(self._step_fertig)
+        werk.fertig.connect(bei_fertig)
         werk.gescheitert.connect(self._step_gescheitert)
         self._stepwerk = werk
+        self._step_laeuft = True
+        self._step_anbieten()
+        self.statusBar().showMessage(uebersetze("STEP-Export läuft ..."))
         werk.start()
 
+    def _step_anbieten(self) -> None:
+        """Den STEP-Export und die Knöpfe „Öffnen in“, je nach Ergebnis und laufendem Export."""
+        step = self._step_export_moeglich() and not self._step_laeuft
+        self._step_exportieren.setEnabled(step)
+        for programm, knopf in zip(self._programme, self._programmknoepfe, strict=True):
+            knopf.setEnabled(step if programm.format == "STEP" else self._ergebnisnetz is not None)
+
+    # ------------------------------------------------------------------ #
+    # Öffnen in: das Ergebnis direkt an Slicer oder CAD (Nutzer, 14.12.2026)
+    # ------------------------------------------------------------------ #
+
+    def _baue_programmknoepfe(self) -> None:
+        """Je eingetragenem Programm ein Knopf links von „Programm hinzufügen“."""
+        from voxwerk.ui.qt.leiste import SYMBOLKANTE, symbol
+
+        reihe = self._leiste.reihen["ÖFFNEN IN"]
+        for knopf in self._programmknoepfe:
+            reihe.removeWidget(knopf)
+            knopf.hide()
+            knopf.deleteLater()
+        self._programmknoepfe = []
+        for nummer, programm in enumerate(self._programme):
+            knopf = QtWidgets.QToolButton()
+            knopf.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            logo = programmlogo(programm.pfad, SYMBOLKANTE, self.devicePixelRatioF())
+            knopf.setIcon(symbol("export", SYMBOLKANTE) if logo.isNull() else logo)
+            knopf.setIconSize(QtCore.QSize(SYMBOLKANTE, SYMBOLKANTE))
+            knopf.setText(programm.name.replace("&", "&&"))
+            knopf.setToolTip(
+                vorlage(
+                    "Öffnet das gezeigte Ergebnis als {format} in {name}. Rechtsklick: ändern "
+                    "oder entfernen.",
+                    format=programm.format,
+                    name=programm.name,
+                )
+            )
+            knopf.setAutoRaise(True)
+            knopf.clicked.connect(functools.partial(self._oeffne_in, programm))
+            knopf.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.ActionsContextMenu)
+            aendern = QtGui.QAction(uebersetze("Programm ändern ..."), knopf)
+            aendern.triggered.connect(functools.partial(self._programm_aendern, nummer))
+            entfernen = QtGui.QAction(uebersetze("Programm entfernen"), knopf)
+            entfernen.triggered.connect(functools.partial(self._programm_entfernen, nummer))
+            knopf.addActions([aendern, entfernen])
+            reihe.insertWidget(nummer, knopf)
+            self._programmknoepfe.append(knopf)
+        self._step_anbieten()
+
+    def _setze_programme(self, programme: list) -> None:
+        self._programme = programme
+        self._einstellungen.setValue(
+            programme_modul.SCHLUESSEL, programme_modul.zu_ablage(programme)
+        )
+        self._baue_programmknoepfe()
+
+    def _programm_hinzufuegen(self) -> None:
+        self._programm_aendern(None)
+
+    def _programm_aendern(self, nummer: int | None, *_gedrueckt) -> None:
+        """Der Dialog zum Eintragen (`None`) oder Ändern eines Programms."""
+        dialog = ProgrammDialog(None if nummer is None else self._programme[nummer], self)
+        while dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            try:
+                neu = programme_modul.mit_programm(self._programme, dialog.programm(), nummer)
+            except ValueError as fehler:
+                QtWidgets.QMessageBox.warning(self, dialog.windowTitle(), uebersetze(str(fehler)))
+                continue
+            self._setze_programme(neu)
+            return
+
+    def _programm_entfernen(self, nummer: int, *_gedrueckt) -> None:
+        self._setze_programme([p for i, p in enumerate(self._programme) if i != nummer])
+
+    def _oeffne_in(self, programm, *_gedrueckt) -> None:
+        """Legt das gezeigte Ergebnis im Laufordner ab und startet das Programm damit.
+
+        Dieselbe Datei wie beim Export von Hand. Liegt sie vom letzten Klick noch da, wird sie
+        wieder benutzt; beim STEP spart das den Export.
+        """
+        if self._ergebnisnetz is None:
+            return
+        quelle = Path(self._ergebnisnetz)
+        ordner = quelle.parent
+        name = self._exportname().stem
+        if ordner.name.startswith("lauf_"):  # damit man zwei Läufe im Slicer unterscheidet
+            name += f"_{ordner.name}"
+        ziel = ordner / pdatei.UEBERGABE_ORDNER / f"{name}.{programm.format.lower()}"
+        try:
+            ziel.parent.mkdir(exist_ok=True)
+            bereit = programme_modul.ist_aktuell(ziel, quelle)
+            if not bereit and programm.format == "STL":
+                shutil.copyfile(quelle, ziel)
+                bereit = True
+        except OSError as fehler:
+            QtWidgets.QMessageBox.critical(
+                self,
+                uebersetze("Öffnen in"),
+                f"Das Ergebnis ließ sich nicht nach '{ziel}' schreiben: {fehler}",
+            )
+            return
+        if bereit:
+            self._starte_programm(programm, ziel)
+            return
+        if self._step_laeuft or not self._step_export_moeglich():
+            return
+        # Erst unter anderem Namen: Ein abgebrochener Export darf nicht als fertig gelten.
+        halb = ziel.with_name(f"{ziel.stem}.teil.step")
+        # Gemerkt statt in einem lambda: Nur eine Methode des Fensters ruft Qt sicher im Faden der
+        # Oberfläche auf.
+        self._step_danach = (programm, ziel)
+        self._starte_stepwerk(ordner, halb, AUFLOESUNG_STANDARD_MM, self._step_uebergeben)
+
+    def _step_uebergeben(self, halb: str) -> None:
+        """Das STEP für ein Programm ist fertig: endgültig benennen und übergeben."""
+        programm, ziel = self._step_danach
+        try:
+            Path(halb).replace(ziel)
+        except OSError as fehler:
+            self._step_gescheitert(str(fehler))
+            return
+        self._step_fertig(str(ziel))
+        self._starte_programm(programm, ziel)
+
+    def _starte_programm(self, programm, datei: Path) -> None:
+        try:
+            programme_modul.starte(programm, datei)
+        except OSError as fehler:
+            QtWidgets.QMessageBox.critical(
+                self,
+                uebersetze("Öffnen in"),
+                vorlage("{name} ließ sich nicht starten.", name=programm.name)
+                + "\n\n"
+                + uebersetze(str(fehler)),
+            )
+            return
+        self.statusBar().showMessage(
+            vorlage("Ergebnis an {name} übergeben.", name=programm.name), 8000
+        )
+        self._protokolliere(f"Geöffnet in {programm.name}: {datei}")
+
     def _step_fertig(self, name: str) -> None:
-        self._step_exportieren.setEnabled(self._step_export_moeglich())
+        self._step_laeuft = False
+        self._step_anbieten()
         self.statusBar().showMessage(f"{uebersetze('Ergebnis geschrieben')}: {name}", 8000)
         self._protokolliere(f"Ergebnis als STEP exportiert: {name}")
 
     def _step_gescheitert(self, meldung: str) -> None:
-        self._step_exportieren.setEnabled(self._step_export_moeglich())
+        self._step_laeuft = False
+        self._step_anbieten()
         self.statusBar().showMessage(uebersetze("Der STEP-Export ist gescheitert."), 8000)
         self._protokolliere(f"FEHLER: {meldung}")
         QtWidgets.QMessageBox.critical(self, uebersetze("STEP-Export"), meldung)
