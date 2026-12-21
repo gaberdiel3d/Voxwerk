@@ -14337,4 +14337,7 @@ und sind grün.
   mit dem Lauf, kam in 90 s nicht zu Ende; allein danach öffnete es sofort. Ursache nicht untersucht.
 - **Linux** (WSL, Ubuntu 24.04) über die vorige Fassung: Rückgabe 0 nach 8 s, Version 0.11.0, C-Feinkern 2,62x/3,37x.
   Das Fenster selbst wurde dort nicht geöffnet.
-- Notizen: `docs/release_0.11.0.md`. Offen: Hochladen, GitHub-Release, Discord.
+- Notizen: `docs/release_0.11.0.md`.
+- **Veröffentlicht am 21.12.2026:** GitHub-Release v0.11.0 (Tag auf 238dbb3), Prüfsummen beider Downloads gleich den
+  Dateien in `dist/`. Die GitHub-Action hat den Post in #releases (Deutsch und Englisch) selbst gesendet, erster
+  erfolgreicher Lauf. Die Update-Abfrage des Programms liefert 0.11.0. Discord-Anleitungen 2, 5, 6, 7, 10, 11 aktualisiert.
