@@ -800,8 +800,13 @@ class TestDasNetzKommtVorabAusDemHintergrund:
             return echt(*a, **k)
 
         monkeypatch.setattr(modul, "nachweis_am_netz", merken)
+        # Ohne Original: Je nach Last des Rechners rechnet es vor dem Nachweis und zählte dann mit.
         modul.rechne_projekt(
-            tmp_path / "lauf.yaml", tmp_path / "aus", iterationen=3, melde=lambda _z: None
+            tmp_path / "lauf.yaml",
+            tmp_path / "aus",
+            iterationen=3,
+            kein_original=True,
+            melde=lambda _z: None,
         )
         assert len(gesehen) == 1 and isinstance(gesehen[0], Future)
         knoten, tetraeder, _ = gesehen[0].result()

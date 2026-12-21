@@ -14320,3 +14320,11 @@ Einstellungen, nicht im Projekt (`ui/programme.py`).
 *Gemessen* mit dem echten Export an `ansicht_probe/.../lauf_001`: 80 s vom Klick bis zur Übergabe,
 79 MB, 28.446 Flächen. *Angenommen:* Das Programm öffnet eine Datei, die als Argument übergeben wird;
 mit Bambu Studio im Handtest des Nutzers bestätigt, für STEP in CAD-Programmen nicht einzeln belegt.
+
+### Vor dem Release 0.11.0: volle Suite und Eichsatz (21.12.2026)
+
+Volle Suite unter Windows samt Eichsatz gegen CalculiX (`VOXWERK_EICHSATZ=1`, 32 bestanden, 38 min): 6488
+bestanden, 6 übersprungen, 2 fehlgeschlagen. Beide lagen am Test, nicht am Programm: Seit dem 16.12. rechnet das
+Original vor dem Nachweis, wenn sein Netz zuerst fertig ist; `test_netzspannung.py` und `test_nachweis_am_netz.py`
+setzten die alte Reihenfolge voraus. Sie unterscheiden jetzt nach der Netzdatei beziehungsweise rechnen ohne Original
+und sind grün.

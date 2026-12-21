@@ -9,6 +9,8 @@ die Punkte des feinen Ergebnisnetzes (runde Löcher, keine Treppen).
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -299,11 +301,13 @@ class TestImLauf:
         )
 
     @staticmethod
-    def _ersatz(scheitert_beim_aufruf: int | None = None):
+    def _ersatz(original_scheitert: bool = False):
         """Ein Nachweis mit kleinem Spannungsfeld (die echte Rechnung deckt `TestImNachweis`).
 
         Am Testkörper erreicht das Ergebnis nach drei Iterationen die Kraftfläche nicht, der echte
-        Nachweis liefe also gar nicht; hier geht es nur um den Weg in die Datei.
+        Nachweis liefe also gar nicht; hier geht es nur um den Weg in die Datei. Das Original
+        erkennt er an der Netzdatei: Es rechnet mal vor, mal nach dem optimierten Teil, je nachdem,
+        wessen Netz zuerst fertig ist. Seine Spannung endet auf 4, die optimierte auf 2.
         """
         from voxwerk.validation.am_netz import Netznachweis
 
@@ -313,11 +317,14 @@ class TestImLauf:
 
         def ersatz(*args, spannungsfeld=None, **kwargs):
             aufrufe.append(1)
-            if scheitert_beim_aufruf == len(aufrufe):
+            original = Path(args[3]).name == "original.stl"
+            if original and original_scheitert:
                 raise RuntimeError("Probe: das Original ließ sich nicht rechnen")
             if spannungsfeld is not None:
                 spannungsfeld.update(
-                    knoten=knoten, tetraeder=tetraeder, werte=np.array([1.0, 2.0 * len(aufrufe)])
+                    knoten=knoten,
+                    tetraeder=tetraeder,
+                    werte=np.array([1.0, 4.0 if original else 2.0]),
                 )
             return Netznachweis(
                 nachgiebigkeit_netz=1.0,
@@ -350,7 +357,7 @@ class TestImLauf:
         from voxwerk.cli import haupt
         from voxwerk.config import projektdatei as pd
 
-        ersatz, _ = self._ersatz(scheitert_beim_aufruf=2)
+        ersatz, _ = self._ersatz(original_scheitert=True)
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
         projekt = self._projekt(tmp_path)
         haupt(["rechne", str(projekt), "--still"])
