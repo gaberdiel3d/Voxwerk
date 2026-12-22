@@ -44,6 +44,12 @@ FREI_BEWEGLICH = (
     "eindeutigen Resonanzfrequenzen. Sperre an den Lagern alle Richtungen oder ergänze ein Lager."
 )
 
+TEILWEISE_GEHALTEN = (
+    "Eine Punktmasse verbindet ihre Fläche starr, und dieselbe Fläche hält ein Lager in einem Teil "
+    "der Richtungen. Beides zusammen lässt sich nicht rechnen. Nimm den Haken „Verbindet die "
+    "Flächen starr“ weg oder trenne die Flächen."
+)
+
 Dreier = tuple[float, float, float]
 
 
@@ -67,6 +73,10 @@ class Resonanzbefund:
     """Ein Bolzen hält in dieser Rechnung ringsum, auch auf Zug."""
     loesungen: int = 0
     sekunden: float = 0.0
+    starr: tuple[str, ...] = ()
+    """Punktmassen, die ihre Flächen starr verbinden (`KraftAngabe.verbindet_starr`)."""
+    nur_gewicht: tuple[str, ...] = ()
+    """Die übrigen Punktmassen."""
     hinweis: str = ""
     """Warum es keine Frequenzen gibt; leer: gerechnet."""
 
@@ -192,6 +202,83 @@ def kleinste_eigenpaare(
     return 1.0 / werte[:m], formen, loesungen
 
 
+def starre_gruppen(knoten: Sequence[np.ndarray]) -> list[np.ndarray]:
+    """Fasst Knotenmengen zusammen, die sich berühren: Zwei starre Teile an einem gemeinsamen
+    Punkt bewegen sich als eines."""
+    gruppen: list[np.ndarray] = []
+    for menge in knoten:
+        neu = np.unique(np.asarray(menge, dtype=np.int64))
+        getrennt = []
+        for g in gruppen:
+            if np.intersect1d(g, neu).size:
+                neu = np.union1d(g, neu)
+            else:
+                getrennt.append(g)
+        gruppen = [*getrennt, neu]
+    return gruppen
+
+
+def _freie_gruppen(
+    gruppen: Sequence[np.ndarray], gesperrt: np.ndarray, sperren: tuple[np.ndarray, np.ndarray]
+) -> list[np.ndarray]:
+    """Die Gruppen ohne die Punkte, die ein Lager hält; das Lager geht vor.
+
+    Raises:
+        ValueError: wenn ein Lager mehr als die Hälfte einer Gruppe hält, aber nicht in allen
+            Richtungen: Dann ist nicht klar, was sich noch gemeinsam bewegen darf.
+    """
+    fest, richtungen = np.unique(np.asarray(gesperrt, dtype=np.int64) // 3, return_counts=True)
+    ganz_fest = fest[richtungen == 3]
+    gehalten = np.union1d(fest, np.asarray(sperren[0], dtype=np.int64))
+    frei = []
+    for g in gruppen:
+        rest = np.setdiff1d(g, gehalten)
+        if 2 * rest.size >= g.size:
+            frei.append(rest)
+        elif 2 * np.intersect1d(g, ganz_fest).size < g.size:
+            raise ValueError(TEILWEISE_GEHALTEN)
+        # Sonst hält das Lager die Fläche schon fest; die starre Verbindung ändert nichts.
+    return frei
+
+
+def starre_verbindung(
+    loese_mehrere: Callable[[list[np.ndarray]], list[np.ndarray]],
+    k: Any,
+    orte: np.ndarray,
+    gruppen: Sequence[np.ndarray],
+) -> Callable[[np.ndarray], np.ndarray]:
+    """K⁻¹ f, wenn sich jede Gruppe von Punkten nur als starres Stück bewegen kann.
+
+    `loese_mehrere` löst mit **festgehaltenen** Gruppen. Dazu kommen je Gruppe sechs Formen ψ_j: Die
+    Gruppe macht eine Starrkörperbewegung r_j, das übrige Bauteil folgt im Gleichgewicht. Sie stehen
+    im Sinn von K senkrecht auf allem mit festgehaltenen Gruppen, deshalb ist
+
+        u = K_fest⁻¹ f + Σ ψ_j a_j   mit   S a = ψ^T f,   S = ψ^T K ψ
+
+    die genaue Lösung; keine Straffeder. Es kostet je Gruppe einmal sechs Lösungen.
+    """
+    bewegungen = []
+    for g in gruppen:
+        arm = orte[g] - orte[g].mean(axis=0)
+        arm = arm / max(float(np.abs(arm).max()), 1e-12)
+        for d in range(6):
+            r = np.zeros_like(orte)
+            r[g] = np.eye(3)[d] if d < 3 else np.cross(np.eye(3)[d - 3], arm)
+            bewegungen.append(r.ravel())
+    r = np.column_stack(bewegungen)
+    kr = np.asarray(k @ r)
+    psi = r + np.column_stack(loese_mehrere([-kr[:, j] for j in range(r.shape[1])]))
+    # Nicht S = (K r)^T ψ: Darin heben sich große Zahlen auf, und der Fehler der Lösungen ginge
+    # voll ein. So geht er nur quadratisch ein (22.12.2026).
+    s = psi.T @ (k @ psi)
+    s_inv = np.linalg.inv(0.5 * (s + s.T))
+
+    def loese(f: np.ndarray) -> np.ndarray:
+        return loese_mehrere([f])[0] + psi @ (s_inv @ (psi.T @ f))
+
+    return loese
+
+
 def rechne_resonanzen(
     basis: Any,
     c_matrix: np.ndarray,
@@ -203,12 +290,16 @@ def rechne_resonanzen(
     federn: Any | None = None,
     schraeg: tuple[np.ndarray, np.ndarray] | None = None,
     vorrat: dict[str, Any] | None = None,
+    starr: Sequence[np.ndarray] = (),
 ) -> tuple[tuple[Schwingung, ...], np.ndarray, int]:
     """Die tiefsten Schwingungen, ihre Formen ``(Schwingungen, N)`` und die Zahl der Lösungen.
 
     Die Formen sind in Druckkoordinaten, auf größten Ausschlag 1 gebracht: Die Rechnung kennt nur
     die Gestalt einer Schwingung, nicht ihre Größe. `vorrat` ist der Aufbau des iterativen Lösers
-    aus dem Nachweis (`loese_tetraeder_mehrere`); leer oder None: hier neu gebaut.
+    aus dem Nachweis (`loese_tetraeder_mehrere`); leer oder None: hier neu gebaut. `starr`: je
+    Punktmasse, die ihre Flächen starr verbindet, deren Knoten. Dafür braucht es andere Sperren,
+    also einen eigenen Aufbau; `vorrat` wird dann vorher geleert, damit nicht beide im Speicher
+    liegen.
 
     Raises:
         ValueError: wenn die Anzahl unbrauchbar ist oder die Lager das Bauteil nicht halten.
@@ -217,7 +308,11 @@ def rechne_resonanzen(
     import scipy.sparse as sp
 
     from voxwerk.fem.schraeg import freie_starrkoerperbewegung, keine_sperren
-    from voxwerk.validation.tetraeder_fe import doflagen, loese_tetraeder_mehrere
+    from voxwerk.validation.tetraeder_fe import (
+        doflagen,
+        loese_tetraeder_mehrere,
+        steifigkeitsmatrix,
+    )
 
     if pruefe_resonanzen(anzahl) == 0:
         raise ValueError("Es sind keine Resonanzfrequenzen verlangt.")
@@ -228,19 +323,37 @@ def rechne_resonanzen(
     if freie_starrkoerperbewegung(doflagen(basis)[::3], gestuetzt, sperren) is not None:
         raise ValueError(FREI_BEWEGLICH)
     aufbau: dict[str, Any] = {} if vorrat is None else vorrat
+    gruppen = _freie_gruppen(starre_gruppen(starr), gesperrt, sperren)
+    fest = np.asarray(gesperrt, dtype=np.int64)
+    if gruppen:
+        aufbau.clear()
+        in_gruppen = np.concatenate(gruppen)
+        fest = np.union1d(fest, (3 * in_gruppen[:, None] + np.arange(3)).ravel())
 
-    def loese(f: np.ndarray) -> np.ndarray:
-        return loese_tetraeder_mehrere(
+    def loese_mehrere(kraefte: list[np.ndarray]) -> list[np.ndarray]:
+        ergebnisse = loese_tetraeder_mehrere(
             basis,
             c_matrix,
-            gesperrt,
-            [f],
+            fest,
+            kraefte,
             loeser="iterativ",
             federn=federn,
             schraeg=schraeg,
-            toleranz=LOESERTOLERANZ,
+            toleranz=LOESERTOLERANZ if len(kraefte) == 1 else None,
             vorrat=aufbau,
-        )[0].verschiebung
+        )
+        return [e.verschiebung for e in ergebnisse]
+
+    if gruppen:
+        k = steifigkeitsmatrix(basis, c_matrix)
+        if federn is not None:
+            k = k + sp.csr_matrix(federn)
+        loese = starre_verbindung(loese_mehrere, k, doflagen(basis)[::3], gruppen)
+        del k
+    else:
+
+        def loese(f: np.ndarray) -> np.ndarray:
+            return loese_mehrere([f])[0]
 
     omega2, formen, loesungen = kleinste_eigenpaare(loese, masse, int(basis.N), anzahl)
     schwingungen = []

@@ -510,9 +510,7 @@ GRENZEN_RESONANZ = (
     "schwingt. Regt etwas das Bauteil nahe einer dieser Frequenzen an, kann es sich aufschaukeln; "
     "wie stark, sagt diese Rechnung nicht, dafür braucht es die Dämpfung aus eigenen Tests. Die "
     "Lager sind starr angenommen: Geben Schrauben oder Gegenstück nach, liegen die echten "
-    "Frequenzen tiefer. Eine Punktmasse wiegt nur und versteift nicht: Verbindet das angeschraubte "
-    "Teil seine Auflageflächen starr, liegen die echten Frequenzen höher. Der Massenanteil sagt, "
-    "wie viel der Masse in einer Richtung mitschwingt."
+    "Frequenzen tiefer. Der Massenanteil sagt, wie viel der Masse in einer Richtung mitschwingt."
 )
 
 
@@ -547,6 +545,25 @@ def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
             f"Bauteil {_zahl(r.bauteilmasse_g, 1)} g, Punktmassen {_zahl(r.punktmasse_g, 1)} g",
         )
     )
+    if r.starr:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Punktmasse verbindet starr",
+                ", ".join(r.starr),
+                "Das angeschraubte Teil hält hier alle seine Flächen zusammen. Gibt es nach, "
+                "liegen die echten Frequenzen tiefer. Dünne Streben im Bauteil bleiben dünn.",
+            )
+        )
+    if r.nur_gewicht:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Punktmasse wiegt nur",
+                ", ".join(r.nur_gewicht),
+                "Sie versteift das Bauteil nicht. Hält das angeschraubte Teil seine Flächen starr "
+                "zusammen, liegen die echten Frequenzen höher; dafür gibt es bei der Punktmasse "
+                "den Haken „Verbindet die Flächen starr“.",
+            )
+        )
     if r.bolzen_beidseitig:
         abschnitt.zeilen.append(
             Zeile(

@@ -261,3 +261,40 @@ def test_was_fehlt_nennt_die_fehlende_beschleunigung(fenster, monkeypatch):  # n
     _beschleunige(fenster, monkeypatch)
     nachher = was_fehlt(fenster.aktuelle_konfiguration())
     assert len(vorher) == len(nachher) + 1
+
+
+class TestVerbindetStarr:
+    def test_der_haken_im_dialog(self, fenster, monkeypatch):  # noqa: F811
+        def setze(dialog, _bild):
+            dialog._masse.setze_intern(60.0 * GRAMM_IN_T)
+            assert not dialog._starr.isChecked()
+            dialog._starr.setChecked(True)
+
+        fenster._markiermodus_punktmasse()
+        _klicke(fenster, monkeypatch, OBEN, setze)
+        (masse,) = fenster.aktuelle_konfiguration().kraefte
+        assert masse.verbindet_starr
+
+    def test_der_haken_in_den_eigenschaften(self, fenster, monkeypatch):  # noqa: F811
+        _setze_masse(fenster, monkeypatch)
+        (masse,) = fenster.aktuelle_konfiguration().kraefte
+        assert not masse.verbindet_starr
+        a, eintraege = TestUebersicht()._gruppen(fenster)
+        a.baum.setCurrentItem(next(e for e in eintraege if e.text(0) == "punktmasse1"))
+        a.starr.setChecked(True)
+        a._eigenschaften_uebernehmen()
+        (masse,) = fenster.aktuelle_konfiguration().kraefte
+        assert masse.verbindet_starr
+        a.baum.setCurrentItem(None)
+        _, eintraege = TestUebersicht()._gruppen(fenster)
+        a.baum.setCurrentItem(next(e for e in eintraege if e.text(0) == "punktmasse1"))
+        assert a.starr.isChecked()
+
+    def test_beim_bearbeiten_steht_der_haken_vom_letzten_mal(self, anwendung):  # noqa: F811
+        from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
+
+        vor = Vorbelegung(None, None, 0.0, werte=(60.0, 1.0, 2.0, 3.0), verbindet_starr=True)
+        dialog = MarkierDialog("kraft", "motor", unterart="punktmasse", vorbelegung=vor)
+        assert dialog.verbindet_starr()
+        dialog._starr.setChecked(False)
+        assert not dialog.verbindet_starr()

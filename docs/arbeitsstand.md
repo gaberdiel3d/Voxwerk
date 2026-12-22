@@ -14532,7 +14532,7 @@ Block auf Feder gegen √(k/m) 0,1 %. Orthotroper Balken gegen CalculiX (`*FREQU
 60-g-Motor: 51,4 / 118,7 / 171,7 / 1040,7 / 1305,4 / 1936,4 Hz.
 *Befund unterwegs:* In der tiefsten Schwingung des Motorhalters wackelt fast nur eine der vier Motorhülsen. Die Punktmasse verteilt ihr
 Gewicht, verbindet die Hülsen aber nicht; ein starr angeschraubter Motor täte es, die echte Frequenz läge höher. Bericht und Konzept
-nennen das. Offen und Entscheidung des Nutzers: eine Punktmasse, die ihre Flächen starr verbindet.
+nennen das. Gebaut als Haken an der Punktmasse, siehe nächster Abschnitt.
 *Angenommen:* starre Lager, Bolzenlager ringsum anliegend, kein Einfluss der Vorspannung, Punktmasse ohne Drehträgheit.
 *Frühere Befunde:* Der Eintrag „Verformung und Lagerkräfte“ nannte den Vergleich je Lagerstelle gegen CalculiX für vier Netzfälle.
 „moment“ und „fernkraft_torsion“ waren nicht gelaufen und schlugen fehl, weil der Test bei reinem Moment durch eine Lagerkraft
@@ -14547,3 +14547,22 @@ Sekunde bei 137.000 Dreiecken, 7 ms je Bild.
 Testdateien grün, ruff check und format sauber. Volle Suite nicht gelaufen; der CalculiX-Netzfall mit Bolzenkontakt wurde nach
 15 Minuten abgebrochen (dort sind nur die Lastvektoren betroffen, und die sind bitgleich).
 Handtest des Nutzers am Motorhalter bestanden (22.12.2026).
+
+### Punktmasse verbindet ihre Flächen starr (22.12.2026)
+
+Auftrag des Nutzers; Regel im Konzept bei den Resonanzfrequenzen. Neu: Feld `verbindet_starr` der Punktmasse, Haken im Dialog und in den
+Eigenschaften, `resonanz.starre_verbindung`, zwei Zeilen im Bericht. Voreinstellung aus.
+
+**1. Analyse.** *Gemessen:* gegen eine dichte Rechnung mit ausgeschriebener Bindung (mit und ohne Feder) fünf Frequenzen auf 1e-6. Balken mit
+starrer Fläche von x = 20 bis 60 mm: Verhältnis 1,069 wie aus der Balkenformel. Motorhalter mit 60-g-Motor: niedrigste Frequenz 51,4 -> 146,1 Hz,
+danach 172,6 / 662,8 / 1175,2 / 2610,0 / 2679,1 Hz. In der tiefsten Schwingung bewegt sich 68 % der Masse in z, vorher wackelte eine Hülse.
+*Befund unterwegs:* Mit S = (K r)^T ψ lag die starre Rechnung um 1,2e-6 unter der losen, was eine Bindung nicht kann. Ursache war Auslöschung in S;
+mit S = ψ^T K ψ stimmt die Frequenz bei gleicher Toleranz auf etwa 1e-8.
+*Angenommen:* Das angeschraubte Teil gibt nicht nach. Eine dünn angebundene Hülse bleibt dünn angebunden; der Haken ändert das Bauteil nicht. Halbmodell: Liegt
+die starre Fläche auf der Symmetrieebene, gehören die Knoten auf der Ebene nicht zur Gruppe; dieser Fall ist nicht gemessen.
+*Frühere Befunde:* keiner betroffen.
+**2. Aufräumen.** Der Satz über die nicht versteifende Punktmasse stand immer im Bericht; er steht jetzt nur noch, wenn es eine solche gibt.
+**3. Optimierung.** Keine. Resonanz am Motorhalter 45 s mit Haken (nebenher liefen Tests) gegen 37 s ohne (ungestört): Der Aufbau
+des Nachweises passt mit anderen Sperren nicht, dazu kommen sechs Lösungen je Gruppe.
+**4. Richtigkeit.** 1024 betroffene Tests grün (Rechnung, Konfiguration, Projekt, Bericht, Übersetzung, Fenster), ruff check und format
+sauber. Volle Suite nicht gelaufen. Handtest des Nutzers am Motorhalter bestanden (22.12.2026).

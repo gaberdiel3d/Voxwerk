@@ -17,6 +17,7 @@ from voxwerk.ui.lasten import uebernimm, unterart_von, zeilen_aus
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.lastendialog import richtungskaesten
+from voxwerk.ui.qt.markierdialog import TIPP_STARR
 from voxwerk.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
@@ -161,6 +162,9 @@ class Arbeitsoberflaeche(QtCore.QObject):
             feld = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, -1e6, 1e6)
             self.schwerpunkt.append(feld)
             eigenschaften.addRow(f"Schwerpunkt {achse}", feld)
+        self.starr = QtWidgets.QCheckBox("Verbindet die Flächen starr")
+        self.starr.setToolTip(TIPP_STARR)
+        eigenschaften.addRow(self.starr)
         self.offset = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, 0, 1e6)
         eigenschaften.addRow("Offset", self.offset)
         speichern = QtWidgets.QPushButton("Eigenschaften übernehmen")
@@ -472,6 +476,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 feld.setze_einheit(self.f._einheiten.einheit("laenge"))
                 form.setRowVisible(feld, masse)
                 feld.setze_intern(float(zeile.angriffspunkt_mm[i]) if masse else 0.0)
+            form.setRowVisible(self.starr, masse)
+            self.starr.setChecked(zeile.verbindet_starr)
             self.lastfall.setValue(zeile.lastfall or 1)
             for i, feld in enumerate(self.komponenten):
                 feld.setze_einheit(self.f._einheiten.einheit("kraft"))
@@ -545,6 +551,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         if zeile.masse_g is not None:
             zeile.masse_g = round(self.masse.intern() / eh.GRAMM_IN_T, 9)
             zeile.angriffspunkt_mm = np.asarray([feld.intern() for feld in self.schwerpunkt])
+            zeile.verbindet_starr = self.starr.isChecked()
         elif zeile.ist_kraft:
             zeile.lastfall = self.lastfall.value()
             zeile.kraft_N = np.asarray([feld.intern() for feld in self.komponenten])

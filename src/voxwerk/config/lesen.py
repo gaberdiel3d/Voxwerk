@@ -101,7 +101,7 @@ FELDER_OBEN = (
     "experte",
 )
 FELDER_SCHWERKRAFT = ("lastfall", "richtung", "beschleunigung_m_s2")
-FELDER_PUNKTMASSE = ("name", "masse_g", "schwerpunkt_mm", "auswahl")
+FELDER_PUNKTMASSE = ("name", "masse_g", "schwerpunkt_mm", "auswahl", "verbindet_starr")
 FELDER_BESCHLEUNIGUNG = ("name", "lastfall", "richtung", "wert_g", "gegenanteil")
 FELDER_FLIEHKRAFT = ("lastfall", "achse_punkt_mm", "achse_richtung", "drehzahl_U_min")
 FELDER_BAURAUM = ("datei", "einheit")
@@ -624,6 +624,9 @@ class KraftAngabe:
     """Eine **Punktmasse** statt einer Kraft (Abschnitt `punktmassen`): ihre Masse in Gramm. Dann
     ist `kraft_N` Null, `angriffspunkt_mm` ihr Schwerpunkt und `lastfall` `ALLE_LASTFAELLE`; die
     Kraft folgt je Lastfall aus der Beschleunigung (`wirkende_kraefte`)."""
+    verbindet_starr: bool = False
+    """Nur bei einer Punktmasse: Das angeschraubte Teil hält alle ihre Flächen starr zusammen. Gilt
+    nur für die Resonanzfrequenzen (`validation/resonanz.starre_verbindung`)."""
 
     @property
     def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
@@ -1134,8 +1137,20 @@ def _lies_gegenanteil(eintrag: dict[str, Any], stelle: str) -> float | None:
     return gegenanteil
 
 
+def ohne_starre_verbindung(punktmassen: Any) -> Any:
+    """Der Abschnitt `punktmassen` ohne `verbindet_starr`: Das Feld wirkt nur auf die
+    Resonanzfrequenzen, nicht auf Lasten, Entwurf und Spannungen."""
+    if not isinstance(punktmassen, list):
+        return punktmassen
+    return [
+        {n: w for n, w in m.items() if n != "verbindet_starr"} if isinstance(m, dict) else m
+        for m in punktmassen
+    ]
+
+
 def _lies_punktmassen(daten: dict[str, Any], wo: str) -> tuple[KraftAngabe, ...]:
-    """Der Abschnitt `punktmassen`; fehlt er, gibt es keine. Alle vier Felder sind Pflicht."""
+    """Der Abschnitt `punktmassen`; fehlt er, gibt es keine. `verbindet_starr` darf fehlen (nein),
+    die übrigen Felder sind Pflicht."""
     massen = []
     for i, eintrag in enumerate(daten.get("punktmassen") or []):
         stelle = f"{wo}, Punktmasse {i + 1}"
@@ -1144,6 +1159,12 @@ def _lies_punktmassen(daten: dict[str, Any], wo: str) -> tuple[KraftAngabe, ...]
         pruefe_felder(eintrag, FELDER_PUNKTMASSE, stelle)
         name = name_von(eintrag, stelle)
         auswahlen = _lies_auswahlen(eintrag, stelle, name, "Punktmasse")
+        starr = eintrag.get("verbindet_starr", False)
+        if not isinstance(starr, bool):
+            raise ValueError(
+                f"Das Feld 'verbindet_starr' in {stelle} muss true oder false sein, angegeben ist "
+                f"{starr!r}."
+            )
         massen.append(
             KraftAngabe(
                 name=name,
@@ -1154,6 +1175,7 @@ def _lies_punktmassen(daten: dict[str, Any], wo: str) -> tuple[KraftAngabe, ...]
                 moment_Nmm=np.zeros(3),
                 angriffspunkt_mm=vektor(eintrag, "schwerpunkt_mm", stelle),
                 masse_g=positive_zahl(eintrag, "masse_g", stelle),
+                verbindet_starr=starr,
             )
         )
     return tuple(massen)

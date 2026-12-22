@@ -73,3 +73,28 @@ def test_scheitert_sie_bleibt_der_nachweis_stehen(ordner, monkeypatch):  # noqa:
     e = _rechne(ordner, feld=feld)
     assert e.gelaufen and e.verformungen and not feld
     assert e.resonanz.hinweis == "kein Ergebnis" and not e.resonanz.schwingungen
+
+
+def test_die_starre_punktmasse_haelt_ihre_flaechen_zusammen(ordner):  # noqa: F811
+    """Ein Teil auf der Oberseite von x = 20 bis 60: Starr federt nur noch das Stück davor."""
+    leicht = {
+        **MOTOR,
+        "schwerpunkt_mm": [L / 2, B / 2, H],
+        "auswahl": {
+            "flaechenstueck": {
+                "eckpunkte_mm": [[20, 0, H], [60, 0, H], [60, B, H], [20, B, H]],
+                "dreiecke": [[0, 1, 2], [0, 2, 3]],
+            }
+        },
+    }
+    fest = {**leicht, "verbindet_starr": True}
+    lose = _rechne(ordner, punktmassen=[leicht], schwerkraft=SCHWER)
+    starr = _rechne(ordner, punktmassen=[fest], schwerkraft=SCHWER)
+    assert (lose.resonanz.starr, lose.resonanz.nur_gewicht) == ((), ("motor",))
+    assert (starr.resonanz.starr, starr.resonanz.nur_gewicht) == (("motor",), ())
+    f_lose, f_starr = (r.resonanz.schwingungen[0].frequenz_Hz for r in (lose, starr))
+    # Weg der Masse bei x = 40: ohne Haken ∫ (40 - x)² über 0 bis 40, mit Haken nur über 0 bis 20.
+    assert f_starr / f_lose == pytest.approx(np.sqrt(40**3 / (40**3 - 20**3)), rel=0.01)
+    # Verformung und Festigkeit bleiben gleich.
+    assert starr.verformungen == lose.verformungen
+    assert starr.auslastung_netz == lose.auslastung_netz

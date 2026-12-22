@@ -99,6 +99,8 @@ class Zeile:
     """Nur bei Kräften: wirkt auch umgekehrt, mit diesem Anteil (`KraftAngabe.gegenanteil`)."""
     masse_g: float | None = None
     """Eine Punktmasse statt einer Kraft; ihr Schwerpunkt ist `angriffspunkt_mm`."""
+    verbindet_starr: bool = False
+    """Nur bei einer Punktmasse (`KraftAngabe.verbindet_starr`)."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei Lagern: die gesperrten Richtungen (CAD)."""
     steifigkeit_N_mm: np.ndarray | None = None
@@ -367,6 +369,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
             torsion_Nmm=kraft.torsion_Nmm,
             gegenanteil=kraft.gegenanteil,
             masse_g=kraft.masse_g,
+            verbindet_starr=kraft.verbindet_starr,
             angriffspunkt_mm=(
                 None
                 if kraft.angriffspunkt_mm is None
@@ -681,7 +684,13 @@ def _masse_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
     )
     if punkt.shape != (3,) or not np.all(np.isfinite(punkt)):
         raise ValueError(f"Der Schwerpunkt der Punktmasse '{name}' braucht drei endliche Zahlen.")
-    return replace(zeile.quelle, name=name, masse_g=masse, angriffspunkt_mm=punkt)
+    return replace(
+        zeile.quelle,
+        name=name,
+        masse_g=masse,
+        angriffspunkt_mm=punkt,
+        verbindet_starr=zeile.verbindet_starr,
+    )
 
 
 def _lastfall_ohne_last(konfiguration: Konfiguration, nummer: int) -> bool:

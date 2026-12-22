@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -151,3 +152,14 @@ def test_auf_englisch_bleibt_nichts_deutsch():
     assert "move as a whole" in grund and "lowest resonance frequency" in kurz
     rumpf = re.sub(r"<style>.*?</style>", "", text + grund, flags=re.S)
     assert not re.search(r"[äöüß]|Schwing|Resonanz|Masse\b|Bauteil", rumpf)
+
+
+@pytest.mark.parametrize("starr", [True, False])
+def test_der_bericht_sagt_wie_die_punktmasse_wirkt(starr):
+    namen = {"starr": ("motor", "akku")} if starr else {"nur_gewicht": ("motor", "akku")}
+    b = _bericht(replace(BEFUND, **namen))
+    zeilen = {z.name: z.wert for a in b.abschnitte for z in a.zeilen}
+    da, weg = "Punktmasse verbindet starr", "Punktmasse wiegt nur"
+    if not starr:
+        da, weg = weg, da
+    assert zeilen[da] == "motor, akku" and weg not in zeilen

@@ -4616,7 +4616,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if art == "kraft" and unter == "torsion":
             return ("torsion", name, auswahlen, dialog.torsion_Nmm(), *fall)
         if art == "kraft" and unter == "punktmasse":
-            return ("punktmasse", name, auswahlen, dialog.punktmasse())
+            return (
+                "punktmasse",
+                name,
+                auswahlen,
+                (*dialog.punktmasse(), dialog.verbindet_starr()),
+            )
         if art == "lager" and unter == "feder":
             return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
         auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
@@ -4794,6 +4799,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             werte=werte,
             richtungen=zeile.richtungen,
             gegenanteil=zeile.gegenanteil,
+            verbindet_starr=zeile.verbindet_starr,
         )
         druckkraft = None
         if unterart == "druck":
@@ -4869,6 +4875,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         werte: dict = {}
         if unterart == "punktmasse":
             werte["masse_g"], werte["angriffspunkt_mm"] = dialog.punktmasse()
+            werte["verbindet_starr"] = dialog.verbindet_starr()
         elif wahl.art == "kraft":
             werte["lastfall"] = dialog.lastfall()
             werte["gegenanteil"] = dialog.gegenanteil()
@@ -5546,7 +5553,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 )
             elif art == "punktmasse":
                 auswahlen = _als_liste(eintrag[2])
-                masse_g, schwerpunkt = eintrag[3]
+                masse_g, schwerpunkt, starr = eintrag[3]
                 kraefte.append(
                     KraftAngabe(
                         name=eintrag[1],
@@ -5556,6 +5563,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         moment_Nmm=np.zeros(3),
                         angriffspunkt_mm=np.asarray(schwerpunkt, dtype=float),
                         masse_g=float(masse_g),
+                        verbindet_starr=starr,
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )

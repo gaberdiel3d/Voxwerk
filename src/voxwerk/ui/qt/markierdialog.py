@@ -147,6 +147,14 @@ def _vorschlagsrichtung(fund, nach_cad=None) -> tuple[float, float, float]:
     return (float(x), float(y), float(z))
 
 
+TIPP_STARR = (
+    "Für ein steifes Teil wie einen Motor, das an allen gewählten Flächen festgeschraubt ist: Es "
+    "hält sie zusammen, keine kann für sich allein schwingen. Gilt nur für die "
+    "Resonanzfrequenzen; Optimierung, Festigkeit und Verformung ändern sich nicht. Hängt eine "
+    "Bohrung nur an einer dünnen Strebe, bleibt diese Strebe dünn."
+)
+
+
 @dataclass(frozen=True)
 class Vorbelegung:
     """Was beim **Bearbeiten** schon feststeht: die gespeicherten Werte einer Definition.
@@ -169,6 +177,8 @@ class Vorbelegung:
     werte: tuple[float, ...] = ()
     """Druck in MPa oder Torsion in N·mm (eine Zahl), Moment in N·mm oder Steifigkeit in N/mm
     (drei Zahlen); Punktmasse: Masse in g und Schwerpunkt in mm (vier Zahlen)."""
+    verbindet_starr: bool = False
+    """Nur bei einer Punktmasse: Sie hält ihre Flächen starr zusammen."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei einem Lager: die gesperrten Richtungen."""
     gegenanteil: float | None = None
@@ -321,6 +331,7 @@ class MarkierDialog(QtWidgets.QDialog):
         self._torsion: EinheitenFeld | None = None
         self._federfelder: list[QtWidgets.QDoubleSpinBox] = []
         self._masse: EinheitenFeld | None = None
+        self._starr: QtWidgets.QCheckBox | None = None
         self._schwerpunkt: list[EinheitenFeld] = []
         self._abstand: EinheitenFeld | None = None
         self._rahmen = rahmen
@@ -548,6 +559,10 @@ class MarkierDialog(QtWidgets.QDialog):
         punkt = np.array([f.intern() for f in self._schwerpunkt], dtype=float)
         return round(self._masse.intern() / eh.GRAMM_IN_T, 9), punkt
 
+    def verbindet_starr(self) -> bool:
+        """Ob die Punktmasse ihre Flächen starr verbindet (nur Art „Punktmasse“)."""
+        return self._starr is not None and self._starr.isChecked()
+
     def _baue_punktmasse(self, maske: QtWidgets.QFormLayout, werte: tuple[float, ...]) -> None:
         """Masse und Schwerpunkt; bei ebenen Flächen dazu der Abstand (Nutzer, 21.12.2026)."""
         self._masse = EinheitenFeld(
@@ -599,6 +614,10 @@ class MarkierDialog(QtWidgets.QDialog):
             feld.valueChanged.connect(self._schwerpunkt_getippt)
             self._schwerpunkt.append(feld)
             maske.addRow(f"{uebersetze('Schwerpunkt')} {achse}", feld)
+        self._starr = QtWidgets.QCheckBox(uebersetze("Verbindet die Flächen starr"))
+        self._starr.setToolTip(uebersetze(TIPP_STARR))
+        self._starr.setChecked(self._vor is not None and self._vor.verbindet_starr)
+        maske.addRow(self._starr)
         self._zeige_abstand()
 
     def _abstand_zur_flaeche(self) -> float:

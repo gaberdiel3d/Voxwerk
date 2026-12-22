@@ -251,3 +251,82 @@ def test_orthotrop_gegen_calculix(tmp_path):
         basis, steifigkeit(werte), R.Massenmatrix(basis, RHO), fest, 6, _Gerade()
     )
     assert [s.frequenz_Hz for s in schwingungen] == pytest.approx(ccx, rel=1e-4)  # gemessen 3e-5
+
+
+# --- Punktmassen, die ihre Flächen starr verbinden -------------------------------------------
+
+
+def _stirnknoten(basis, laenge):
+    return np.flatnonzero(T.doflagen(basis)[::3, 0] > laenge - 1e-9)
+
+
+@pytest.mark.parametrize("mit_feder", [False, True])
+def test_starre_verbindung_gegen_dichte_loesung(mit_feder):
+    """Dieselbe Aufgabe mit ausgeschriebener Bindung u = T q, dicht gelöst."""
+    import scipy.sparse as sp
+    from scipy.linalg import eigh
+
+    basis = _basis((20.0, 6.0, 4.0), (4, 2, 1))
+    orte = T.doflagen(basis)[::3]
+    fest = np.flatnonzero(T.doflagen(basis)[:, 0] < 1e-9)
+    stirn = _stirnknoten(basis, 20.0)
+    # Nur die beiden Seiten der Stirnfläche, wie zwei Hülsen
+    gruppe = stirn[np.abs(orte[stirn, 1] - 3.0) > 2.0]
+    federn = None
+    if mit_feder:
+        seite = T.randfacetten_nahe(basis, lambda p: np.abs(p[:, 0] - 20.0), 1e-6)
+        federn = T.federmatrix(basis, seite, (5.0, 9.0, 2.0))
+    masse = R.Massenmatrix(basis, RHO)
+    gerechnet, formen, _ = R.rechne_resonanzen(
+        basis, _isotrop(), masse, fest, 5, _Gerade(), starr=[gruppe], federn=federn
+    )
+
+    k = T.steifigkeitsmatrix(basis, _isotrop())
+    k = (k if federn is None else k + sp.csr_matrix(federn)).toarray()
+    m = np.column_stack([masse @ e for e in np.eye(basis.N)])
+    gebunden = (3 * gruppe[:, None] + np.arange(3)).ravel()
+    frei = np.setdiff1d(np.arange(basis.N), np.union1d(fest, gebunden))
+    t = np.zeros((basis.N, frei.size + 6))
+    t[frei, np.arange(frei.size)] = 1.0
+    for d in range(3):
+        t[3 * gruppe + d, frei.size + d] = 1.0
+        t[gebunden, frei.size + 3 + d] = np.cross(np.eye(3)[d], orte[gruppe]).ravel()
+    w2 = eigh(t.T @ k @ t, t.T @ m @ t, eigvals_only=True)[:5]
+    genau = np.sqrt(w2) / (2 * np.pi)
+    assert [s.frequenz_Hz for s in gerechnet] == pytest.approx(genau, rel=1e-6)
+    # Die Abstände innerhalb der Gruppe bleiben in erster Ordnung gleich.
+    u, x = formen[0].reshape(-1, 3)[gruppe], orte[gruppe]
+    dehnung = np.einsum("ij,ij->i", u[1:] - u[0], x[1:] - x[0])
+    assert np.abs(dehnung).max() < 1e-9 * np.ptp(x, axis=0).max()
+
+
+def test_starr_ist_nie_tiefer_und_im_lager_ohne_wirkung(balken):
+    basis, fest = balken
+    masse = R.Massenmatrix(basis, RHO)
+    lose = R.rechne_resonanzen(basis, _isotrop(), masse, fest, 2, _Gerade())[0]
+    ende = R.rechne_resonanzen(
+        basis, _isotrop(), masse, fest, 2, _Gerade(), starr=[_stirnknoten(basis, L)]
+    )[0]
+    wand = R.rechne_resonanzen(
+        basis, _isotrop(), masse, fest, 2, _Gerade(), starr=[np.unique(fest // 3)]
+    )[0]
+    assert ende[0].frequenz_Hz >= lose[0].frequenz_Hz * (1 - 1e-6)
+    assert ende[0].frequenz_Hz == pytest.approx(lose[0].frequenz_Hz, rel=0.01)
+    assert [s.frequenz_Hz for s in wand] == pytest.approx([s.frequenz_Hz for s in lose], rel=1e-6)
+
+
+def test_teilweise_gelagerte_starre_flaeche_meldet_sich(balken):
+    basis, fest = balken
+    stirn = _stirnknoten(basis, L)
+    gesperrt = np.union1d(fest, 3 * stirn + 2)
+    with pytest.raises(ValueError, match="verbindet ihre Fläche starr"):
+        R.rechne_resonanzen(
+            basis, _isotrop(), R.Massenmatrix(basis, RHO), gesperrt, 2, _Gerade(), starr=[stirn]
+        )
+
+
+def test_beruehrende_flaechen_werden_ein_stueck():
+    a, b, c = np.array([1, 2, 3]), np.array([7, 8]), np.array([3, 7])
+    (alle,) = R.starre_gruppen([a, b, c])
+    assert alle.tolist() == [1, 2, 3, 7, 8]
+    assert len(R.starre_gruppen([a, b])) == 2

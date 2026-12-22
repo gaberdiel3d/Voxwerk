@@ -331,7 +331,8 @@ fertiger Lauf noch zur Aufgabe und lässt sich neu fertigstellen (`fertigstellen
 
 
 def _aufgaben_hash(pfad: Path, *, ohne_ziel: bool = False) -> str:
-    """Ein Hash über die Konfiguration ohne die Felder aus `NUR_NACHBEARBEITUNG`.
+    """Ein Hash über die Konfiguration ohne die Felder aus `NUR_NACHBEARBEITUNG`
+    und ohne `verbindet_starr` der Punktmassen.
 
     Über die gelesenen Daten, nicht den Text: Die Datei schreibt das Fenster bei jedem Lauf neu,
     die Felder sollen dabei nur ihren Wert, nicht die Aufgabe ändern.
@@ -342,9 +343,13 @@ def _aufgaben_hash(pfad: Path, *, ohne_ziel: bool = False) -> str:
     import hashlib
     import json
 
+    from voxwerk.config.lesen import ohne_starre_verbindung
+
     daten = lies_yaml(pfad)
     if ohne_ziel:
         daten.pop("ziel", None)
+    if "punktmassen" in daten:
+        daten["punktmassen"] = ohne_starre_verbindung(daten["punktmassen"])
     experte = daten.get("experte")
     if isinstance(experte, dict):
         daten["experte"] = {n: w for n, w in experte.items() if n not in NUR_NACHBEARBEITUNG}

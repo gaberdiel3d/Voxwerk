@@ -366,3 +366,40 @@ def test_der_zwischenspeicher_unterscheidet_masse_und_beschleunigung(grund, moto
         schluessel(_nur(grund, replace(motor, masse_g=61.0), _b())),
     }
     assert len(werte) == 3
+
+
+class TestVerbindetStarr:
+    """Der Haken wirkt nur auf die Resonanzfrequenzen (Nutzer, 22.12.2026)."""
+
+    def test_uebersteht_die_datei_und_fehlt_ohne_haken(self, grund, motor, tmp_path):
+        for starr in (False, True):
+            massen = (*grund.kraefte, replace(motor, verbindet_starr=starr))
+            k = replace(grund, kraefte=massen, beschleunigungen=(_b(),))
+            (eintrag,) = als_daten(k)["punktmassen"]
+            assert eintrag.get("verbindet_starr") == (True if starr else None)
+            pfad = tmp_path / f"{starr}.yaml"
+            schreibe_konfiguration(pfad, k)
+            assert lies_konfiguration(pfad).kraefte[-1].verbindet_starr is starr
+
+    @pytest.mark.parametrize("wert", ["ja", 1, None])
+    def test_nur_wahrheitswerte(self, grund, motor, tmp_path, wert):
+        pfad = tmp_path / "x.yaml"
+        schreibe_konfiguration(pfad, replace(grund, kraefte=(*grund.kraefte, motor)))
+        daten = yaml.safe_load(pfad.read_text(encoding="utf-8"))
+        daten["punktmassen"][0]["verbindet_starr"] = wert
+        pfad.write_text(yaml.safe_dump(daten, allow_unicode=True), encoding="utf-8")
+        with pytest.raises(ValueError, match="verbindet_starr.*true oder false"):
+            lies_konfiguration(pfad)
+
+    def test_ein_fertiger_lauf_bleibt_gueltig(self, grund, motor, tmp_path):
+        """„Neu fertigstellen“ geht nach dem Setzen des Hakens ohne neue Optimierung."""
+        from voxwerk.projekt import _aufgaben_hash
+
+        werte = []
+        for i, m in enumerate(
+            (motor, replace(motor, verbindet_starr=True), replace(motor, masse_g=61.0))
+        ):
+            pfad = tmp_path / f"{i}.yaml"
+            schreibe_konfiguration(pfad, replace(grund, kraefte=(*grund.kraefte, m)))
+            werte.append(_aufgaben_hash(pfad))
+        assert werte[0] == werte[1] != werte[2]

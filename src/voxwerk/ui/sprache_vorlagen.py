@@ -1078,6 +1078,9 @@ VORLAGEN: dict[str, str] = {
     "Der Zielwert in {0} muss eine Zahl sein, angegeben ist {1}.": (
         "The target value in {0} must be a number (received {1})."
     ),
+    "Das Feld 'verbindet_starr' in {0} muss true oder false sein, angegeben ist {1}.": (
+        "The field 'verbindet_starr' in {0} must be true or false (received {1})."
+    ),
     "Das Feld 'original_spannung' in {0} muss true oder false sein, angegeben ist {1}.": (
         "The field 'original_spannung' in {0} must be true or false (received {1})."
     ),

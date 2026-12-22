@@ -506,6 +506,17 @@ def punktmassen_am_netz(
     return massen
 
 
+def starre_flaechen_am_netz(
+    konfiguration: Any, system: Any, basis: Basis, toleranz_mm: float
+) -> list[np.ndarray]:
+    """Je Punktmasse mit `verbindet_starr` die Knoten ihrer Flächen."""
+    return [
+        np.unique(basis.get_dofs(lastfacetten(angabe, system, basis, toleranz_mm)[0]).all() // 3)
+        for angabe in konfiguration.kraefte
+        if getattr(angabe, "verbindet_starr", False)
+    ]
+
+
 def randbedingungen_am_netz(
     konfiguration: Any, system: Any, basis: Basis, toleranz_mm: float
 ) -> tuple[np.ndarray, dict[int, np.ndarray]]:
@@ -1123,6 +1134,7 @@ def _resonanz_am_netz(
             federn=federn,
             schraeg=schraeg,
             vorrat=vorrat,
+            starr=starre_flaechen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM),
         )
     except MemoryError:
         return Resonanzbefund(hinweis="Der Arbeitsspeicher reicht dafür nicht.")
@@ -1136,6 +1148,7 @@ def _resonanz_am_netz(
             tetraeder=np.asarray(basis.mesh.t.T),
             formen=np.stack([phi[ecken].T for phi in formen]),
         )
+    punktmassen = [k for k in konfiguration.kraefte if k.masse_g is not None]
     befund = Resonanzbefund(
         schwingungen=schwingungen,
         bauteilmasse_g=1e6 * masse.bauteil_t,
@@ -1143,6 +1156,8 @@ def _resonanz_am_netz(
         bolzen_beidseitig=kontakt is not None,
         loesungen=loesungen,
         sekunden=time.perf_counter() - beginn,
+        starr=tuple(k.name for k in punktmassen if k.verbindet_starr),
+        nur_gewicht=tuple(k.name for k in punktmassen if not k.verbindet_starr),
     )
     sag(
         f"  Niedrigste Resonanzfrequenz {schwingungen[0].frequenz_Hz:.4g} Hz "

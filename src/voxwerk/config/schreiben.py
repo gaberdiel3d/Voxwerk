@@ -161,6 +161,8 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
                     "masse_g": _zahl(float(k.masse_g)),
                     "schwerpunkt_mm": _zahl(k.angriffspunkt_mm),
                     "auswahl": _auswahlen(k),
+                    # Nur wenn gesetzt: Sonst bleibt die Datei für ältere Programme lesbar.
+                    **({"verbindet_starr": True} if k.verbindet_starr else {}),
                 }
             )
             continue

@@ -923,19 +923,54 @@ KATALOG: dict[str, str] = {
         "selbst schwingt. Regt etwas das Bauteil nahe einer dieser Frequenzen an, kann es "
         "sich aufschaukeln; wie stark, sagt diese Rechnung nicht, dafür braucht es die "
         "Dämpfung aus eigenen Tests. Die Lager sind starr angenommen: Geben Schrauben oder "
-        "Gegenstück nach, liegen die echten Frequenzen tiefer. Eine Punktmasse wiegt nur und "
-        "versteift nicht: Verbindet das angeschraubte Teil seine Auflageflächen starr, "
-        "liegen die echten Frequenzen höher. Der Massenanteil sagt, wie viel der Masse in "
-        "einer Richtung mitschwingt."
+        "Gegenstück nach, liegen die echten Frequenzen tiefer. Der Massenanteil sagt, wie viel "
+        "der Masse in einer Richtung mitschwingt."
     ): (
         "Frequencies at which the finished part vibrates by itself with its fixtures and "
         "point masses. If something excites the part close to one of these frequencies, the "
         "vibration can build up; this calculation does not say how much, that needs the "
         "damping from your own tests. The fixtures are assumed to be rigid: if screws or the "
-        "mating part give way, the real frequencies are lower. A point mass only adds weight "
-        "and does not stiffen: if the attached part connects its contact faces rigidly, the "
-        "real frequencies are higher. The mass share says how much of the mass moves in one "
-        "direction."
+        "mating part give way, the real frequencies are lower. The mass share says how much of "
+        "the mass moves in one direction."
+    ),
+    "Verbindet die Flächen starr": "Connects the faces rigidly",
+    (
+        "Für ein steifes Teil wie einen Motor, das an allen gewählten Flächen festgeschraubt "
+        "ist: Es hält sie zusammen, keine kann für sich allein schwingen. Gilt nur für die "
+        "Resonanzfrequenzen; Optimierung, Festigkeit und Verformung ändern sich nicht. Hängt "
+        "eine Bohrung nur an einer dünnen Strebe, bleibt diese Strebe dünn."
+    ): (
+        "For a stiff part such as a motor that is screwed to all selected faces: it holds them "
+        "together, none of them can vibrate on its own. Applies only to the resonance "
+        "frequencies; optimisation, strength and deformation do not change. If a bore hangs on "
+        "a thin strut only, that strut stays thin."
+    ),
+    "Punktmasse verbindet starr": "Point mass connects rigidly",
+    (
+        "Das angeschraubte Teil hält hier alle seine Flächen zusammen. Gibt es nach, liegen die "
+        "echten Frequenzen tiefer. Dünne Streben im Bauteil bleiben dünn."
+    ): (
+        "The attached part holds all its faces together here. If it gives way, the real "
+        "frequencies are lower. Thin struts in the part stay thin."
+    ),
+    "Punktmasse wiegt nur": "Point mass adds weight only",
+    (
+        "Sie versteift das Bauteil nicht. Hält das angeschraubte Teil seine Flächen starr "
+        "zusammen, liegen die echten Frequenzen höher; dafür gibt es bei der Punktmasse den "
+        "Haken „Verbindet die Flächen starr“."
+    ): (
+        "It does not stiffen the part. If the attached part holds its faces together rigidly, "
+        "the real frequencies are higher; the point mass has the checkbox “Connects the faces "
+        "rigidly” for this."
+    ),
+    (
+        "Eine Punktmasse verbindet ihre Fläche starr, und dieselbe Fläche hält ein Lager in "
+        "einem Teil der Richtungen. Beides zusammen lässt sich nicht rechnen. Nimm den Haken "
+        "„Verbindet die Flächen starr“ weg oder trenne die Flächen."
+    ): (
+        "A point mass connects its face rigidly, and a fixture holds the same face in some of "
+        "the directions. Both together cannot be calculated. Remove the checkbox “Connects the "
+        "faces rigidly” or separate the faces."
     ),
     (
         "Für die Schwingungen hält der Bolzen auch auf Zug; mit Spiel liegen die echten "

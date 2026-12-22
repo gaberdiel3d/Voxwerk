@@ -95,7 +95,7 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
     Raises:
         OSError: wenn die Bauraumdatei oder eine Markerdatei nicht lesbar ist.
     """
-    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.config.lesen import auswahlen_von, ohne_starre_verbindung
     from voxwerk.config.schreiben import als_daten
     from voxwerk.validation import am_netz, ftetwild
 
@@ -148,6 +148,8 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
     }
     # Nur wenn vorhanden: Ohne sie bleibt der Schlüssel der alte und das Original gültig.
     inhalt.update({n: daten[n] for n in ("punktmassen", "beschleunigungen") if n in daten})
+    if "punktmassen" in inhalt:
+        inhalt["punktmassen"] = ohne_starre_verbindung(inhalt["punktmassen"])
     text = json.dumps(inhalt, sort_keys=True, default=_ser)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
