@@ -100,6 +100,8 @@ def schluessel_vollraum(aufgabe: Any) -> str:
         # Nur mit Bolzenlager: Die Schlüssel aller anderen Aufgaben bleiben, wie sie waren.
         _feld(h, "schraeg_knoten", np.asarray(aufgabe.schraeg_knoten, dtype=np.int64))
         _feld(h, "schraeg_projektoren", np.asarray(aufgabe.schraeg_projektoren, dtype=np.float64))
+        # Wo der Bolzen nur auf Druck hält: gleiche Projektoren, aber ein anderes Ergebnis.
+        _feld(h, "schraeg_radial", np.asarray(aufgabe.schraeg_radial, dtype=np.float64))
     _feld(h, "werkstoff", aufgabe.material)
     for i, fall in enumerate(aufgabe.lastfaelle):
         _feld(h, f"fall{i}.nummer", int(fall.nummer))

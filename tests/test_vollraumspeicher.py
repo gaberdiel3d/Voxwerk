@@ -57,6 +57,16 @@ class TestDerSchluessel:
         andere = replace(aufgabe, zonen=replace(z, aktiv=aktiv, leer=leer))
         assert vs.schluessel_vollraum(andere) != vs.schluessel_vollraum(aufgabe)
 
+    def test_die_druckseite_des_bolzens_geht_ein(self, aufgabe):
+        """Gleiche Projektoren, aber der Bolzen hält radial nur auf Druck: ein anderes Ergebnis."""
+        knoten = np.setdiff1d(np.arange(aufgabe.gitter.nknoten), aufgabe.gesperrte_dofs // 3)[:2]
+        q = np.tile(np.diag([1.0, 0.0, 0.0]), (2, 1, 1))
+        fest = replace(
+            aufgabe, schraeg_knoten=knoten, schraeg_projektoren=q, schraeg_radial=np.zeros((2, 3))
+        )
+        druck = replace(fest, schraeg_radial=np.tile([1.0, 0.0, 0.0], (2, 1)))
+        assert vs.schluessel_vollraum(druck) != vs.schluessel_vollraum(fest)
+
 
 class TestAblegenUndLesen:
     def test_nichts_da_ist_leer(self):

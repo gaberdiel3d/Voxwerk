@@ -4146,6 +4146,13 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Makes a new run from the shown run with the set rounding and smoothing, "
         "without optimising again: mesh, checks and report are created anew."
     ),
+    (
+        "Der Arbeitsspeicher reichte für den Nachweis am Netz nicht. Schließe andere Programme "
+        "und stelle den Lauf neu fertig; die Optimierung bleibt erhalten."
+    ): (
+        "There was not enough memory for the verification on the mesh. Close other programs and "
+        "finish the run again; the optimisation is kept."
+    ),
     "Neu fertigstellen": "Finish again",
     "Zum Abschließen eines fertigen Laufs fehlt sein Entwurf (Startentwurf x).": (
         "To finish a completed run, its design (start design x) is missing."

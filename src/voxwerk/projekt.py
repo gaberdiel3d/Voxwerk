@@ -1852,7 +1852,7 @@ def rechne_projekt(
         f"{(aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t()) * 1e6:.3f} g "
         f"-> {lauf.gesamtmasse_t * 1e6:.3f} g, Nachgiebigkeit "
         f"{vorher_nachgiebigkeit:.4f} -> {ergebnis.nachgiebigkeit:.4f} N*mm "
-        f"({ergebnis.nachgiebigkeit / vorher_nachgiebigkeit:.2f}-fach weicher)"
+        f"(das {ergebnis.nachgiebigkeit / vorher_nachgiebigkeit:.2f}-fache)"
     )
     melde(
         f"  Nachgiebigkeit {ergebnis.nachgiebigkeit:.4f} N*mm, Grauanteil "
@@ -2037,16 +2037,16 @@ def rechne_projekt(
         festigkeit = pruefe_festigkeit(
             aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=vorlage, mit_spannungsbild=True
         )
-    except RuntimeError as fehler:
-        festigkeit_gescheitert = str(fehler)
-        melde(f"  GESCHEITERT: {fehler}")
+    except (RuntimeError, ValueError, MemoryError) as fehler:
+        festigkeit_gescheitert = str(fehler) or type(fehler).__name__
+        melde(f"  GESCHEITERT: {festigkeit_gescheitert}")
         melde(
             "  Der Lauf selbst ist in Ordnung; Bericht und Dateien entstehen. Ob das "
             "Ergebnis hält, ist damit aber **unbekannt**."
         )
         warnungen.append(
             "Die Festigkeitsprüfung ist gescheitert; das Ergebnis ist weder als "
-            f"haltend noch als nicht haltend nachgewiesen. Grund: {fehler}"
+            f"haltend noch als nicht haltend nachgewiesen. Grund: {festigkeit_gescheitert}"
         )
     else:
         niedrig, mittel, hoch = festigkeit.bereich
@@ -2099,7 +2099,7 @@ def rechne_projekt(
                     von_mises=originalbild,
                     kontaktmengen=vollraum_kontakt,
                 )
-        except RuntimeError as fehler:
+        except (RuntimeError, ValueError, MemoryError) as fehler:
             melde(f"  Auslastung 'vorher' nicht bestimmbar: {fehler}")
         else:
             melde(

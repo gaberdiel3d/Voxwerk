@@ -43,6 +43,7 @@ from voxwerk.fem.lasten import (
     fliehkraft_elementlasten,
     in_kraftvektor,
     knotenkraefte,
+    ohne_zeilen,
     schwerkraft_elementlasten,
     volumenlast_matrix,
     wirkendes_moment,
@@ -1044,9 +1045,8 @@ def baue_aufgabe(
 
     def _volumenlast_dazu(nummern: tuple[int, ...], je_element: np.ndarray) -> None:
         """Legt die Elementlast (bei Dichte eins) auf die Lastfälle; Lager tragen sie selbst."""
-        v = volumenlast_matrix(gitter.elementknoten(), gitter.ndof, je_element).tolil()
-        v[gesperrte_dofs, :] = 0.0  # was an gesperrten Freiheitsgraden angreift, trägt das Lager
-        v = v.tocsr()
+        v = volumenlast_matrix(gitter.elementknoten(), gitter.ndof, je_element)
+        v = ohne_zeilen(v, gesperrte_dofs)  # was dort angreift, trägt das Lager
         if schraeg_knoten.size:  # ebenso der Bolzen in seinen gesperrten Richtungen
             from voxwerk.fem.schraeg import projektor  # noqa: PLC0415
 

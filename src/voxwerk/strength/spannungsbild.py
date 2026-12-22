@@ -217,18 +217,18 @@ def lies_spannungsbild(datei):
     if not pfad.is_file():
         raise ValueError(f"Die Spannungsdatei '{pfad}' gibt es nicht.")
     try:
-        d = np.load(pfad)
-        gitter = Gitter(
-            int(d["nelx"]),
-            int(d["nely"]),
-            int(d["nelz"]),
-            float(d["h_mm"]),
-            tuple(float(x) for x in d["ursprung_mm"]),
-        )
-        bild = Spannungsbild(
-            original=np.asarray(d["original"], dtype=np.float64),
-            optimiert=np.asarray(d["optimiert"], dtype=np.float64),
-        )
+        with np.load(pfad) as d:
+            gitter = Gitter(
+                int(d["nelx"]),
+                int(d["nely"]),
+                int(d["nelz"]),
+                float(d["h_mm"]),
+                tuple(float(x) for x in d["ursprung_mm"]),
+            )
+            bild = Spannungsbild(
+                original=np.asarray(d["original"], dtype=np.float64),
+                optimiert=np.asarray(d["optimiert"], dtype=np.float64),
+            )
     except (OSError, KeyError, ValueError) as fehler:
         raise ValueError(f"Die Spannungsdatei '{pfad}' ist nicht lesbar: {fehler}") from fehler
     return bild, gitter

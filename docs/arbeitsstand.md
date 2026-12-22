@@ -14440,3 +14440,35 @@ dünne Stellen, zusammen 102,5 mm². STL-Weg (Voxelzonen) am gespeicherten Dicht
 **4. Richtigkeit.** Neue Tests für die doppelte Bohrungswand (Ring kleiner als die Bohrung und genau gleich), den einen
 Schnitt, die Verlängerung und den Ersatz. Alle Testdateien rund um Nachbearbeitung und Nachweis grün, ruff check und
 format sauber. Volle Suite nicht gelaufen.
+
+### Durchsicht des ganzen Codes (22.12.2026)
+
+Wunsch des Nutzers nach dem undichten Netz. Vorgehen: Prüfwerkzeuge über den ganzen Quelltext (ruff mit erweiterten Regeln,
+mypy, eigene Suche nach totem und doppeltem Code), Lauf mit Zeitstempeln, dann gelesen: Ablauf eines Laufs (`projekt.py`),
+Optimierungsschleife, Aufgabenaufbau, Festigkeitsprüfung, Fehlerbehandlung des Netznachweises, Zwischenspeicher,
+Fertigstellen, Teile der Projektdatei und des Updates. **Nicht** Zeile für Zeile gelesen: Fenster und Dialoge, Löser, Filter, MMA,
+Bericht.
+
+**1. Analyse, behobene Befunde.**
+
+| Befund | Folge | Änderung |
+|---|---|---|
+| Eigengewicht, Beschleunigung, Fliehkraft: Matrix im Listenformat genullt | Wartezeit vor der ersten Iteration, wächst mit dem Teil, je Beschleunigung | `fem/lasten.ohne_zeilen` auf dem Wertevektor, bitgleich |
+| Festigkeitsprüfung: nur `RuntimeError` abgefangen | bei `ValueError` oder Speichermangel kein Bericht nach langem Lauf | alle drei abgefangen |
+| Nachweis am Netz (Speicherspitze): `MemoryError` nicht abgefangen | ebenso | eigener Grund mit Abhilfe |
+| Schlüssel des Vollraum-Speichers ohne die Druckseite des Bolzens | theoretisch ein falscher Bezugswert; kein Fall gefunden | aufgenommen (nur Bolzenlager-Einträge werden neu gerechnet) |
+| Meldung „0.72-fach weicher“ bei einem Teil, das nicht weicher wurde | irreführend | „das 0.72-fache“ |
+| `lies_spannungsbild` schloss seine Datei nicht ausdrücklich | unsauber | `with` |
+
+*Angenommen und offen:* Die Auslastung am Netz schwankte bei bitgleichem Entwurf zwischen drei Läufen von 0,217 über 0,241
+bis 0,276; das liegt im bekannten Rahmen von etwa ±15 % (fTetWild vernetzt jedes Mal anders).
+*Frühere Befunde:* Zeiten von Läufen mit Eigengewicht enthalten die alte Wartezeit, auch die 116 s der Punktmasse vom
+21.12.2026.
+
+**2. Aufräumen.** Kein doppelter Funktionskörper, keine offenen TODO. 24 Funktionen und Eigenschaften nutzt nur noch der Test oder
+niemand; nicht gelöscht, Entscheidung offen.
+**3. Optimierung.** Zeilen nullen: 76.800 Elemente 6,6 s -> 0,016 s, 301.000 Elemente 26,4 s -> 0,063 s. Motorhalter mit Punktmasse
+und zwei Lastfällen: Aufbau bis zur ersten Iteration 16,8 s -> 2,3 s, Knopfdruck bis Ergebnis 147 s -> 123 s (davon etwa 14 s diese
+Änderung, der Rest ist Schwankung und Nebenlast), Entwurf bitgleich.
+**4. Richtigkeit.** Neue Tests zu jedem Befund außer Meldungstext und Datei; betroffene Testdateien grün, ruff check und format
+sauber. Volle Suite nicht gelaufen.

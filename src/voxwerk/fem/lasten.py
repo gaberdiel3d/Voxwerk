@@ -131,6 +131,20 @@ def volumenlast_matrix(elementknoten: np.ndarray, ndof: int, je_element: np.ndar
     return sp.csr_matrix((werte.ravel(), (zeilen, spalten)), shape=(int(ndof), nel))
 
 
+def ohne_zeilen(matrix, zeilen: np.ndarray):
+    """Dieselbe CSR-Matrix, die angegebenen Zeilen leer (gesperrte Freiheitsgrade tragen selbst).
+
+    Rechnet auf dem Wertevektor: Der Umweg über das Listenformat (`tolil`) kostete bei 301.000
+    Elementen 26 s, dies 0,06 s, mit bitgleichem Ergebnis (22.12.2026).
+    """
+    aus = matrix.tocsr().copy()
+    behalten = np.ones(aus.shape[0])
+    behalten[np.asarray(zeilen, dtype=np.int64)] = 0.0
+    aus.data *= np.repeat(behalten, np.diff(aus.indptr))
+    aus.eliminate_zeros()
+    return aus
+
+
 # Konsistente Massenmatrix des Würfelelements je Volumen: `int N_a N_b dV / V`. Je Richtung ist der
 # Beitrag 1/3 bei gleichem Knotenbit und 1/6 bei verschiedenem; das Produkt über x, y, z ergibt den
 # Eintrag. Damit ist `int N_a f dV` für ein lineares Feld f exakt.

@@ -776,6 +776,25 @@ class TestDasNetzKommtVorabAusDemHintergrund:
         assert nachweis.grund.startswith("Das Tetraedernetz entstand nicht")
         assert "keine Tetraeder" in nachweis.grund
 
+    def test_zu_wenig_arbeitsspeicher_ist_ein_grund_kein_absturz(self):
+        """Der Nachweis ist die Speicherspitze; der Bericht darf daran nicht verloren gehen."""
+        from concurrent.futures import Future
+
+        vorab: Future = Future()
+        vorab.set_exception(MemoryError())
+        nachweis = nachweis_am_netz(
+            aufgabe=SimpleNamespace(gitter=SimpleNamespace(h_mm=2.0)),
+            konfiguration=SimpleNamespace(lager=(), kraefte=(), schwerkraft=None),
+            system=None,
+            stl="gibt_es_nicht.stl",
+            nachgiebigkeit_entwurf=1.2,
+            nachgiebigkeit_voxel=1.0,
+            auslastung_voxel=0.5,
+            netz_vorab=vorab,
+        )
+        assert nachweis.gelaufen is False
+        assert "Arbeitsspeicher" in nachweis.grund
+
     def test_der_lauf_vernetzt_vorab_in_einem_eigenen_prozess(self, tmp_path, monkeypatch):
         import shutil
         from concurrent.futures import Future

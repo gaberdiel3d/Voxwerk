@@ -2550,9 +2550,11 @@ VORLAGEN: dict[str, str] = {
     "Konfiguration '{0}' gelesen und geprüft.": "Configuration '{0}' read and checked.",
     "  Prüfansicht:  {0}": "  Check view:   {0}",
     (
-        "  Vorher und nachher: Masse {0} g -> {1} g, Nachgiebigkeit {2} -> {3} "
-        "N*mm ({4}-fach weicher)"
-    ): ("  Before and after: mass {0} g -> {1} g, compliance {2} -> {3} N*mm ({4} times softer)"),
+        "  Vorher und nachher: Masse {0} g -> {1} g, Nachgiebigkeit {2} -> {3} N*mm (das {4}-fache)"
+    ): (
+        "  Before and after: mass {0} g -> {1} g, compliance {2} -> {3} N*mm "
+        "({4} times the original)"
+    ),
     "  Nachgiebigkeit {0} N*mm, Grauanteil {1}, Masse {2} g ({3} gegen das Ziel)": (
         "  Compliance {0} N*mm, measure of non-discreteness {1}, mass {2} g ({3} "
         "against the target)"

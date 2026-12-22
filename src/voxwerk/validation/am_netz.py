@@ -289,6 +289,12 @@ nicht gemessen und steht deshalb nicht mehr im Satz.
 """
 
 
+SPEICHER_REICHT_NICHT = (
+    "Der Arbeitsspeicher reichte für den Nachweis am Netz nicht. Schließe andere Programme und "
+    "stelle den Lauf neu fertig; die Optimierung bleibt erhalten."
+)
+"""Der Grund, wenn dem Nachweis der Speicher ausgeht (22.12.2026)."""
+
 OHNE_VERGLEICH = "kein Vergleichswert"
 """Was dasteht, wo eine Zahl fehlt.
 
@@ -1103,6 +1109,8 @@ def nachweis_am_netz(
             knoten, tetraeder, netzhinweis = vernetze_fuer_nachweis(
                 aufgabe.gitter.h_mm, stl, mindestkante_mm
             )
+    except MemoryError:
+        return Netznachweis(grund=SPEICHER_REICHT_NICHT)
     except (OSError, RuntimeError, ValueError) as fehler:
         return Netznachweis(grund=f"Das Tetraedernetz entstand nicht: {fehler}")
     if netzhinweis:
@@ -1238,6 +1246,9 @@ def nachweis_am_netz(
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {namen[nummer]}: Auslastung {dieser:.4f} am Netz")
             je_lastfall.append((namen[nummer], dieser))
+    except MemoryError:
+        # Der Nachweis ist die Speicherspitze des Laufs; ohne dies ginge der ganze Bericht verloren.
+        return Netznachweis(grund=SPEICHER_REICHT_NICHT)
     except (ValueError, RuntimeError) as fehler:
         return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
 

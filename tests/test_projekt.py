@@ -104,12 +104,13 @@ def projekt_mit_lastplatte(projekt: Path) -> Path:
 
 
 class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
-    def test_der_bericht_entsteht_trotzdem(self, projekt: Path, monkeypatch):
-        """Das Kernversprechen: Die Arbeit ist nicht verloren."""
+    @pytest.mark.parametrize("art", [RuntimeError, ValueError, MemoryError])
+    def test_der_bericht_entsteht_trotzdem(self, projekt: Path, monkeypatch, art):
+        """Das Kernversprechen: Die Arbeit ist nicht verloren, was auch immer die Prüfung wirft."""
         from voxwerk import projekt as modul
 
         def scheitert(*_args, **_kwargs):
-            raise RuntimeError(
+            raise art(
                 "Der AMG-Löser hat nach 2000 Iterationen ein Residuum von 1.7e-01 "
                 "statt der geforderten 1.0e-07."
             )
