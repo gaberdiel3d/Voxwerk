@@ -1874,6 +1874,12 @@ def _flaechen(dreiecke) -> np.ndarray:
 SPANNUNG_KANTE_VOXEL = 2.5
 """Größte Dreieckskante der Spannungsansicht in Voxelkanten. [A] -- gewählt, nicht gemessen."""
 
+VERFORMUNG_TEILUNG = 80.0
+"""Größte Dreieckskante der Verformungsansicht: Diagonale durch diesen Wert, damit sich ebene
+CAD-Flächen sichtbar biegen. [A] gewählt."""
+
+FARBE_UNVERFORMT = "#9aa3ad"
+
 MAX_DREIECKE_SPANNUNG = 600_000
 """Obergrenze, damit die Unterteilung bei feinem Gitter und großem Bauteil nicht ausufert."""
 
@@ -2036,4 +2042,67 @@ def zeichne_original_netz(ansicht, aufbau: Aufbau, feld, weiteres=None) -> dict[
         "skala_max": float(skala),
         "netz": 1.0,
         "spitze": float(gemeinsam.spitze),
+    }
+
+
+def zeichne_verformung(
+    ansicht, feld, netz, lastfall: int, ueberhoehung: float | None = None
+) -> dict[str, float]:
+    """Das Ergebnis, verformt gezeichnet und nach der Verschiebung in mm gefärbt.
+
+    Das unverformte Teil steht blass dahinter.
+
+    Args:
+        ansicht: Der pyvista-Plotter.
+        feld: Das `strength.verformungsbild.Verformungsfeld` des Laufs.
+        netz: Pfad des Ergebnisnetzes (`ergebnis.stl`, Druckkoordinaten wie das Feld).
+        lastfall: Die Stelle in `feld.lastfaelle`.
+        ueberhoehung: Faktor der Zeichnung; None heißt automatisch. Farbe und Skala bleiben bei den
+            berechneten Millimetern.
+
+    Returns:
+        `skala_max` (mm, der Wert aus dem Bericht), `ueberhoehung` und `dreiecke`.
+    """
+    import pyvista as pv
+    import trimesh
+
+    from voxwerk.strength.verformungsbild import (
+        automatische_ueberhoehung,
+        verschiebung_auf_punkte,
+    )
+
+    geladen = trimesh.load(str(netz), force="mesh")
+    kante = float(np.linalg.norm(np.ptp(feld.knoten, axis=0))) / VERFORMUNG_TEILUNG
+    knoten, flaechen = verfeinere(
+        np.asarray(geladen.vertices), np.asarray(geladen.faces), kante, MAX_DREIECKE_SPANNUNG
+    )
+    u = verschiebung_auf_punkte(knoten, feld.knoten, feld.tetraeder, feld.verschiebung[lastfall])
+    groesste = feld.groesste_mm[lastfall]
+    if ueberhoehung is None:
+        ueberhoehung = automatische_ueberhoehung(feld.knoten, groesste)
+    zellen = _flaechen(flaechen)
+    verformt = pv.PolyData(knoten + ueberhoehung * u, zellen)
+    verformt.point_data["verformung"] = np.linalg.norm(u, axis=1)
+    _leere(ansicht)
+    ansicht.add_mesh(
+        pv.PolyData(knoten, zellen),
+        color=FARBE_UNVERFORMT,
+        opacity=0.18,
+        name="unverformt",
+        pickable=False,
+    )
+    ansicht.add_mesh(
+        verformt,
+        scalars="verformung",
+        cmap="turbo",
+        clim=(0.0, groesste if groesste > 0.0 else 1.0),
+        show_scalar_bar=False,
+        name="verformung",
+        **{**SCHATTIERUNG, "smooth_shading": False},
+    )
+    ansicht.add_axes(color=FARBE_ACHSEN)
+    return {
+        "dreiecke": int(len(flaechen)),
+        "skala_max": float(groesste),
+        "ueberhoehung": float(ueberhoehung),
     }

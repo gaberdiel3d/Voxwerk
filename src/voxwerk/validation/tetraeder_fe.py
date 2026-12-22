@@ -1050,8 +1050,8 @@ def loese_tetraeder_mehrere(
             auf die Steifigkeit addiert. Mit Federn darf `gesperrte_dofs` leer sein.
         schraeg: Bolzenlager als (Punkte, Projektoren Q) oder None: Die Punkte werden in ihr
             eigenes System gedreht und dort gesperrt (`drehung_der_sperren`).
-        reaktionspunkte: Punkte (Knotennummern), an denen `TetErgebnis.reaktion` die Kraft der
-            Lager angibt. Dafür werden nur ihre Zeilen der Matrix behalten, nicht die ganze.
+        reaktionspunkte: Punkte (Knotennummern, jeder einmal), an denen `TetErgebnis.reaktion`
+            die Kraft der Lager angibt. Dafür werden nur ihre Zeilen der Matrix behalten.
         starts: Je Lastfall ein Startvektor über alle Freiheitsgrade (in xyz) oder None, nur für
             den iterativen Löser; die direkten brauchen keinen. Er ändert die Zahl der Schritte,
             nicht die Toleranz. Gelagerte Anteile fallen beim Verkleinern weg.
@@ -2045,6 +2045,7 @@ def loese_tetraeder_kontakt(
     loeser: str = "automatisch",
     federn: Any | None = None,
     anfaenge: Sequence[np.ndarray | None] | None = None,
+    reaktionspunkte: np.ndarray | None = None,
 ) -> list[tuple[TetErgebnis, int, float]]:
     """Wie `loese_tetraeder_mehrere`, aber der Bolzen hält radial nur auf Druck (Weg B).
 
@@ -2069,6 +2070,8 @@ def loese_tetraeder_kontakt(
         kontakt: Der `fem/kontakt.Bolzenkontakt` auf den Punkten des Netzes.
         anfaenge: Je Lastfall eine Anfangsmenge (etwa aus dem Voxelmodell) oder None für alle
             anliegend. Sie ändert nur die Zahl der Lösungen, nicht das Ergebnis.
+        reaktionspunkte: Wenn angegeben, steht `TetErgebnis.reaktion` an diesen Punkten statt an
+            denen des Bolzens.
 
     Returns:
         Je Lastfall das Ergebnis der stillstehenden Menge, die Zahl der Lösungen und der Zug in N,
@@ -2078,6 +2081,11 @@ def loese_tetraeder_kontakt(
     from voxwerk.fem.schraeg import freie_starrkoerperbewegung
 
     punkte = doflagen(basis)[::3]
+    am_bolzen = np.asarray(kontakt.knoten, dtype=np.int64)
+    # Jeder Punkt einmal: Die Rückdrehung der Reaktion zählte einen doppelten zweimal.
+    weitere = am_bolzen if reaktionspunkte is None else np.asarray(reaktionspunkte, np.int64)
+    gefragt = np.union1d(am_bolzen, weitere)
+    bolzen_zeilen = np.searchsorted(gefragt, am_bolzen)
     gestuetzt = np.asarray(gesperrte_dofs, dtype=np.int64)
     if federn is not None:
         import scipy.sparse as sp_feder
@@ -2112,7 +2120,7 @@ def loese_tetraeder_kontakt(
                 loeser=loeser,
                 federn=federn,
                 schraeg=kontakt.sperren(anliegend),
-                reaktionspunkte=kontakt.knoten,
+                reaktionspunkte=gefragt,
                 starts=[start],
                 toleranz=toleranz,
                 vorrat=vorrat if iterativ else None,
@@ -2122,7 +2130,7 @@ def loese_tetraeder_kontakt(
             zuletzt["ergebnis"] = ergebnis
             an_punkten = ergebnis.verschiebung.reshape(-1, 3)[kontakt.knoten]
             return ergebnis.verschiebung, Kontaktzustand(
-                druck=np.einsum("mi,mi->m", ergebnis.reaktion, kontakt.radial),
+                druck=np.einsum("mi,mi->m", ergebnis.reaktion[bolzen_zeilen], kontakt.radial),
                 abstand=np.einsum("mi,mi->m", an_punkten, kontakt.radial),
             )
 
@@ -2139,5 +2147,8 @@ def loese_tetraeder_kontakt(
             )
         finally:
             vorrat.clear()
-        ergebnisse.append((zuletzt["ergebnis"], ausgleich.loesungen, ausgleich.zug_rest))
+        fertig = zuletzt["ergebnis"]
+        assert fertig.reaktion is not None
+        fertig = replace(fertig, reaktion=fertig.reaktion[np.searchsorted(gefragt, weitere)])
+        ergebnisse.append((fertig, ausgleich.loesungen, ausgleich.zug_rest))
     return ergebnisse

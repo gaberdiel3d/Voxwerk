@@ -118,6 +118,19 @@ VORLAGEN: dict[str, str] = {
     "Fliehkraft (Lastfall {0}): {1} U/min": "Centrifugal force (load case {0}): {1} rpm",
     "{0} (Gegenrichtung)": "{0} (opposite direction)",
     "Auslastung im Lastfall {0}": "Utilisation in load case {0}",
+    "Größte Verformung im Lastfall {0}": "Largest deformation in load case {0}",
+    "Ort x {0}, y {1}, z {2} mm": "Position x {0}, y {1}, z {2} mm",
+    "im Lastfall {0}; {1}": "in load case {0}; {1}",
+    "Kraft auf das Lager '{0}' im Lastfall {1}": "Force on fixture '{0}' in load case {1}",
+    "am Lager '{0}' im Lastfall {1}": "at fixture '{0}' in load case {1}",
+    "{0}; längs der Bohrung {1}, quer dazu {2}": "{0}; along the hole {1}, across it {2}",
+    "  Lastfall {0}: Verformung {1} mm": "  Load case {0}: deformation {1} mm",
+    "Verformung [mm], {0}-fach überhöht gezeichnet": "Deformation [mm], drawn {0} times enlarged",
+    "Die Verformung ließ sich nicht ablegen: {0}": "The deformation could not be saved: {0}",
+    "Die Datei der Verformung '{0}' gibt es nicht.": "The deformation file '{0}' does not exist.",
+    "Die Datei der Verformung '{0}' ist nicht lesbar: {1}": (
+        "The deformation file '{0}' cannot be read: {1}"
+    ),
     (
         "Das Feld 'gegenanteil' in {0} muss größer als null sein, angegeben ist {1}. Es nennt die "
         "Größe der Last in Gegenrichtung als Anteil (1 heißt gleich groß); wirkt sie nur in eine "

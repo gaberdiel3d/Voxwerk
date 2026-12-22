@@ -49,6 +49,15 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     from skfem import Basis
 
 from voxwerk.strength.auswertung import NACHBARLAGEN
+from voxwerk.validation.lagerkraefte import (
+    SUMME_STIMMT_NICHT,
+    Lagerkraft,
+    Verformung,
+    lagerkraefte_von,
+    lagerstellen_am_netz,
+    reaktionspunkte,
+    verformung_von,
+)
 
 ANTEIL_VOXELKANTE = 0.5
 """Ab welchem Abstand gewarnt wird, als Anteil der Voxelkante.
@@ -367,6 +376,13 @@ class Netznachweis:
     """Name (`lastfallname`) und Auslastung je Lastfall, in der Reihenfolge der Nummern."""
     residuum: float | None = None
     """Echtes relatives Restresiduum des iterativen Lösers, der größte Wert."""
+    verformungen: tuple[Verformung, ...] = ()
+    """Die größte Verschiebung je Lastfall (`validation/lagerkraefte.py`)."""
+    lagerkraefte: tuple[Lagerkraft, ...] = ()
+    """Je Lastfall und Lagerstelle; leer, wenn `lagerkraft_hinweis` sagt, warum."""
+    lagerkraft_hinweis: str = ""
+    lagerkraft_geteilt: bool = False
+    """Ob sich zwei Lagerstellen berühren; die Aufteilung zwischen ihnen ist dann willkürlich."""
 
     @property
     def loeser_text(self) -> str:
@@ -675,35 +691,37 @@ def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: flo
     Raises:
         ValueError: wenn eine Auswahl keine Randflaeche trifft.
     """
+    summe = None
+    for angabe in getattr(konfiguration, "federn", ()):
+        m = federmatrix_der_angabe(angabe, system, basis, toleranz_mm)
+        summe = m if summe is None else summe + m
+    return summe
+
+
+def federmatrix_der_angabe(angabe: Any, system: Any, basis: Any, toleranz_mm: float) -> Any:
+    """Ein Federlager als Matrix (`federn_am_netz`, dort auch die Regeln und der Fehler)."""
     from voxwerk.config.lesen import auswahlen_von
     from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname, druckachsen
     from voxwerk.validation.tetraeder_fe import federmatrix, randfacetten_nahe
 
-    federn = getattr(konfiguration, "federn", ())
-    if not federn:
-        return None
-    summe = None
-    for angabe in federn:
-        facettenlisten = []
-        for i, roh in enumerate(auswahlen_von(angabe)):
-            name = auswahlname(angabe.name, i)
-            auswahl = _flaechenauswahl(roh, name, system, "Die Feder")
-            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
-            if facetten.size == 0:
-                raise ValueError(
-                    f"Die Feder '{name}' trifft keine Randfläche des fertigen Netzes: Kein "
-                    f"Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
-                    f"(Toleranz) an der Auswahl. {ABHILFE}"
-                )
-            facettenlisten.append(facetten)
-        facetten = np.unique(np.concatenate(facettenlisten))
-        k = np.zeros(3)
-        for name, wert in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
-            if wert > 0.0:
-                k[druckachsen(system, (name,))[0]] += float(wert)
-        m = federmatrix(basis, facetten, k)
-        summe = m if summe is None else summe + m
-    return summe
+    facettenlisten = []
+    for i, roh in enumerate(auswahlen_von(angabe)):
+        name = auswahlname(angabe.name, i)
+        auswahl = _flaechenauswahl(roh, name, system, "Die Feder")
+        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+        if facetten.size == 0:
+            raise ValueError(
+                f"Die Feder '{name}' trifft keine Randfläche des fertigen Netzes: Kein "
+                f"Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                f"(Toleranz) an der Auswahl. {ABHILFE}"
+            )
+        facettenlisten.append(facetten)
+    facetten = np.unique(np.concatenate(facettenlisten))
+    k = np.zeros(3)
+    for name, wert in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
+        if wert > 0.0:
+            k[druckachsen(system, (name,))[0]] += float(wert)
+    return federmatrix(basis, facetten, k)
 
 
 def _oder_none(wert: float | None) -> float | None:
@@ -1035,6 +1053,7 @@ def nachweis_am_netz(
     spannungsfeld: dict[str, np.ndarray] | None = None,
     netz_vorab: Future | None = None,
     kontakt_anfang: dict[int, tuple[np.ndarray, np.ndarray]] | None = None,
+    verformungsfeld: dict[str, Any] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -1056,6 +1075,10 @@ def nachweis_am_netz(
     Spannungsansicht es zeigen kann (`strength/netzspannung.py`): `knoten` und `tetraeder` des
     Tetraedernetzes und `werte`, die von-Mises-Spannung je Tetraeder (MPa, Hüllkurve über die
     Lastfälle). Ohne Angabe bleibt alles wie bisher.
+
+    `verformungsfeld`: ebenso für die Ansicht „Verformung“ (`strength/verformungsbild.py`):
+    `knoten`, `tetraeder`, `lastfaelle` (Namen) und `verschiebung` an den Ecken,
+    ``(Lastfälle, Knoten, 3)`` in Druckkoordinaten.
 
     `netz_vorab`: ein Future aus `vernetze_fuer_nachweis` an derselben STL, schon im Hintergrund
     gestartet. Ohne Angabe wird hier vernetzt.
@@ -1124,6 +1147,7 @@ def nachweis_am_netz(
     from voxwerk.validation.festigkeit_netz import tetmittelpunkte
     from voxwerk.validation.tetraeder_fe import (
         baue_basis,
+        doflagen,
         eckspannungen,
         exakter_quadraturgrad,
         loese_tetraeder_kontakt,
@@ -1146,12 +1170,18 @@ def nachweis_am_netz(
         gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         bolzen = bolzen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM, gesperrt)
+        stellen, geteilt = lagerstellen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
     except ValueError as fehler:
         return Netznachweis(grund=str(fehler))
 
     c = steifigkeit(aufgabe.material.steifigkeit)
     namen = {n: lastfallname(konfiguration, n) for n in lasten}
     je_lastfall: list[tuple[str, float]] = []
+    punkte = doflagen(basis)[::3]
+    an_lagern = reaktionspunkte(stellen)
+    verformungen: list[Verformung] = []
+    lagerkraefte: list[Lagerkraft] = []
+    lagerkraft_hinweis = ""
 
     nachgiebigkeit = 0.0
     hoechste = 0.0
@@ -1175,6 +1205,7 @@ def nachweis_am_netz(
                 loeser=loeser,
                 federn=federn,
                 schraeg=None if bolzen is None else bolzen[:2],
+                reaktionspunkte=an_lagern,
             )
         else:
             # Bolzenkontakt: je Lastfall die eigene Kontaktmenge (`loese_tetraeder_kontakt`).
@@ -1190,6 +1221,7 @@ def nachweis_am_netz(
                     _kontakt_vom_voxel(kontakt, basis, (kontakt_anfang or {}).get(n))
                     for n in nummern
                 ],
+                reaktionspunkte=an_lagern,
             )
             ergebnisse = [e for e, _, _ in mit_zahl]
             for n, (_, zahl, zug) in zip(nummern, mit_zahl, strict=True):
@@ -1212,6 +1244,16 @@ def nachweis_am_netz(
             )
             sag(f"  Lastfall {namen[nummer]}: Löser {ergebnis.loeser}{zusatz}")
             nachgiebigkeit += ergebnis.nachgiebigkeit  # alle Gewichte sind 1 (Konzept)
+            verformungen.append(
+                verformung_von(namen[nummer], punkte, ergebnis.verschiebung, system)
+            )
+            kraefte = lagerkraefte_von(
+                namen[nummer], stellen, punkte, lasten[nummer], ergebnis, system
+            )
+            if kraefte is None:
+                lagerkraft_hinweis = SUMME_STIMMT_NICHT
+            else:
+                lagerkraefte.extend(kraefte)
 
             # Spannung an den Ecken (P2: Dehnung im Element linear, also exakt); ihr Mittel ist
             # der Wert in der Elementmitte, den die Spannungsansicht zeigt (Test in
@@ -1245,6 +1287,7 @@ def nachweis_am_netz(
             dieser = float(np.max(je_knoten[am_knoten]))
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {namen[nummer]}: Auslastung {dieser:.4f} am Netz")
+            sag(f"  Lastfall {namen[nummer]}: Verformung {verformungen[-1].groesste_mm:.3g} mm")
             je_lastfall.append((namen[nummer], dieser))
     except MemoryError:
         # Der Nachweis ist die Speicherspitze des Laufs; ohne dies ginge der ganze Bericht verloren.
@@ -1252,6 +1295,14 @@ def nachweis_am_netz(
     except (ValueError, RuntimeError) as fehler:
         return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
 
+    if verformungsfeld is not None:
+        ecken_dofs = basis.nodal_dofs  # (3, Ecken)
+        verformungsfeld.update(
+            knoten=np.asarray(basis.mesh.p.T),
+            tetraeder=np.asarray(basis.mesh.t.T),
+            lastfaelle=tuple(v.lastfall for v in verformungen),
+            verschiebung=np.stack([e.verschiebung[ecken_dofs].T for e in ergebnisse]),
+        )
     return Netznachweis(
         nachgiebigkeit_entwurf=_oder_none(nachgiebigkeit_entwurf),
         nachgiebigkeit_voxel=_oder_none(nachgiebigkeit_voxel),
@@ -1268,4 +1319,8 @@ def nachweis_am_netz(
         loeser=", ".join(sorted(verfahren)),
         iterationen=iterationen,
         residuum=residuum,
+        verformungen=tuple(verformungen),
+        lagerkraefte=() if lagerkraft_hinweis else tuple(lagerkraefte),
+        lagerkraft_hinweis=lagerkraft_hinweis,
+        lagerkraft_geteilt=geteilt,
     )

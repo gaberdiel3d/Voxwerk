@@ -855,6 +855,51 @@ KATALOG: dict[str, str] = {
         "others, above it b1n waits"
     ),
     "Spannung optimiert": "Optimised stress",
+    "Verformung": "Deformation",
+    "Verformung [mm], in echter Größe gezeichnet": "Deformation [mm], drawn to scale",
+    "Überhöhung": "Enlargement",
+    "automatisch": "automatic",
+    "echte Größe": "to scale",
+    "eigener Wert": "own value",
+    "Die Verformung dieses Lastfalls.": "The deformation of this load case.",
+    (
+        "Wie stark die Verformung vergrößert gezeichnet wird. Die Farben und die Skala zeigen "
+        "immer die berechneten Millimeter."
+    ): (
+        "How much the deformation is enlarged in the drawing. The colours and the scale always "
+        "show the calculated millimetres."
+    ),
+    "Verformung und Lagerkräfte": "Deformation and fixture forces",
+    "Lagerkräfte": "Fixture forces",
+    "größte Verformung": "largest deformation",
+    "größte Lagerkraft": "largest fixture force",
+    "Moment um die Mitte der Lagerstelle": "Moment about the centre of the fixture",
+    "Lagerstellen berühren sich": "Fixtures touch each other",
+    (
+        "Gemeinsame Punkte zählen bei der ersten Stelle. Die Summe stimmt, die Aufteilung "
+        "zwischen diesen Stellen ist willkürlich."
+    ): (
+        "Shared points count towards the first fixture. The sum is correct, the split between "
+        "these fixtures is arbitrary."
+    ),
+    (
+        "Die Summe der Lagerkräfte ergibt nicht die Last; die Lagerkräfte werden deshalb nicht "
+        "angegeben."
+    ): "The fixture forces do not add up to the load; they are therefore not reported.",
+    (
+        "Aus dem Nachweis am fertigen Netz, in CAD-Koordinaten. Gilt für kurze Belastung bei "
+        "Raumtemperatur; unter Dauerlast oder Wärme gibt Kunststoff weiter nach. Die Lager sind "
+        "starr angenommen und die Vorspannung von Schrauben ist nicht enthalten: Geben Schrauben "
+        "oder Gegenstück nach, ist die Verformung größer, und die Kräfte verteilen sich anders."
+    ): (
+        "From the verification on the finished mesh, in CAD coordinates. Valid for short loading "
+        "at room temperature; under permanent load or heat, plastic keeps yielding. The fixtures "
+        "are assumed rigid and the preload of screws is not included: if screws or the mating "
+        "part give way, the deformation is larger and the forces are distributed differently."
+    ),
+    (
+        "Die Verformung braucht je Lastfall und Knoten drei Werte und je Lastfall einen Höchstwert."
+    ): "The deformation needs three values per load case and node and one maximum per load case.",
     "Ergebnis": "Result",
     "&Läufe ...": "&Runs ...",
     "Als &Archiv exportieren ...": "Export as &archive ...",

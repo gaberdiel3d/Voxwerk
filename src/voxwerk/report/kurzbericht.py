@@ -9,10 +9,10 @@ bleibt bei jedem Lauf gespeichert und ist über einen Knopf und einen Verweis er
 
 Inhalt (vom Nutzer freigegeben): **Ergebnis** mit Gründen, **Festigkeit** am fertigen Netz mit
 Grenze und Sicherheitsfaktor, **Masse** des fertigen Netzes, **Steifigkeit** als Änderung der
-Nachgiebigkeit, **Druckbarkeit** (Startinseln, Überhänge, dünne Stellen, Druckausrichtung,
-schwebende geschützte Zonen), **Berechnungsgrundlage** (Werkstoff, Lasten, Lager),
-**Lauf**. Hinweise, die bestimmen, wie weit man dem Ergebnis trauen kann (angesetzte Kennwerte,
-fehlender Nachweis), bleiben sichtbar.
+Nachgiebigkeit samt größter Verformung und Lagerkraft, **Druckbarkeit** (Startinseln, Überhänge,
+dünne Stellen, Druckausrichtung, schwebende geschützte Zonen), **Berechnungsgrundlage** (Werkstoff,
+Lasten, Lager), **Lauf**. Hinweise, die bestimmen, wie weit man dem Ergebnis trauen kann
+(angesetzte Kennwerte, fehlender Nachweis), bleiben sichtbar.
 
 Die Kurzfassung rechnet nichts neu; sie ordnet nur Werte, die der Lauf schon hat (`Kurzangaben`).
 """
@@ -22,8 +22,21 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from voxwerk.report.bericht import PRUEFUNGEN, ZUSTAENDE, Bericht, Zeile, als_html
+from voxwerk.report.bericht import (
+    PRUEFUNGEN,
+    ZUSTAENDE,
+    Bericht,
+    Zeile,
+    als_html,
+    laenge_text,
+    lagerkraft_text,
+    ort_text,
+)
+
+if TYPE_CHECKING:
+    from voxwerk.validation.lagerkraefte import Lagerkraft, Verformung
 
 KURZBERICHT_HTML = "kurzbericht.html"
 
@@ -63,6 +76,10 @@ class Kurzangaben:
     schwebende_zonen: tuple[str, ...]
     lasten: tuple[str, ...]
     lager: tuple[str, ...]
+    verformung: Verformung | None = None
+    """Die größte Verformung über alle Lastfälle; None ohne Nachweis am Netz."""
+    lagerkraft: Lagerkraft | None = None
+    """Die größte Lagerkraft über alle Stellen und Lastfälle."""
 
 
 def _z(wert: float, stellen: int) -> str:
@@ -159,8 +176,24 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                 "das Bauteil gibt entsprechend mehr nach",
             )
         )
-    else:
+    elif a.verformung is None:
         steifigkeit.offen = True
+    if a.verformung is not None:
+        steifigkeit.zeilen.append(
+            Zeile(
+                "größte Verformung",
+                laenge_text(a.verformung.groesste_mm),
+                f"im Lastfall {a.verformung.lastfall}; {ort_text(a.verformung.ort_mm)}",
+            )
+        )
+    if a.lagerkraft is not None:
+        steifigkeit.zeilen.append(
+            Zeile(
+                "größte Lagerkraft",
+                lagerkraft_text(a.lagerkraft.betrag_N),
+                f"am Lager '{a.lagerkraft.stelle}' im Lastfall {a.lagerkraft.lastfall}",
+            )
+        )
 
     # --- Druckbarkeit ---------------------------------------------------------------------------
     if not a.isotrop:

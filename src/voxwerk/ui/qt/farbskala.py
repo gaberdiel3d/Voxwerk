@@ -54,11 +54,15 @@ def _verlauf() -> tuple[tuple[float, QtGui.QColor], ...]:
 
 
 def beschriftung(wert: float, maximum: float) -> str:
-    """Eine Marke: eine Nachkommastelle, bei kleinen Höchstwerten zwei."""
+    """Eine Marke: eine Nachkommastelle, bei kleinen Höchstwerten so viele, dass sich die Marken
+    unterscheiden (Verformungen liegen oft unter 0,1 mm)."""
     from voxwerk.ui import zahlen
 
     # Mit dem eingestellten Dezimalzeichen (Audit B37, 05.12.2026).
-    return zahlen.zahl(wert, 2 if maximum < 1.0 else 1)
+    stellen = 1
+    while stellen < 6 and 0.0 < maximum < 10.0 ** (1 - stellen):
+        stellen += 1
+    return zahlen.zahl(wert, stellen)
 
 
 class Farbskala(QtWidgets.QWidget):

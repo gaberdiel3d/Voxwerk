@@ -82,11 +82,13 @@ from voxwerk.report import (
     EXPORT_INFO_JSON,
     SPANNUNG_NETZ_NPZ,
     SPANNUNGSBILD_NPZ,
+    VERFORMUNG_NPZ,
 )
 from voxwerk.report.bericht import als_html
 from voxwerk.ressourcen import LINKS, NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
 from voxwerk.strength.netzspannung import lies_netzspannung
+from voxwerk.strength.verformungsbild import Verformungsfeld, lies_verformung
 from voxwerk.ui import darstellung as darstellung_modul
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import lasten as lasten_modul
@@ -145,6 +147,7 @@ from voxwerk.ui.qt.szene import (
     zeichne_ergebnis,
     zeichne_original_netz,
     zeichne_spannung,
+    zeichne_verformung,
     zeichne_vorschau,
     zonenfarbe,
 )
@@ -192,6 +195,7 @@ auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 # STEP-Export (`_ergebnisnetz_optimiert`).
 ANSICHT_SPANNUNG_ORIGINAL = "Spannung Original"
 ANSICHT_SPANNUNG_OPTIMIERT = "Spannung optimiert"
+ANSICHT_VERFORMUNG = "Verformung"
 """Ansicht des optimierten Netzes **vor** dem Einsetzen der CAD-Geometrie."""
 
 SCHIEBER_JE_MM = 100
@@ -396,6 +400,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ergebnisnetz: Path | None = None
         self._ergebnisnetz_optimiert: Path | None = None
         self._spannungsdatei: Path | None = None
+        self._verformungsfeld: Verformungsfeld | None = None
         self._seiten: set[QtWidgets.QDialog] = set()
         self._kalibrierung: Kalibrierung | None = None
         # Was der Planer gemessen hat. Leer heisst: noch nicht kalibriert.
@@ -1054,6 +1059,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         kopf.addWidget(QtWidgets.QLabel("Ansicht"))
         kopf.addWidget(self._ansichtswahl)
+        kopf.addWidget(self._baue_verformungswahl())
         kopf.addStretch(1)
         self._beschriftung_haken = QtWidgets.QCheckBox("Beschriftung")
         self._beschriftung_haken.setToolTip("Die Namen der Lager, Kräfte und Bereiche am Körper.")
@@ -1586,6 +1592,96 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._beschrifte_neu()
         self._zeige_zusammenfassung()
 
+    def _baue_verformungswahl(self) -> QtWidgets.QWidget:
+        """Lastfall und Überhöhung, nur in der Ansicht „Verformung“ zu sehen."""
+        self._verformungswahl = QtWidgets.QWidget()
+        zeile = QtWidgets.QHBoxLayout(self._verformungswahl)
+        zeile.setContentsMargins(8, 0, 0, 0)
+        self._verformung_lastfall = QtWidgets.QComboBox()
+        self._verformung_lastfall.setToolTip("Die Verformung dieses Lastfalls.")
+        self._ueberhoehung_art = QtWidgets.QComboBox()
+        self._ueberhoehung_art.setToolTip(
+            "Wie stark die Verformung vergrößert gezeichnet wird. Die Farben und die Skala zeigen "
+            "immer die berechneten Millimeter."
+        )
+        for text, kennung in (
+            ("automatisch", "auto"),
+            ("echte Größe", "echt"),
+            ("eigener Wert", "eigen"),
+        ):
+            uebersetzter_eintrag(self._ueberhoehung_art, text, kennung)
+        self._ueberhoehung_wert = QtWidgets.QDoubleSpinBox()
+        self._ueberhoehung_wert.setRange(1.0, 100_000.0)
+        self._ueberhoehung_wert.setDecimals(1)
+        self._ueberhoehung_wert.setValue(10.0)
+        self._ueberhoehung_wert.setKeyboardTracking(False)
+        self._ueberhoehung_wert.hide()
+        zeile.addWidget(QtWidgets.QLabel("Lastfall"))
+        zeile.addWidget(self._verformung_lastfall)
+        zeile.addWidget(QtWidgets.QLabel("Überhöhung"))
+        zeile.addWidget(self._ueberhoehung_art)
+        zeile.addWidget(self._ueberhoehung_wert)
+        self._verformung_lastfall.currentIndexChanged.connect(lambda _i: self._verformung_neu())
+        self._ueberhoehung_art.currentIndexChanged.connect(lambda _i: self._verformung_neu())
+        self._ueberhoehung_wert.valueChanged.connect(lambda _w: self._verformung_neu())
+        self._verformungswahl.hide()
+        return self._verformungswahl
+
+    def _verformung_neu(self) -> None:
+        """Lastfall oder Überhöhung geändert: neu zeichnen, die Kamera bleibt stehen."""
+        self._ueberhoehung_wert.setVisible(self._ueberhoehung_art.currentData() == "eigen")
+        if self._ansichtswahl.currentData() == ANSICHT_VERFORMUNG:
+            kamera = self.ansicht.camera_position
+            self._zeichne_verformung()
+            self.ansicht.camera_position = kamera
+
+    def _zeichne_verformung(self) -> None:
+        if self._verformungsfeld is None or self._ergebnisnetz is None:
+            return
+        faktor = {"auto": None, "echt": 1.0}.get(
+            self._ueberhoehung_art.currentData(), self._ueberhoehung_wert.value()
+        )
+        self.gezeigt = zeichne_verformung(
+            self.ansicht,
+            self._verformungsfeld,
+            self._ergebnisnetz,
+            max(0, self._verformung_lastfall.currentIndex()),
+            faktor,
+        )
+        self._setze_verformungsskala(self.gezeigt["skala_max"], self.gezeigt["ueberhoehung"])
+
+    def _setze_verformungsskala(self, groesste_mm: float, faktor: float) -> None:
+        self._farbskala_angaben = (groesste_mm, faktor)
+        if faktor == 1.0:
+            titel = uebersetze("Verformung [mm], in echter Größe gezeichnet")
+        else:
+            zahl = zahlen.zahl(faktor, 0 if faktor >= 10.0 else 1)
+            titel = uebersetze(f"Verformung [mm], {zahl}-fach überhöht gezeichnet")
+        self._farbskala.setze(groesste_mm, titel)
+        self._farbskala.show()
+
+    def _lade_verformung(self, ziel: Path) -> None:
+        """Die Ansicht „Verformung“ gibt es nur, wenn der Lauf ihre Datei hat (ältere nicht)."""
+        try:
+            self._verformungsfeld = lies_verformung(ziel / VERFORMUNG_NPZ)
+        except ValueError:
+            self._verformungsfeld = None
+        vorhanden = self._ansichtswahl.findData(ANSICHT_VERFORMUNG)
+        with QtCore.QSignalBlocker(self._ansichtswahl):
+            if self._verformungsfeld is not None and vorhanden < 0:
+                uebersetzter_eintrag(self._ansichtswahl, ANSICHT_VERFORMUNG, ANSICHT_VERFORMUNG)
+            elif self._verformungsfeld is None and vorhanden >= 0:
+                self._ansichtswahl.removeItem(vorhanden)
+        if self._verformungsfeld is None:
+            return
+        with QtCore.QSignalBlocker(self._verformung_lastfall):
+            self._verformung_lastfall.clear()
+            for name in self._verformungsfeld.lastfaelle:
+                uebersetzter_eintrag(self._verformung_lastfall, name, name)
+            # Zuerst der Lastfall mit der größten Verformung, der aus dem Kurzbericht.
+            werte = self._verformungsfeld.groesste_mm
+            self._verformung_lastfall.setCurrentIndex(werte.index(max(werte)))
+
     def _setze_farbskala(self, skala: float, quelle: str, spitze: float) -> None:
         """Die Skala neben der Spannungsansicht; `quelle` deutsch ("Tetraedernetz", "Voxelmodell").
 
@@ -1624,7 +1720,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_glaettungshinweis()
         angaben = getattr(self, "_farbskala_angaben", None)
         if angaben is not None and not self._farbskala.isHidden():
-            self._setze_farbskala(*angaben)
+            if len(angaben) == 2:
+                self._setze_verformungsskala(*angaben)
+            else:
+                self._setze_farbskala(*angaben)
 
     def _oeffnen_waehlen(self) -> None:
         """Öffnen: ein Projekt, eine Konfiguration oder ein 3D-Modell (Nutzer, 27.11.2026).
@@ -3466,6 +3565,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ergebnisnetz = None
         self._ergebnisnetz_optimiert = None
         self._spannungsdatei = None
+        self._verformungsfeld = None
+        self._verformungswahl.hide()
         self._export_anbieten()
         # Ohne Signal: Fiel die gezeigte Ansicht weg, zeichnete das Umstellen schon einmal, und der
         # Aufrufer zeichnet ohnehin (Audit B25, 04.12.2026).
@@ -3474,6 +3575,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 "Ergebnis",
                 ANSICHT_SPANNUNG_ORIGINAL,
                 ANSICHT_SPANNUNG_OPTIMIERT,
+                ANSICHT_VERFORMUNG,
             ):
                 wahl = self._ansichtswahl.findData(name)
                 if wahl >= 0:
@@ -5013,7 +5115,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is None:
             return
         self._farbskala.hide()
-        if name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
+        self._verformungswahl.setVisible(name == ANSICHT_VERFORMUNG)
+        if name == ANSICHT_VERFORMUNG and self._verformungsfeld is not None:
+            self._zeichne_verformung()
+        elif name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
             # Das Original ohne Lauf (Knopf oder Zwischenspeicher), mit der Skala des gezeigten
             # Laufs, wenn es einen gibt.
             try:
@@ -5617,6 +5722,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 )
             elif self._spannungsdatei is None and vorhanden >= 0:
                 self._ansichtswahl.removeItem(vorhanden)
+            self._lade_verformung(Path(ziel))
             # „Spannung Original“ gibt es nur mit der Netzrechnung des Originals (Lauf oder Knopf)
             self._aktualisiere_original_ansicht()
             # Ohne Signal umstellen und einmal zeichnen: `setCurrentIndex` zeichnete sonst schon,

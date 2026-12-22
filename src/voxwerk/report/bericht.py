@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import base64
 import html
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -410,6 +411,98 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
             nachweis.loeser_text,
         )
     )
+
+
+def _geltend(wert: float) -> str:
+    """Drei geltende Ziffern ohne Exponent: Verformungen reichen von Mikrometern bis Zentimetern."""
+    betrag = abs(wert)
+    if betrag < 5e-7:
+        return _zahl(0.0, 0)
+    stellen = min(6, max(0, 2 - math.floor(math.log10(betrag))))
+    return _zahl(wert, stellen)
+
+
+def laenge_text(wert_mm: float) -> str:
+    return f"{_geltend(wert_mm)} mm"
+
+
+def lagerkraft_text(wert_N: float) -> str:
+    return f"{_geltend(wert_N)} N"
+
+
+def _dreier(werte, einheit: str) -> str:
+    """Drei Komponenten; was gegen die größte verschwindet, steht als 0 da (Rundung des Lösers)."""
+    groesste = max(abs(w) for w in werte)
+    texte = [_geltend(w if abs(w) > 1e-4 * groesste else 0.0) for w in werte]
+    return f"x {texte[0]}, y {texte[1]}, z {texte[2]} {einheit}"
+
+
+def ort_text(ort_mm) -> str:
+    werte = ", ".join(f"{a} {_zahl(w, 1)}" for a, w in zip("xyz", ort_mm, strict=True))
+    return f"Ort {werte} mm"
+
+
+GRENZEN_VERFORMUNG = (
+    "Aus dem Nachweis am fertigen Netz, in CAD-Koordinaten. Gilt für kurze Belastung bei "
+    "Raumtemperatur; unter Dauerlast oder Wärme gibt Kunststoff weiter nach. Die Lager sind starr "
+    "angenommen und die Vorspannung von Schrauben ist nicht enthalten: Geben Schrauben oder "
+    "Gegenstück nach, ist die Verformung größer, und die Kräfte verteilen sich anders."
+)
+
+
+def _verformung_in_bericht(bericht: Bericht, nachweis) -> None:
+    """Größte Verformung je Lastfall und Kraft je Lagerstelle (`validation/lagerkraefte.py`).
+
+    Kein Urteil: Wie viel Verformung erlaubt ist, weiß nur der Nutzer. Ohne Nachweis fehlt der
+    Abschnitt; warum es keinen gibt, steht schon beim Nachweis.
+    """
+    if nachweis is None or not nachweis.gelaufen or not nachweis.verformungen:
+        return
+    abschnitt = bericht.abschnitt("Verformung und Lagerkräfte")
+    abschnitt.hinweis = GRENZEN_VERFORMUNG
+    for v in nachweis.verformungen:
+        abschnitt.zeilen.append(
+            Zeile(
+                f"Größte Verformung im Lastfall {v.lastfall}",
+                laenge_text(v.groesste_mm),
+                ort_text(v.ort_mm),
+            )
+        )
+    if nachweis.lagerkraft_hinweis:
+        abschnitt.zeilen.append(
+            Zeile("Lagerkräfte", "nicht gerechnet", nachweis.lagerkraft_hinweis)
+        )
+        return
+    for k in nachweis.lagerkraefte:
+        richtung = _dreier(k.kraft_N, "N")
+        if k.laengs_N is not None and k.quer_N is not None:
+            richtung = (
+                f"{richtung}; längs der Bohrung {lagerkraft_text(k.laengs_N)}, "
+                f"quer dazu {lagerkraft_text(k.quer_N)}"
+            )
+        abschnitt.zeilen.append(
+            Zeile(
+                f"Kraft auf das Lager '{k.stelle}' im Lastfall {k.lastfall}",
+                lagerkraft_text(k.betrag_N),
+                richtung,
+            )
+        )
+        abschnitt.zeilen.append(
+            Zeile(
+                "Moment um die Mitte der Lagerstelle",
+                f"{_geltend(k.betrag_Nmm)} N*mm",
+                _dreier(k.moment_Nmm, "N*mm"),
+            )
+        )
+    if nachweis.lagerkraft_geteilt:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Hinweis",
+                "Lagerstellen berühren sich",
+                "Gemeinsame Punkte zählen bei der ersten Stelle. Die Summe stimmt, die Aufteilung "
+                "zwischen diesen Stellen ist willkürlich.",
+            )
+        )
 
 
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
@@ -885,6 +978,7 @@ def baue_bericht(
     _erreichbarkeit_in_bericht(bericht, erreichbarkeit)
     _abdeckung_in_bericht(bericht, abdeckung)
     _netznachweis_in_bericht(bericht, netznachweis)
+    _verformung_in_bericht(bericht, netznachweis)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:

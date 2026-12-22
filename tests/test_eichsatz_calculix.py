@@ -618,6 +618,41 @@ def test_netz_gegen_calculix(ordner, name):
             )
         assert abs(werte["c"]) < grenze and werte["u"] < grenze, werte
         assert werte["spannung"] < grenze and werte["lagerkraft"] < grenze, werte
+        if kontakt is None:
+            _pruefe_lagerstellen(k, system, basis, c, gesperrt, bolzen, f, ccx, grenze)
+
+
+def _pruefe_lagerstellen(k, system, basis, c, gesperrt, bolzen, f, ccx, grenze) -> None:
+    """Verformung und Kraft je Lagerstelle, wie der Bericht sie nennt, gegen CalculiX."""
+    from voxwerk.validation.am_netz import RAND_TOLERANZ_MM
+    from voxwerk.validation.lagerkraefte import (
+        lagerkraefte_von,
+        lagerstellen_am_netz,
+        reaktionspunkte,
+        verformung_von,
+    )
+    from voxwerk.validation.tetraeder_fe import doflagen, loese_tetraeder_mehrere
+
+    stellen, _ = lagerstellen_am_netz(k, system, basis, RAND_TOLERANZ_MM)
+    punkte = doflagen(basis)[::3]
+    (eigen,) = loese_tetraeder_mehrere(
+        basis,
+        c,
+        gesperrt,
+        [f],
+        schraeg=None if bolzen is None else bolzen[:2],
+        reaktionspunkte=reaktionspunkte(stellen),
+    )
+    kraefte = lagerkraefte_von("1", stellen, punkte, f, eigen, system)
+    assert kraefte is not None
+    last = system.richtung_zurueck(f.reshape(-1, 3))
+    massstab = max(kraft.betrag_N for kraft in kraefte)
+    for stelle, kraft in zip(stellen, kraefte, strict=True):
+        soll = -(ccx.reaktion - last)[stelle.punkte].sum(axis=0)
+        assert np.linalg.norm(np.asarray(kraft.kraft_N) - soll) < 10 * grenze * massstab
+    groesste = np.linalg.norm(ccx.verschiebung, axis=1).max()
+    v = verformung_von("1", punkte, eigen.verschiebung, system)
+    assert v.groesste_mm == pytest.approx(groesste, rel=10 * grenze)
 
 
 # --------------------------------------------------------------------------- #

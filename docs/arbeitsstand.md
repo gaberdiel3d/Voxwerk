@@ -14496,3 +14496,25 @@ oder unterwegs veränderten Dateien, nicht vor einem übernommenen GitHub-Konto.
 **4. Richtigkeit.** Neue Tests `test_fehler_im_rechenfaden.py`, Prüfsumme in `test_aktualisierung.py`. Betroffene Testdateien grün, ruff check
 und format sauber. Volle Suite nicht gelaufen. Die Fehlerfenster für Lauf, STEP-Export und Spannung am Original waren auf Englisch
 noch deutsch; sie laufen jetzt durch die Übersetzung.
+
+### Verformung und Lagerkräfte (22.12.2026)
+
+Freigabe des Nutzers für `docs/vorschlag_verformung_lagerkraefte.md`; Regel im Konzept, Abschnitt „Nachweis“. Neu:
+`validation/lagerkraefte.py` (Zahlen), `strength/verformungsbild.py` (Datei und Übertragung), Berichtsabschnitt, zwei Zeilen im
+Kurzbericht, Ansicht „Verformung“ mit Lastfall und Überhöhung. Optimierung und Urteil unverändert.
+
+**1. Analyse.** *Gemessen:* Kragbalken gegen Biegung plus Schub innerhalb von 2 %, Einspannkraft und -moment gegen F und F·L.
+Gegen CalculiX am Netz (Kraft, Schwer- und Fliehkraft, gedrehte Lage mit Druck): Verschiebung und Lagerkraft 1e-7 bis 5e-5
+relativ, dazu neu die Kraft je Lagerstelle und die größte Verformung (`test_eichsatz_calculix._pruefe_lagerstellen`).
+Motorhalter mit 60-g-Motor, 10 g nach unten: 0,405 mm, Schrauben 4,78 und 5,21 N.
+*Befund unterwegs:* Fragt man die Reaktion an einem Bolzenpunkt doppelt ab, zählt die Rückdrehung sie zweimal; die Summenkontrolle
+fand es (160 statt 80 N). Die Punkte werden jetzt vereinigt. Frühere Ergebnisse sind nicht betroffen, weil bis dahin jeder Punkt
+nur einmal abgefragt wurde.
+*Angenommen:* starre Lager, keine Schraubenvorspannung, kurze Belastung bei Raumtemperatur (im Bericht genannt); automatische Überhöhung
+von 5 % der Diagonale. Bolzenkontakt je Lagerstelle ist über die Kräfte- und Momentensumme geprüft, nicht neu gegen CalculiX.
+*Frühere Befunde:* keiner betroffen.
+**2. Aufräumen.** Federmatrix je Angabe herausgezogen (`federmatrix_der_angabe`), damit Rechnung und Lagerkraft dieselbe benutzen.
+**3. Optimierung.** Keine. Lösen ohne und mit Lagerkräften 5,6 und 5,5 s (Vorversuch), Auswertung 0,01 s je Lastfall.
+**4. Richtigkeit.** Neue Tests `test_lagerkraefte.py`, `test_verformungsbild.py`, `test_verformung_bericht.py`, `test_ui_verformung.py`; betroffene
+Testdateien grün, ruff check und format sauber. Volle Suite nicht gelaufen. Ältere Läufe haben die Ansicht nicht; dafür ist neu zu rechnen.
+Handtest des Nutzers am Motorhalter bestanden (22.12.2026).

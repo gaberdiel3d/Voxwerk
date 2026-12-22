@@ -119,6 +119,7 @@ from voxwerk.report import (
     PRUEFANSICHT_HTML,
     SPANNUNG_NETZ_NPZ,
     SPANNUNGSBILD_NPZ,
+    VERFORMUNG_NPZ,
     VERLAUF_JSONL,
     baue_bericht,
     kopiere_konfiguration,
@@ -133,6 +134,7 @@ from voxwerk.strength.netzspannung import schreibe_netzspannung
 from voxwerk.strength.pruefung import PRUEFTOLERANZ
 from voxwerk.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from voxwerk.strength.urteil import festigkeitsurteil
+from voxwerk.strength.verformungsbild import schreibe_verformung
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.zahlen import zahl as zahl_text
 from voxwerk.urteil import (
@@ -802,6 +804,12 @@ def _schreibe_kurzbericht(
         schwebende_zonen=schwebende_zonen(warnungen),
         lasten=lastzeilen(konfiguration),
         lager=tuple(f"{g.name}: {', '.join(g.richtungen)} gesperrt" for g in konfiguration.lager),
+        verformung=max(
+            nachweis.verformungen if am_netz else (), key=lambda v: v.groesste_mm, default=None
+        ),
+        lagerkraft=max(
+            nachweis.lagerkraefte if am_netz else (), key=lambda k: k.betrag_N, default=None
+        ),
     )
     (ziel / KURZBERICHT_HTML).write_text(
         als_kurz_html(baue_kurzbericht(angaben), BERICHT_HTML), encoding="utf-8"
@@ -2211,6 +2219,7 @@ def rechne_projekt(
     # Lauf.
     nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
     feld_optimiert: dict = {}
+    feld_verformung: dict = {}
     original_fertig = None
     if _original_zuerst(nachweis_vorab, original_vorab):
         original_fertig = _rechne_original(
@@ -2240,12 +2249,22 @@ def rechne_projekt(
             auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else None),
             melde=melde,
             spannungsfeld=feld_optimiert,
+            verformungsfeld=feld_verformung,
             netz_vorab=nachweis_vorab,
             kontakt_anfang=kontakt_anfang,
         )
         melde(f"  {nachweis.als_text()}")
         if hintergrund is not None:
             hintergrund.shutdown(wait=False)  # das Netz ist abgeholt; der Faden ist fertig
+        if nachweis.gelaufen and feld_verformung:
+            try:
+                schreibe_verformung(
+                    ziel / VERFORMUNG_NPZ,
+                    groesste_mm=[v.groesste_mm for v in nachweis.verformungen],
+                    **feld_verformung,
+                )
+            except (OSError, ValueError) as fehler:
+                warnungen.append(f"Die Verformung ließ sich nicht ablegen: {fehler}")
         if nachweis.gelaufen and feld_optimiert:
             _schreibe_netzspannung(
                 aufgabe,

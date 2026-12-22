@@ -426,6 +426,10 @@ Drei Ebenen:
 
 **Auswertung.** Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor je Element. Die Maximalspannung an Bohrung und Kante hängt vom Netz ab; deshalb gilt eine feste Auswertevorschrift (Mittelung oder Abstand zur Singularität). Festgelegt (Nutzerentscheidung 30.11.2026, ersetzt die vom 28.11.2026): bewertet wird die **gemittelte Knotenspannung an der Oberfläche**. Bei quadratischen Tetraedern ist die Dehnung im Element linear; die Spannung an den vier Ecken folgt exakt aus der Lösung. Je Knoten wird sie volumengewichtet über die angrenzenden Tetraeder gemittelt, die Festigkeitsformel am Knoten ausgewertet und der Höchstwert über die Randknoten genommen. Ein Knoten zählt nur, wenn alle angrenzenden Tetraeder außerhalb der Ausnahmezone um Lager und Kraft liegen (sonst trägt die Singularität des starr gehaltenen Lagers in die Knoten am Zonenrand). Grund, gemessen (`docs/arbeitsstand.md`, 30.11.2026): Der Wert in der Elementmitte lag an der Platte mit Loch gegen Heywood bei Kerbradius/Netzkante 1 bis 5 um 4 bis 13 % unter der Kerbspitze, an einer Hohlkehle 8 bis 19 % unter dem feinsten Netz, weil die Spitze an der Oberfläche liegt und die Elementmitte darunter; die Knotenspannung liegt an der Bohrung bei −1 bis +5 %, an der Hohlkehle bei −2 bis −7 % gegen das feinste Netz. An den Bauteilen streut sie zwischen Vernetzungen um ±3 bis ±10 % \[A\]; an scharfen Innenkanten ist jede Auswertung netzabhängig. Der Bericht nennt die Genauigkeit. (Bis 28.11.2026 wurde im Radius der Voxelkante geglättet, 11 bis 21 % unter der Kerbspitze; vom 28. bis 30.11.2026 galt der Wert je Tetraeder ohne Glättung.) Die Spannungsansicht zeigt weiter den Wert je Tetraeder. Beulen mit `*BUCKLE`: Die lineare Analyse überschätzt die Tragfähigkeit und bekommt denselben Abschlag wie die Festigkeiten.
 
+**Verformung und Lagerkräfte (Nutzer, 22.12.2026; `validation/lagerkraefte.py`).** Aus derselben Lösung gibt der Nachweis je Lastfall die größte Verschiebung |u| über alle Netzknoten in mm mit Ort an, und je **Lagerstelle** (jede Auswahl eines Lagers einzeln, also jede Schraube) die Kraft des Bauteils auf das Lager in N und das Moment um die Mitte der Stelle in N·mm, alles in CAD-Koordinaten. Die Mitte ist der Flächenschwerpunkt, bei einer Bohrung auf deren Achse gelegt; dort steht zusätzlich der Anteil längs und quer zur Achse. Gerechnet wird f − K u an den gesperrten Freiheitsgraden (Lager, Bolzenlager), beim Federlager Federmatrix mal Verschiebung. Eine gesperrte Richtung eines Knotens zählt bei der ersten Stelle, die sie sperrt; teilen sich zwei Stellen welche, steht das im Bericht. **Kontrolle:** Kraft- und Momentensumme aller Lager müssen die der Last auf 0,1 % ergeben (`SUMME_TOLERANZ`), sonst steht eine Meldung statt der Zahlen. Es gibt kein Urteil dazu: Wie viel Verformung erlaubt ist, weiß nur der Nutzer. Grenzen, im Bericht genannt: starre Lager, keine Schraubenvorspannung, kurze Belastung bei Raumtemperatur, lineare Rechnung.
+
+**Woher die Werte einer Prüfung kommen (Nutzer, 22.12.2026).** Gebaut wird, was mit Werten aus dem Datenblatt auskommt (Verformung, Lagerkräfte, Resonanzfrequenzen, Knicken). Braucht eine Prüfung mehr (Ermüdung, Kriechen, Ausschlag bei Resonanz, meist auch Festigkeit bei Wärme), sagt das Programm, dass die Werte aus eigenen Versuchen kommen müssen, und rechnet ohne sie nicht. Geschätzte Werte setzt es dafür nicht ein. Die vorhandene, gekennzeichnete Schätzung fehlender elastischer Kennwerte im Materialprofil bleibt davon unberührt.
+
 Bei Grenzwertüberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE; das Ziel ändert es nicht. Lochleibung und Randabstand der gedruckten Bohrungen sind nicht Teil des Nachweises.
 
 ## Bericht und Ausgabedateien
@@ -441,6 +445,7 @@ Pro Lauf entsteht ein Ordner mit Zeitstempel:
 - `checkpoint.npz`: Zwischenstand, mit dem `fortsetze` einen abgebrochenen Lauf weiterführt
 - `status.json`: das Urteil des Laufs (Bedeutung in `urteil.py`)
 - `spannungsbild.npz` und `spannung_netz.npz`: von Mises in MPa am Original und am optimierten Teil (Voxelmodell) und die Spannung am Tetraedernetz des Nachweises, für die Ansichten „Spannung Original“ und „Spannung optimiert“
+- `verformung.npz`: die Verschiebung je Lastfall am Tetraedernetz des Nachweises, für die Ansicht „Verformung“
 
 Der Bericht enthält:
 
@@ -450,6 +455,7 @@ Der Bericht enthält:
 - **Festigkeit:** Auslastung als Bereich (niedriger, mittlerer, hoher Materialwert), Ort der höchsten Auslastung, Zahl der Neuberechnungen mit geringerer Reduktion und die vorgeschlagene Reduktion.
 - **Fertigung:** erreichter kleinster Durchmesser in XY, Brückenflächen mit Länge und Verankerung aus der Prüfung am Netz, Überhänge über dem Filterwinkel.
 - **Nachweis:** Abweichung des CalculiX-Ergebnisses vom eigenen Voxel-FE.
+- **Verformung und Lagerkräfte:** größte Verformung je Lastfall, Kraft und Moment je Lagerstelle; im Kurzbericht nur die jeweils größten Werte.
 - **Warnungen** und Meldungen des Laufs.
 
 **Entschieden wird am fertigen Netz** (Nutzer, 02.12.2026): Die Festigkeit des Bauteils beurteilt der Nachweis am fertigen Netz, denn das wird gedruckt; die Prüfung am binarisierten Voxelmodell ist ein Zwischenwert und steht im Bericht als „Voxelmodell“. Ohne Nachweis am Netz entscheidet das Voxelmodell, und das wird gesagt.
@@ -491,6 +497,7 @@ Die GUI schreibt und liest nur die Konfigurationsdatei. Vorbild für die Eingabe
 - **Modellansicht:** 3D-Fenster, in dem Kräfte, Lager, geschützte Bereiche und Bettflächen durch Anklicken markiert werden.
 - **Prüfansicht** vor dem Start (nur lesen) mit den abgeleiteten Größen, internen Konstanten und Warnungen; sie wird mit dem Ergebnis gespeichert.
 - **Ergebnis:** 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export.
+- **Ansicht „Verformung“:** das Ergebnis je Lastfall verformt gezeichnet und nach |u| in mm gefärbt, das unverformte Teil blass dahinter. Überhöhung automatisch (größte Verformung = 5 % der Bauteildiagonale \[A\]), echte Größe oder eigener Wert; sie steht an der Skala, die immer die berechneten mm zeigt.
 - **Einheiten (Einstellung):** In den allgemeinen Einstellungen wählt der Nutzer je Größe die Einheit der Zahlenfelder: Länge mm oder in, Kraft N oder lbf, Spannung MPa oder psi, Masse g, kg oder lb (Voreinstellung mm, N, MPa, g). Die Einstellung wirkt nur auf Anzeige und Eingabe der Oberfläche, gilt global (Qt-Ablage, nicht Projektdatei) und berührt weder Konfigurationsdatei, Bericht noch Konsole; intern bleibt alles mm, t, s, N, MPa. Die Einheit der Markerdatei (`bauraum.einheit`) bleibt eine Eigenschaft des Projekts.
 
 Technik: PySide6 und pyvistaqt für die eingebettete 3D-Ansicht \[A\].
