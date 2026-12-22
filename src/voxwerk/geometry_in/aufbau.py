@@ -32,6 +32,8 @@ from voxwerk.config.lesen import (
     Konfiguration,
     KraftAngabe,
     auswahlen_von,
+    beschleunigungen_je_lastfall,
+    fliehkraftfaelle,
     gegenlastfaelle,
     wirkende_kraefte,
 )
@@ -1040,12 +1042,8 @@ def baue_aufgabe(
     einleitung = {nummer: vektor.copy() for nummer, vektor in je_lastfall.items()}
     volumenlasten: dict[int, Any] = {}
 
-    gegen = gegenlastfaelle(konfiguration)
-
-    def _volumenlast_dazu(lastfall: int, je_element: np.ndarray) -> None:
-        """Legt die Elementlast (bei Dichte eins) auf den Lastfall; Lager tragen sie selbst.
-
-        Sein Gegenlastfall bekommt dieselbe: Umgekehrt werden nur die Lasten an Auswahlen."""
+    def _volumenlast_dazu(nummern: tuple[int, ...], je_element: np.ndarray) -> None:
+        """Legt die Elementlast (bei Dichte eins) auf die Lastfälle; Lager tragen sie selbst."""
         v = volumenlast_matrix(gitter.elementknoten(), gitter.ndof, je_element).tolil()
         v[gesperrte_dofs, :] = 0.0  # was an gesperrten Freiheitsgraden angreift, trägt das Lager
         v = v.tocsr()
@@ -1053,28 +1051,31 @@ def baue_aufgabe(
             from voxwerk.fem.schraeg import projektor  # noqa: PLC0415
 
             v = (projektor(gitter.ndof, (schraeg_knoten, schraeg_q)) @ v).tocsr()
-        for nummer in (lastfall, *([gegen[lastfall]] if lastfall in gegen else [])):
+        for nummer in nummern:
             volumenlasten[nummer] = v if nummer not in volumenlasten else volumenlasten[nummer] + v
             je_lastfall[nummer] = je_lastfall[nummer] + v @ np.ones(gitter.nel)
 
-    sw = konfiguration.schwerkraft
-    if sw is not None:
+    # Schwerkraft und Beschleunigungen wirken auf das Bauteil; gleiche Summe, gleiche Matrix.
+    gleiche: dict[tuple, list[int]] = {}
+    for nummer, (richtung, groesse) in beschleunigungen_je_lastfall(konfiguration).items():
+        gleiche.setdefault((*np.asarray(richtung).tolist(), groesse), []).append(nummer)
+    for (rx, ry, rz, groesse), nummern in gleiche.items():
         _volumenlast_dazu(
-            sw.lastfall,
+            tuple(nummern),
             schwerkraft_elementlasten(
                 gitter.elementknoten(),
                 zonen.materiell,
                 gitter.elementvolumen_mm3,
                 konfiguration.material.dichte_t_mm3,
-                system.richtung_hin(sw.richtung),
-                sw.beschleunigung_m_s2,
+                system.richtung_hin(np.array([rx, ry, rz])),
+                groesse,
             ),
         )
 
     fl = konfiguration.fliehkraft
     if fl is not None:
         _volumenlast_dazu(
-            fl.lastfall,
+            fliehkraftfaelle(konfiguration),
             fliehkraft_elementlasten(
                 gitter.knotenkoordinaten(),
                 gitter.elementknoten(),
@@ -1087,7 +1088,7 @@ def baue_aufgabe(
             ),
         )
 
-    ursprung = {neu: alt for alt, neu in gegen.items()}
+    ursprung = {neu: alt for alt, neu in gegenlastfaelle(konfiguration).items()}
     lastfaelle = tuple(
         Lastfall(
             nummer=nummer,

@@ -220,11 +220,30 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 schaltet=True,
                 farbe=FARBE_KRAFT,
             ),
+            Befehl(
+                "markieren.punktmasse",
+                "Punktmasse",
+                "Ein Teil mit Gewicht, das am Bauteil hängt, zum Beispiel ein Motor oder Akku. "
+                "Danach die Fläche oder die Bohrungen anklicken, an denen es befestigt ist.",
+                "punktmasse",
+                "_markiermodus_punktmasse",
+                schaltet=True,
+                farbe=FARBE_KRAFT,
+            ),
         ),
     ),
     Gruppe(
         "ALLGEMEINE EINWIRKUNGEN",
         (
+            Befehl(
+                "einwirkung.beschleunigung",
+                "Beschleunigung",
+                "Das Bauteil und alle Punktmassen werden beschleunigt, zum Beispiel mit 10 g beim "
+                "Abfangen. Angeklickt wird nichts.",
+                "beschleunigung",
+                "_beschleunigung_festlegen",
+                farbe=FARBE_KRAFT,
+            ),
             Befehl(
                 "einwirkung.schwerkraft",
                 "Schwerkraft",
@@ -521,6 +540,23 @@ def _schwerkraft(m: QtGui.QPainter, k: float) -> None:
     _spitze(m, k, 0.5, 0.90, 0.0, 1.0)
 
 
+def _punktmasse(m: QtGui.QPainter, k: float) -> None:
+    """Eine Kugel über einer Fläche, mit ihr verbunden."""
+    m.drawEllipse(QtCore.QRectF(0.32 * k, 0.12 * k, 0.36 * k, 0.36 * k))
+    m.drawLine(QtCore.QPointF(0.38 * k, 0.44 * k), QtCore.QPointF(0.20 * k, 0.80 * k))
+    m.drawLine(QtCore.QPointF(0.62 * k, 0.44 * k), QtCore.QPointF(0.80 * k, 0.80 * k))
+    m.drawLine(QtCore.QPointF(0.10 * k, 0.80 * k), QtCore.QPointF(0.90 * k, 0.80 * k))
+
+
+def _beschleunigung(m: QtGui.QPainter, k: float) -> None:
+    """Ein Körper mit Fahrtlinien, der nach rechts beschleunigt wird."""
+    m.drawRect(QtCore.QRectF(0.34 * k, 0.30 * k, 0.26 * k, 0.40 * k))
+    for y in (0.36, 0.50, 0.64):
+        m.drawLine(QtCore.QPointF(0.08 * k, y * k), QtCore.QPointF(0.26 * k, y * k))
+    m.drawLine(QtCore.QPointF(0.60 * k, 0.50 * k), QtCore.QPointF(0.80 * k, 0.50 * k))
+    _spitze(m, k, 0.94, 0.50, 1.0, 0.0)
+
+
 def _fliehkraft(m: QtGui.QPainter, k: float) -> None:
     """Eine Drehachse mit Pfeilen nach außen."""
     m.drawEllipse(QtCore.QRectF(0.34 * k, 0.34 * k, 0.32 * k, 0.32 * k))
@@ -705,6 +741,8 @@ SYMBOLE: dict[str, object] = {
     "moment": _moment,
     "torsion": _torsion,
     "feder": _feder,
+    "punktmasse": _punktmasse,
+    "beschleunigung": _beschleunigung,
     "schwerkraft": _schwerkraft,
     "fliehkraft": _fliehkraft,
     "geschuetzt": _geschuetzt,

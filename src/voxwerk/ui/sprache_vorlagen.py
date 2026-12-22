@@ -65,6 +65,57 @@ VORLAGEN: dict[str, str] = {
     "Sicherheitsfaktor {0}": "safety factor {0}",
     "{0} (Lastfall {1}): {2}": "{0} (load case {1}): {2}",
     "{0}, in Gegenrichtung {1} %": "{0}, {1} % in the opposite direction",
+    ("Das Feld 'lastfall' in {0} muss eine ganze Zahl ab 1 oder 'alle' sein, angegeben ist {1}."): (
+        "The field 'lastfall' in {0} must be an integer from 1 or 'alle' (all), given is {1}."
+    ),
+    (
+        "Die 'richtung' in {0} darf nicht null sein; sie sagt, wohin die Massen gedrückt "
+        "werden, zum Beispiel [0, 0, -1]."
+    ): (
+        "The 'richtung' (direction) in {0} must not be zero; it says where the masses are "
+        "pushed, for example [0, 0, -1]."
+    ),
+    (
+        "Die Punktmasse '{0}' hat keine Wirkung: Es gibt weder Beschleunigung noch "
+        "Schwerkraft noch Fliehkraft. Lege eine Beschleunigung oder die Schwerkraft an."
+    ): (
+        "The point mass '{0}' has no effect: there is no acceleration, gravity or "
+        "centrifugal force. Add an acceleration or gravity."
+    ),
+    (
+        "Die Schwerkraft wirkt nur im Lastfall {0}, in den anderen fehlen das Gewicht des "
+        "Bauteils und der Punktmassen."
+    ): (
+        "Gravity acts only in load case {0}; in the others the weight of the part and of "
+        "the point masses is missing."
+    ),
+    (
+        "Im Lastfall {0} heben sich Schwerkraft und Beschleunigungen auf; an den "
+        "Punktmassen wirkt keine Kraft. Ändere eine Beschleunigung oder entferne sie."
+    ): (
+        "In load case {0} gravity and the accelerations cancel out; no force acts on the "
+        "point masses. Change an acceleration or remove it."
+    ),
+    (
+        "Im Lastfall {0} steht weder eine Kraft noch eine Punktmasse. Das Gewicht des "
+        "Bauteils allein genügt nicht: Es verschwindet mit dem Material, und die "
+        "Optimierung hätte keine Aufgabe. Lege eine Kraft oder eine Punktmasse an."
+    ): (
+        "Load case {0} has neither a force nor a point mass. The weight of the part alone "
+        "is not enough: it disappears with the material, and the optimization would have "
+        "nothing to do. Add a force or a point mass."
+    ),
+    "Der Schwerpunkt der Punktmasse '{0}' braucht drei endliche Zahlen.": (
+        "The centre of mass of the point mass '{0}' needs three finite numbers."
+    ),
+    "Die Punktmasse '{0}' braucht eine Masse größer als null.": (
+        "The point mass '{0}' needs a mass greater than zero."
+    ),
+    "{0}: Punktmasse {1} g": "{0}: point mass {1} g",
+    "Beschleunigung {0} g": "acceleration {0} g",
+    "Schwerkraft ({0})": "Gravity ({0})",
+    "Schwerkraft (Lastfall {0})": "Gravity (load case {0})",
+    "Fliehkraft (Lastfall {0}): {1} U/min": "Centrifugal force (load case {0}): {1} rpm",
     "{0} (Gegenrichtung)": "{0} (opposite direction)",
     "Auslastung im Lastfall {0}": "Utilisation in load case {0}",
     (

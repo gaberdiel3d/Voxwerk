@@ -15,6 +15,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from voxwerk.config.lesen import lastfehler
+
 STAMM = "Bauteillage"
 """Der Anfang des vorgegebenen Namens einer neuen Bettfläche."""
 
@@ -119,4 +121,4 @@ def kurzrechnung_geht_nicht(konfiguration) -> str | None:
         return "Für die Empfehlung fehlt ein Lager: Ohne Lager lässt sich nichts berechnen."
     if not konfiguration.kraefte:
         return "Für die Empfehlung fehlt eine Kraft: Die Lage hängt davon ab, wo belastet wird."
-    return None
+    return lastfehler(konfiguration)

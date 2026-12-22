@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk.ui import einheiten as eh
 from voxwerk.ui.bearbeiten import zonen_zu
 from voxwerk.ui.lasten import uebernimm, unterart_von, zeilen_aus
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
@@ -35,6 +36,10 @@ ALLGEMEINE = {"schwerkraft": "Schwerkraft", "fliehkraft": "Fliehkraft"}
 
 ROLLE_ALLGEMEIN = QtCore.Qt.ItemDataRole.UserRole + 1
 """Im Baum: welche allgemeine Einwirkung der Eintrag ist (Schlüssel aus `ALLGEMEINE`)."""
+
+
+BESCHLEUNIGUNG = "beschleunigung:"
+"""Vorsatz in `ROLLE_ALLGEMEIN`: Beschleunigungen gibt es mehrere, dahinter steht ihr Name."""
 
 
 class Arbeitsoberflaeche(QtCore.QObject):
@@ -147,6 +152,15 @@ class Arbeitsoberflaeche(QtCore.QObject):
             feld = EinheitenFeld("moment", moment, 0.001, -1e12, 1e12)
             self.momente.append(feld)
             eigenschaften.addRow("M" + achse.lower(), feld)
+        self.masse = EinheitenFeld(
+            "masse", self.f._einheiten.einheit("masse"), 1e-3 * eh.GRAMM_IN_T, 0.0, 1e3
+        )
+        eigenschaften.addRow("Masse", self.masse)
+        self.schwerpunkt = []
+        for achse in ("x", "y", "z"):
+            feld = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, -1e6, 1e6)
+            self.schwerpunkt.append(feld)
+            eigenschaften.addRow(f"Schwerpunkt {achse}", feld)
         self.offset = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, 0, 1e6)
         eigenschaften.addRow("Offset", self.offset)
         speichern = QtWidgets.QPushButton("Eigenschaften übernehmen")
@@ -392,8 +406,19 @@ class Arbeitsoberflaeche(QtCore.QObject):
                     if getattr(k, art) is not None:
                         eintrag = QtWidgets.QTreeWidgetItem(gruppe, [uebersetze(name)])
                         eintrag.setData(0, ROLLE_ALLGEMEIN, art)
-                        lastfall = f"{uebersetze('Lastfall')} {getattr(k, art).lastfall}"
+                        nummer = getattr(k, art).lastfall or uebersetze("alle")
+                        lastfall = f"{uebersetze('Lastfall')} {nummer}"
                         eintrag.setToolTip(0, f"{uebersetze(name)}\n{lastfall}")
+                for b in k.beschleunigungen:
+                    eintrag = QtWidgets.QTreeWidgetItem(gruppe, [b.name])
+                    eintrag.setData(0, ROLLE_ALLGEMEIN, BESCHLEUNIGUNG + b.name)
+                    hinweis = (
+                        f"{uebersetze('Beschleunigung')} {b.wert_g:g} g\n"
+                        f"{uebersetze('Lastfall')} {b.lastfall}"
+                    )
+                    if b.gegenanteil is not None:
+                        hinweis += "\n" + uebersetze("wirkt in beide Richtungen")
+                    eintrag.setToolTip(0, hinweis)
             gruppe.setExpanded(True)
         if k is not None:
             material = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Material")])
@@ -432,7 +457,15 @@ class Arbeitsoberflaeche(QtCore.QObject):
             def zeigt(art: str) -> bool:
                 return zeile.ist_kraft and unter in (None, art)
 
-            form.setRowVisible(self.lastfall, zeile.ist_kraft)
+            masse = zeile.masse_g is not None
+            form.setRowVisible(self.lastfall, zeile.ist_kraft and not masse)
+            self.masse.setze_einheit(self.f._einheiten.einheit("masse"))
+            form.setRowVisible(self.masse, masse)
+            self.masse.setze_intern((zeile.masse_g or 0.0) * eh.GRAMM_IN_T)
+            for i, feld in enumerate(self.schwerpunkt):
+                feld.setze_einheit(self.f._einheiten.einheit("laenge"))
+                form.setRowVisible(feld, masse)
+                feld.setze_intern(float(zeile.angriffspunkt_mm[i]) if masse else 0.0)
             self.lastfall.setValue(zeile.lastfall or 1)
             for i, feld in enumerate(self.komponenten):
                 feld.setze_einheit(self.f._einheiten.einheit("kraft"))
@@ -503,7 +536,10 @@ class Arbeitsoberflaeche(QtCore.QObject):
             for z in zeilen:
                 if z.ist_zone and z.name in zugeordnet:
                     z.name = zeile.name + z.name[len(alter_name) :]
-        if zeile.ist_kraft:
+        if zeile.masse_g is not None:
+            zeile.masse_g = round(self.masse.intern() / eh.GRAMM_IN_T, 9)
+            zeile.angriffspunkt_mm = np.asarray([feld.intern() for feld in self.schwerpunkt])
+        elif zeile.ist_kraft:
             zeile.lastfall = self.lastfall.value()
             zeile.kraft_N = np.asarray([feld.intern() for feld in self.komponenten])
             zeile.druck_MPa = self.druck.intern() or None
@@ -537,7 +573,11 @@ class Arbeitsoberflaeche(QtCore.QObject):
         allgemein = eintrag.data(0, ROLLE_ALLGEMEIN)
         if allgemein is not None:
             # Erst nach dem Klick: Der Dialog baut den Baum neu auf, samt diesem Eintrag.
-            QtCore.QTimer.singleShot(0, getattr(self.f, f"_{allgemein}_festlegen"))
+            if allgemein.startswith(BESCHLEUNIGUNG):
+                name = allgemein.removeprefix(BESCHLEUNIGUNG)
+                QtCore.QTimer.singleShot(0, lambda: self.f._beschleunigung_festlegen(name))
+            else:
+                QtCore.QTimer.singleShot(0, getattr(self.f, f"_{allgemein}_festlegen"))
             return
         if eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole) is not None:
             self._auswahl(eintrag, None)
@@ -557,7 +597,14 @@ class Arbeitsoberflaeche(QtCore.QObject):
         }
         if not (gewaehlt or allgemein) or self.f.konfiguration is None:
             return
-        k = replace(self.f.aktuelle_konfiguration(), **dict.fromkeys(allgemein))
+        k = self.f.aktuelle_konfiguration()
+        k = replace(
+            k,
+            beschleunigungen=tuple(
+                b for b in k.beschleunigungen if BESCHLEUNIGUNG + b.name not in allgemein
+            ),
+            **dict.fromkeys(allgemein & ALLGEMEINE.keys()),
+        )
         zonen = set()
         for art, name in gewaehlt:
             if art in ("lager", "feder", "kraft"):

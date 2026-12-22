@@ -356,6 +356,9 @@ KATALOG: dict[str, str] = {
     "Strg loslassen, um die Auswahl gemeinsam zu bearbeiten.": (
         "Release Ctrl to edit the selected locations together."
     ),
+    "Stellen gewählt: Die Masse verteilt sich auf alle zusammen.": (
+        "locations selected. The mass is shared between all of them."
+    ),
     "Stellen gewählt: Die Definition gilt für alle zugleich.": (
         "locations selected. The settings apply to all of them."
     ),
@@ -551,10 +554,12 @@ KATALOG: dict[str, str] = {
     ),
     (
         "Das Eigengewicht folgt der Materialverteilung im Entwurf: Wo Material "
-        "entfernt wird, sinkt die Gewichtskraft. Die Richtung steht in CAD-Koordinaten."
+        "entfernt wird, sinkt die Gewichtskraft. Auf Punktmassen wirkt die Schwerkraft auch; "
+        "ihr Gewicht bleibt gleich. Die Richtung steht in CAD-Koordinaten."
     ): (
         "Self-weight follows the material distribution of the design: removing "
-        "material reduces the gravitational load. The direction is in CAD coordinates."
+        "material reduces the gravitational load. Gravity also acts on point masses; their "
+        "weight stays the same. The direction is in CAD coordinates."
     ),
     (
         "Beträge in N, im CAD-Koordinatensystem; ein Druck in MPa statt einer Kraft, eine "
@@ -2196,10 +2201,10 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     (
         "Eine allgemeine Einwirkung wirkt zusammen mit einer direkten. Lege zuerst "
-        "eine Kraft, einen Druck, ein Moment oder eine Torsion fest."
+        "eine Kraft, einen Druck, ein Moment, eine Torsion oder eine Punktmasse fest."
     ): (
         "A general load acts together with a direct one. First define a force, a pressure, a "
-        "moment or a torsion."
+        "moment, a torsion or a point mass."
     ),
     "ist festgelegt": "is set",
     "Federlager bearbeiten": "Edit spring fixture",
@@ -2245,6 +2250,84 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Loads with the same number act at the same time. Another number is a case of its own, "
         "for example a force from the side; the part must withstand each case by itself."
     ),
+    "Die Beschleunigung muss größer als null sein.": "The acceleration must be greater than zero.",
+    "Die Richtung der Beschleunigung darf nicht null sein.": (
+        "The direction of the acceleration must not be zero."
+    ),
+    (
+        "Die umgekehrte Beschleunigung wird ein eigener Fall; das Bauteil muss beide "
+        "aushalten. Die Schwerkraft wird dabei nicht umgekehrt."
+    ): (
+        "The reversed acceleration becomes a case of its own; the part must withstand both."
+        " Gravity is not reversed in it."
+    ),
+    "Größe": "Size",
+    (
+        "Sie wirkt auf das Bauteil und auf alle Punktmassen. Die Richtung sagt, wohin die "
+        "Massen gedrückt werden: Steigt eine Drohne nach oben, drücken sie nach unten."
+    ): (
+        "It acts on the part and on all point masses. The direction says where the masses "
+        "are pushed: when a drone climbs, they push downwards."
+    ),
+    "Wie groß die Beschleunigung in Gegenrichtung ist.": (
+        "How large the acceleration in the opposite direction is."
+    ),
+    (
+        "Wie stark beschleunigt wird. 1 g ist so viel wie die normale Schwerkraft. Die "
+        "Schwerkraft selbst ist hier nicht enthalten; sie hat einen eigenen Knopf."
+    ): (
+        "How strong the acceleration is. 1 g equals normal gravity. Gravity itself is not "
+        "included here; it has its own button."
+    ),
+    "Wohin die Massen gedrückt werden (CAD-Koordinaten).": (
+        "Where the masses are pushed (CAD coordinates)."
+    ),
+    (
+        "Das Bauteil und alle Punktmassen werden beschleunigt, zum Beispiel mit 10 g beim "
+        "Abfangen. Angeklickt wird nichts."
+    ): (
+        "The part and all point masses are accelerated, for example with 10 g when pulling "
+        "out of a dive. Nothing is clicked."
+    ),
+    (
+        "Ein Teil mit Gewicht, das am Bauteil hängt, zum Beispiel ein Motor oder Akku. "
+        "Danach die Fläche oder die Bohrungen anklicken, an denen es befestigt ist."
+    ): (
+        "Something with weight that is attached to the part, for example a motor or "
+        "battery. Then click the face or the holes it is fastened to."
+    ),
+    "Punktmasse": "Point mass",
+    "Punktmasse bearbeiten": "Edit point mass",
+    "Beschleunigung bearbeiten": "Edit acceleration",
+    "Abstand zur Fläche": "Distance from the face",
+    "Die Masse muss größer als null sein.": "The mass must be greater than zero.",
+    (
+        "Gewicht des Teils, das hier befestigt ist, zum Beispiel Motor, Akku oder Kamera. "
+        "Daraus wird eine Last, sobald es eine Beschleunigung oder die Schwerkraft gibt."
+    ): (
+        "Weight of what is fastened here, for example a motor, battery or camera. It "
+        "becomes a load as soon as there is an acceleration or gravity."
+    ),
+    "Schwerpunkt": "Centre of mass",
+    "Schwerpunkt x": "Centre of mass x",
+    "Schwerpunkt y": "Centre of mass y",
+    "Schwerpunkt z": "Centre of mass z",
+    "alle": "all",
+    (
+        "Schwerpunkt der Masse im CAD-Koordinatensystem; im Bild die Kugel. Je weiter er "
+        "von der Fläche weg liegt, desto stärker kippt die Masse am Bauteil."
+    ): (
+        "Centre of mass in the CAD coordinate system; the ball in the view. The further it "
+        "is from the face, the more the mass tilts the part."
+    ),
+    (
+        "Wie weit der Schwerpunkt vor der Fläche liegt. Bei einem Motor von 40 mm Höhe sind"
+        " das etwa 20 mm."
+    ): (
+        "How far the centre of mass is in front of the face. For a motor 40 mm high that is"
+        " about 20 mm."
+    ),
+    "alle Lastfälle": "all load cases",
     "wirkt in beide Richtungen": "acts in both directions",
     "Gegenrichtung": "Opposite direction",
     "Die Größe in Gegenrichtung muss größer als null sein.": (

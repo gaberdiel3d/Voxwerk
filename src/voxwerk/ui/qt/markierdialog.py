@@ -41,7 +41,13 @@ from voxwerk.ui.sprache import uebersetze
 from voxwerk.ui.zahlen import zahl
 
 UNTERARTEN: dict[str, dict[str, str]] = {
-    "kraft": {"kraft": "Kraft", "druck": "Druck", "moment": "Moment", "torsion": "Torsion"},
+    "kraft": {
+        "kraft": "Kraft",
+        "druck": "Druck",
+        "moment": "Moment",
+        "torsion": "Torsion",
+        "punktmasse": "Punktmasse",
+    },
     "lager": {"lager": "Lager", "feder": "Federlager"},
 }
 """Was sich aus einer Markierung der Art anlegen lässt: Schlüssel und Anzeige. Welche es wird, sagt
@@ -55,6 +61,9 @@ MOMENT_AUFLOESUNG_NMM = 0.001
 
 DRUCK_AUFLOESUNG_MPA = 0.001
 """Eingabegenauigkeit des Drucks in MPa, wie in der Lastenliste (`lastendialog.py`)."""
+
+MASSE_AUFLOESUNG_G = 0.001
+"""Eingabegenauigkeit einer Punktmasse in g."""
 
 LAENGE_AUFLOESUNG_MM = 0.01
 """Eingabegenauigkeit des Offsets in mm (zwei Nachkommastellen, wie bisher)."""
@@ -159,7 +168,7 @@ class Vorbelegung:
     Richtung passen, sonst werden die Winkel aus der Richtung bestimmt."""
     werte: tuple[float, ...] = ()
     """Druck in MPa oder Torsion in N·mm (eine Zahl), Moment in N·mm oder Steifigkeit in N/mm
-    (drei Zahlen)."""
+    (drei Zahlen); Punktmasse: Masse in g und Schwerpunkt in mm (vier Zahlen)."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei einem Lager: die gesperrten Richtungen."""
     gegenanteil: float | None = None
@@ -181,6 +190,10 @@ class Rahmen:
     """Alle Stellen sind Bohrungen oder Wellen: Ein Lager kann auch radial und axial sperren."""
     druckkraft_N_je_MPa: float | None = None
     """Die Gesamtkraft von 1 MPa auf den gewählten Flächen."""
+    flaechenmitte_mm: np.ndarray | None = None
+    """Punktmasse: die Mitte der gewählten Flächen (CAD), zugleich der erste Schwerpunkt."""
+    normale: np.ndarray | None = None
+    """Punktmasse: nach außen (CAD), wenn alle Stellen eben und gleich gerichtet sind."""
 
 
 FENSTERTITEL = {
@@ -190,6 +203,7 @@ FENSTERTITEL = {
     "druck": ("Druck", "Druck bearbeiten"),
     "moment": ("Moment", "Moment bearbeiten"),
     "torsion": ("Torsion", "Torsion bearbeiten"),
+    "punktmasse": ("Punktmasse", "Punktmasse bearbeiten"),
     "geschuetzt": ("Geschützter Bereich", "Geschützten Bereich bearbeiten"),
 }
 """Je Unterart der Fenstertitel beim Anlegen und beim Bearbeiten."""
@@ -237,11 +251,12 @@ class MarkierDialog(QtWidgets.QDialog):
         anordnung = QtWidgets.QVBoxLayout(self)
         # Bei mehreren Stellen gilt die Definition für alle; die Beschreibung einer einzelnen
         # Fläche stünde dort falsch.
-        kopftext = (
-            f"{anzahl} {uebersetze('Stellen gewählt: Die Definition gilt für alle zugleich.')}"
-            if anzahl > 1
-            else beschreibe(fund, einheiten)
+        mehrere = (
+            uebersetze("Stellen gewählt: Die Masse verteilt sich auf alle zusammen.")
+            if self._unterart == "punktmasse"
+            else uebersetze("Stellen gewählt: Die Definition gilt für alle zugleich.")
         )
+        kopftext = f"{anzahl} {mehrere}" if anzahl > 1 else beschreibe(fund, einheiten)
         self._kopf = QtWidgets.QLabel(kopftext)
         self._kopf.setWordWrap(True)
         self._kopf.setProperty("rolle", "hinweis")
@@ -305,6 +320,10 @@ class MarkierDialog(QtWidgets.QDialog):
         self._momentfelder: list[EinheitenFeld] = []
         self._torsion: EinheitenFeld | None = None
         self._federfelder: list[QtWidgets.QDoubleSpinBox] = []
+        self._masse: EinheitenFeld | None = None
+        self._schwerpunkt: list[EinheitenFeld] = []
+        self._abstand: EinheitenFeld | None = None
+        self._rahmen = rahmen
         self._richtungen: dict[str, QtWidgets.QCheckBox] = {}
         self._gegen: QtWidgets.QCheckBox | None = None
         self._gegenwert: EinheitenFeld | None = None
@@ -349,6 +368,8 @@ class MarkierDialog(QtWidgets.QDialog):
                 )
             )
             maske.addRow(uebersetze("Torsion"), self._torsion)
+        if self._unterart == "punktmasse":
+            self._baue_punktmasse(maske, werte)
         if self._unterart == "feder":
             for k, achse in enumerate("xyz"):
                 kasten = QtWidgets.QDoubleSpinBox()
@@ -378,7 +399,7 @@ class MarkierDialog(QtWidgets.QDialog):
         # **Der Lastfall** (Nutzer, 21.12.2026: wechselnde Kräfte): Er war nur in der Liste und in
         # der Projektübersicht zu ändern.
         self._lastfall: QtWidgets.QSpinBox | None = None
-        if art == "kraft":
+        if art == "kraft" and self._unterart != "punktmasse":  # sie wirkt in jedem Lastfall
             self._lastfall = QtWidgets.QSpinBox()
             self._lastfall.setRange(1, max(rahmen.lastfaelle + 1, rahmen.lastfall))
             self._lastfall.setValue(rahmen.lastfall)
@@ -519,6 +540,90 @@ class MarkierDialog(QtWidgets.QDialog):
         if self._torsion is None:
             return None
         return self._torsion.intern()
+
+    def punktmasse(self) -> tuple[float, np.ndarray] | None:
+        """Masse in g und Schwerpunkt in mm (CAD) bei der Art „Punktmasse“, sonst `None`."""
+        if self._masse is None:
+            return None
+        punkt = np.array([f.intern() for f in self._schwerpunkt], dtype=float)
+        return round(self._masse.intern() / eh.GRAMM_IN_T, 9), punkt
+
+    def _baue_punktmasse(self, maske: QtWidgets.QFormLayout, werte: tuple[float, ...]) -> None:
+        """Masse und Schwerpunkt; bei ebenen Flächen dazu der Abstand (Nutzer, 21.12.2026)."""
+        self._masse = EinheitenFeld(
+            "masse",
+            self._einheiten.einheit("masse"),
+            MASSE_AUFLOESUNG_G * eh.GRAMM_IN_T,
+            0.0,
+            1e9 * eh.GRAMM_IN_T,
+        )
+        self._masse.setze_intern(werte[0] * eh.GRAMM_IN_T if werte else 0.0)
+        self._masse.setToolTip(
+            uebersetze(
+                "Gewicht des Teils, das hier befestigt ist, zum Beispiel Motor, Akku oder Kamera. "
+                "Daraus wird eine Last, sobald es eine Beschleunigung oder die Schwerkraft gibt."
+            )
+        )
+        maske.addRow(uebersetze("Masse"), self._masse)
+
+        mitte = self._rahmen.flaechenmitte_mm
+        if werte:
+            punkt = np.asarray(werte[1:], dtype=float)
+        else:
+            punkt = np.zeros(3) if mitte is None else np.asarray(mitte, dtype=float)
+
+        def laenge() -> EinheitenFeld:
+            return EinheitenFeld(
+                "laenge", self._einheiten.einheit("laenge"), LAENGE_AUFLOESUNG_MM, -1e6, 1e6
+            )
+
+        if self._rahmen.normale is not None and mitte is not None:
+            self._abstand = laenge()
+            self._abstand.setToolTip(
+                uebersetze(
+                    "Wie weit der Schwerpunkt vor der Fläche liegt. Bei einem Motor von 40 mm Höhe "
+                    "sind das etwa 20 mm."
+                )
+            )
+            maske.addRow(uebersetze("Abstand zur Fläche"), self._abstand)
+            self._abstand.valueChanged.connect(self._abstand_getippt)
+        for achse, wert in zip("xyz", punkt, strict=True):
+            feld = laenge()
+            feld.setze_intern(float(wert))
+            feld.setToolTip(
+                uebersetze(
+                    "Schwerpunkt der Masse im CAD-Koordinatensystem; im Bild die Kugel. Je weiter "
+                    "er von der Fläche weg liegt, desto stärker kippt die Masse am Bauteil."
+                )
+            )
+            feld.valueChanged.connect(self._schwerpunkt_getippt)
+            self._schwerpunkt.append(feld)
+            maske.addRow(f"{uebersetze('Schwerpunkt')} {achse}", feld)
+        self._zeige_abstand()
+
+    def _abstand_zur_flaeche(self) -> float:
+        punkt = np.array([f.intern() for f in self._schwerpunkt], dtype=float)
+        return float((punkt - self._rahmen.flaechenmitte_mm) @ self._rahmen.normale)
+
+    def _zeige_abstand(self) -> None:
+        if self._abstand is not None:
+            self._abstand.blockSignals(True)
+            self._abstand.setze_intern(self._abstand_zur_flaeche())
+            self._abstand.blockSignals(False)
+
+    def _abstand_getippt(self, *_wert) -> None:
+        """Verschiebt den Schwerpunkt senkrecht zur Fläche; seitlich bleibt er, wo er ist."""
+        assert self._abstand is not None and self._rahmen.normale is not None
+        weg = self._abstand.intern() - self._abstand_zur_flaeche()
+        for feld, n in zip(self._schwerpunkt, self._rahmen.normale, strict=True):
+            feld.blockSignals(True)
+            feld.setze_intern(feld.intern() + weg * float(n))
+            feld.blockSignals(False)
+        self._melde()
+
+    def _schwerpunkt_getippt(self, *_wert) -> None:
+        self._zeige_abstand()
+        self._melde()
 
     def steifigkeit_N_mm(self):
         """kx, ky, kz in N/mm beim Federlager, sonst `None`."""
@@ -728,7 +833,7 @@ class MarkierDialog(QtWidgets.QDialog):
         self._name.textChanged.connect(self._melde)
         if self._betrag is not None:
             self._betrag.valueChanged.connect(self._betrag_getippt)
-        for feld in (self._druck, self._torsion, *self._momentfelder, self._offset):
+        for feld in (self._druck, self._torsion, *self._momentfelder, self._masse, self._offset):
             if feld is not None:
                 feld.valueChanged.connect(self._melde)
         if self._symmetrisch is not None and self._richtung_knopf is not None:
@@ -823,6 +928,8 @@ class MarkierDialog(QtWidgets.QDialog):
             return "Der Druck muss von null verschieden sein."
         if art == "torsion" and self.torsion_Nmm() == 0.0:
             return "Die Torsion muss von null verschieden sein."
+        if self._masse is not None and self._masse.intern() <= 0.0:
+            return "Die Masse muss größer als null sein."
         if self.gegenanteil() == 0.0:
             return "Die Größe in Gegenrichtung muss größer als null sein."
         werte = self.moment_Nmm() if art == "moment" else self.steifigkeit_N_mm()

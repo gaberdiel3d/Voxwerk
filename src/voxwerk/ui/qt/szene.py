@@ -77,6 +77,7 @@ sind schlimmer als eine ungewohnte. Blau stößt sich weder am grünen
 Geschützt noch am roten Kraftpfeil (24.10.2026).
 """
 FARBE_KRAFT = "crimson"
+FARBE_BESCHLEUNIGUNG = "#d98200"  # wirkt auf alles, nicht nur auf eine rot markierte Fläche
 FARBE_DREHPFEIL = "#4a0410"  # dunkler: Er liegt flach über der rot markierten Fläche.
 FARBE_ERGEBNIS = "#ffc566"
 FARBE_ZONENKOERPER = "#555555"
@@ -613,6 +614,10 @@ def zeichne_markierungen(
     )
     setze_darstellung(ansicht, darstellung, mit_inhalt)
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
+    gezeigt["punktmassen"] = _zeichne_punktmassen(
+        ansicht, system, punkte, dreiecke, konfiguration, toleranz, wissen
+    )
+    gezeigt["beschleunigungen"] = _zeichne_beschleunigungen(ansicht, system, punkte, konfiguration)
     gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
     gezeigt["bettflaechen"] = _zeichne_bettflaechen(
         ansicht, system, punkte, konfiguration.bettflaechen, gewaehlt
@@ -1105,6 +1110,100 @@ def drehpfeile(system, punkte, kraefte, toleranz: float) -> list[tuple[int, int,
                 mitte = mitte + (0.25 + quer_zu_n) * radius * n
             pfeile.append((nummer, k, drehpfeil(mitte, e, radius, beide)))
     return pfeile
+
+
+def flaechenmitten(
+    system, punkte, dreiecke, auswahlen, name: str, toleranz: float, wissen
+) -> list[tuple[np.ndarray, float]]:
+    """Je Auswahl der Flächenschwerpunkt (Druckkoordinaten) und die Fläche; leere fehlen."""
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl
+
+    teile = []
+    for roh in auswahlen:
+        auswahl = _flaechenauswahl(roh, name, system, "kraft")
+        nah = _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen)
+        ecken = punkte[dreiecke[nah]]
+        kreuz = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
+        flaeche = 0.5 * np.linalg.norm(kreuz, axis=1)
+        if flaeche.sum() > 0.0:
+            mitte = np.average(ecken.mean(axis=1), axis=0, weights=flaeche)
+            teile.append((mitte, float(flaeche.sum())))
+    return teile
+
+
+def _entferne(ansicht, vorsatz: str) -> None:
+    for alt in [n for n in list(ansicht.actors) if str(n).startswith(vorsatz)]:
+        ansicht.remove_actor(alt, render=False)
+
+
+def _zeichne_punktmassen(ansicht, system, punkte, dreiecke, konfiguration, toleranz, wissen) -> int:
+    """Je Punktmasse eine Kugel am Schwerpunkt, mit Linien zu ihren Flächen."""
+    import pyvista as pv
+
+    _entferne(ansicht, "punktmasse_")
+    massen = [k for k in konfiguration.kraefte if k.masse_g is not None]
+    if not massen or not len(punkte):
+        return 0
+    kante = float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
+    for nummer, k in enumerate(massen):
+        ort = np.asarray(system.punkt_hin(np.asarray(k.angriffspunkt_mm, dtype=np.float64)))
+        ansicht.add_mesh(
+            pv.Sphere(radius=0.025 * kante, center=ort),
+            color=FARBE_DREHPFEIL,
+            smooth_shading=True,
+            name=f"punktmasse_{nummer}",
+            pickable=False,
+        )
+        mitten = flaechenmitten(
+            system, punkte, dreiecke, auswahlen_von(k), k.name, toleranz, wissen
+        )
+        for i, (mitte, _flaeche) in enumerate(mitten):
+            if np.linalg.norm(mitte - ort) > 1e-6 * kante:
+                ansicht.add_mesh(
+                    pv.Line(ort, mitte),
+                    color=FARBE_DREHPFEIL,
+                    line_width=3,
+                    name=f"punktmasse_{nummer}_linie_{i}",
+                    pickable=False,
+                )
+    return len(massen)
+
+
+def _zeichne_beschleunigungen(ansicht, system, punkte, konfiguration) -> int:
+    """Je Beschleunigung ein Pfeil vor dem Bauteil: wohin die Massen gedrückt werden."""
+    _entferne(ansicht, "beschleunigung_")
+    if not konfiguration.beschleunigungen or not len(punkte):
+        return 0
+    unten, oben = punkte.min(axis=0), punkte.max(axis=0)
+    mitte, kante = 0.5 * (unten + oben), float(np.max(oben - unten))
+    laenge = 2.0 * PFEILANTEIL * kante
+    # Die Kugeln der Punktmassen gehören zur Hülle, sonst stieße der Pfeil an sie.
+    massen = [
+        np.asarray(system.punkt_hin(np.asarray(k.angriffspunkt_mm, dtype=np.float64)))
+        for k in konfiguration.kraefte
+        if k.masse_g is not None
+    ]
+    davor: list[np.ndarray] = []
+    for nummer, b in enumerate(konfiguration.beschleunigungen):
+        e = np.asarray(system.richtung_hin(b.richtung), dtype=np.float64)
+        halb = max(
+            0.5 * float((oben - unten) @ np.abs(e)), *(float((mitte - m) @ e) for m in massen), 0.0
+        )
+        # Pfeile gleicher Richtung stehen hintereinander.
+        reihe = sum(1 for d in davor if d @ e > 0.99)
+        davor.append(e)
+        ansicht.add_mesh(
+            lastpfeil(
+                mitte - (halb + 0.08 * kante + 1.1 * reihe * laenge) * e,
+                e,
+                laenge,
+                b.gegenanteil is not None,
+            ),
+            color=FARBE_BESCHLEUNIGUNG,
+            name=f"beschleunigung_{nummer}",
+            pickable=False,
+        )
+    return len(konfiguration.beschleunigungen)
 
 
 def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:

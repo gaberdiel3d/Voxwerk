@@ -89,8 +89,10 @@ class TestDieMarkierarten:
         """Direkt wirkt auf eine angeklickte Fläche, allgemein auf das ganze Bauteil (Nutzer,
         21.12.2026)."""
         gruppen = {g.name: [b.beschriftung for b in g.befehle] for g in GRUPPEN}
-        assert gruppen["DIREKTE EINWIRKUNGEN"] == ["Kraft", "Druck", "Moment", "Torsion"]
-        assert gruppen["ALLGEMEINE EINWIRKUNGEN"] == ["Schwerkraft", "Fliehkraft"]
+        direkt = ["Kraft", "Druck", "Moment", "Torsion", "Punktmasse"]
+        assert gruppen["DIREKTE EINWIRKUNGEN"] == direkt
+        allgemein = ["Beschleunigung", "Schwerkraft", "Fliehkraft"]
+        assert gruppen["ALLGEMEINE EINWIRKUNGEN"] == allgemein
         assert "Federlager" in gruppen["MARKIEREN"]
 
 

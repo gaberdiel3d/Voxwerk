@@ -38,6 +38,7 @@ from typing import Any
 import numpy as np
 
 from voxwerk.config.lesen import (
+    ALLE_LASTFAELLE,
     KURZSIMULATION,
     auswahlen_von,
     datei_hash,
@@ -483,6 +484,27 @@ def lastgroesse(kraft) -> str:
     return ", ".join(teile)
 
 
+def lastzeilen(konfiguration) -> tuple[str, ...]:
+    """Alle Lasten für die Kurzfassung: direkte, Punktmassen, Beschleunigungen, Schwer- und
+    Fliehkraft."""
+    zeilen = [
+        f"{k.name}: Punktmasse {k.masse_g:g} g"
+        if k.masse_g is not None
+        else f"{k.name} (Lastfall {k.lastfall}): {lastgroesse(k)}"
+        for k in konfiguration.kraefte
+    ]
+    for b in konfiguration.beschleunigungen:
+        gegen = "" if b.gegenanteil is None else f", in Gegenrichtung {100.0 * b.gegenanteil:g} %"
+        zeilen.append(f"{b.name} (Lastfall {b.lastfall}): Beschleunigung {b.wert_g:g} g{gegen}")
+    sw, fl = konfiguration.schwerkraft, konfiguration.fliehkraft
+    if sw is not None:
+        fall = "alle Lastfälle" if sw.lastfall == ALLE_LASTFAELLE else f"Lastfall {sw.lastfall}"
+        zeilen.append(f"Schwerkraft ({fall})")
+    if fl is not None:
+        zeilen.append(f"Fliehkraft (Lastfall {fl.lastfall}): {fl.drehzahl_U_min:g} U/min")
+    return tuple(zeilen)
+
+
 def _auswahlpunkte(konfiguration, system) -> list[tuple[str, np.ndarray]]:
     """Name und Mittelpunkt (Druckkoordinaten) jeder Lager-, Kraft- und Schutzauswahl mit einem
     Mittelpunkt (Zylinder, Hohlzylinder, Kegel, Hohlkegel, Quader); für `lose_teile_hinweise`."""
@@ -778,9 +800,7 @@ def _schreibe_kurzbericht(
         duenne_flaeche_mm2=None if duennebefund is None else float(duennebefund.flaeche_mm2),
         mindestdicke_mm=gefordert,
         schwebende_zonen=schwebende_zonen(warnungen),
-        lasten=tuple(
-            f"{k.name} (Lastfall {k.lastfall}): {lastgroesse(k)}" for k in konfiguration.kraefte
-        ),
+        lasten=lastzeilen(konfiguration),
         lager=tuple(f"{g.name}: {', '.join(g.richtungen)} gesperrt" for g in konfiguration.lager),
     )
     (ziel / KURZBERICHT_HTML).write_text(

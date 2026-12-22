@@ -443,7 +443,12 @@ def randbedingungen_am_netz(
             trifft. Dann ist der Nachweis nicht zu rechnen -- und das ist
             ein Befund über das Bauteil, kein Fehler des Werkzeugs.
     """
-    from voxwerk.config.lesen import auswahlen_von, gegenlastfaelle, wirkende_kraefte
+    from voxwerk.config.lesen import (
+        auswahlen_von,
+        beschleunigungen_je_lastfall,
+        fliehkraftfaelle,
+        wirkende_kraefte,
+    )
     from voxwerk.fem.lasten import wirkendes_moment
     from voxwerk.geometry_in.aufbau import (
         _flaechenauswahl,
@@ -540,41 +545,26 @@ def randbedingungen_am_netz(
         )
         lasten[angabe.lastfall] = lasten.get(angabe.lastfall, 0.0) + vektor
 
-    gegen = gegenlastfaelle(konfiguration)
-
-    def volumenlast_dazu(lastfall: int, vektor: np.ndarray) -> None:
-        # Der Gegenlastfall bekommt dieselbe, wie im Voxelmodell (`geometry_in/aufbau`).
-        for nummer in (lastfall, *([gegen[lastfall]] if lastfall in gegen else [])):
-            lasten[nummer] = lasten.get(nummer, 0.0) + vektor
-
-    if konfiguration.schwerkraft is not None:
+    for nummer, (richtung, groesse) in beschleunigungen_je_lastfall(konfiguration).items():
         from voxwerk.validation.tetraeder_fe import schwerkraft_last
 
-        sw = konfiguration.schwerkraft
-        volumenlast_dazu(
-            sw.lastfall,
-            schwerkraft_last(
-                basis,
-                konfiguration.material.dichte_t_mm3,
-                system.richtung_hin(sw.richtung),
-                sw.beschleunigung_m_s2,
-            ),
+        lasten[nummer] = lasten.get(nummer, 0.0) + schwerkraft_last(
+            basis, konfiguration.material.dichte_t_mm3, system.richtung_hin(richtung), groesse
         )
 
     fl = getattr(konfiguration, "fliehkraft", None)
     if fl is not None:
         from voxwerk.validation.tetraeder_fe import fliehkraft_last
 
-        volumenlast_dazu(
-            fl.lastfall,
-            fliehkraft_last(
-                basis,
-                konfiguration.material.dichte_t_mm3,
-                system.punkt_hin(fl.achse_punkt_mm),
-                system.richtung_hin(fl.achse_richtung),
-                fl.drehzahl_U_min,
-            ),
+        drehlast = fliehkraft_last(
+            basis,
+            konfiguration.material.dichte_t_mm3,
+            system.punkt_hin(fl.achse_punkt_mm),
+            system.richtung_hin(fl.achse_richtung),
+            fl.drehzahl_U_min,
         )
+        for nummer in fliehkraftfaelle(konfiguration):
+            lasten[nummer] = lasten.get(nummer, 0.0) + drehlast
 
     bolzen = any(g.ist_bolzenlager for g in konfiguration.lager)
     if not gesperrt and not getattr(konfiguration, "federn", ()) and not bolzen:
@@ -1152,7 +1142,6 @@ def nachweis_am_netz(
         return Netznachweis(grund=str(fehler))
 
     c = steifigkeit(aufgabe.material.steifigkeit)
-    gewichte = {k.lastfall: 1.0 for k in konfiguration.kraefte}
     namen = {n: lastfallname(konfiguration, n) for n in lasten}
     je_lastfall: list[tuple[str, float]] = []
 
@@ -1214,7 +1203,7 @@ def nachweis_am_netz(
                 else f", {ergebnis.iterationen} Iterationen, Restresiduum {ergebnis.residuum:.1e}"
             )
             sag(f"  Lastfall {namen[nummer]}: Löser {ergebnis.loeser}{zusatz}")
-            nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
+            nachgiebigkeit += ergebnis.nachgiebigkeit  # alle Gewichte sind 1 (Konzept)
 
             # Spannung an den Ecken (P2: Dehnung im Element linear, also exakt); ihr Mittel ist
             # der Wert in der Elementmitte, den die Spannungsansicht zeigt (Test in

@@ -196,7 +196,14 @@ class TestSpeichernMitNeuerLage:
 
         fenster._neue.append(("lager", "unten", ebene([0, 0, 0], [0, 0, -1]), None))
         fenster._neue.append(
-            ("kraft", "oben", ebene([0, 0, 10], [0, 0, 1]), (50.0, np.array([0.0, 0.0, -1.0])), 1)
+            (
+                "kraft",
+                "oben",
+                ebene([0, 0, 10], [0, 0, 1]),
+                (50.0, np.array([0.0, 0.0, -1.0])),
+                1,
+                None,
+            )
         )
         fenster._lage_menue_auffrischen()
 

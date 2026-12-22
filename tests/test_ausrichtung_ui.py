@@ -141,9 +141,14 @@ def _konfiguration(lagen: int, lager: int = 1, kraefte: int = 1, federn: int = 0
     return SimpleNamespace(
         bettflaechen=tuple(SimpleNamespace(name=f"Bauteillage {i + 1}") for i in range(lagen)),
         lager=tuple(range(lager)),
-        kraefte=tuple(range(kraefte)),
+        kraefte=tuple(
+            SimpleNamespace(lastfall=1, masse_g=None, gegenanteil=None) for _ in range(kraefte)
+        ),
         federn=tuple(range(federn)),
         modus="fdm",
+        beschleunigungen=(),
+        schwerkraft=None,
+        fliehkraft=None,
     )
 
 

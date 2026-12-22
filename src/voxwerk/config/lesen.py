@@ -21,7 +21,6 @@ auf `gleichmaessig`.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -53,6 +52,7 @@ from voxwerk.core.problem import (
     rechenhinweis,
     wirksamer_mindestdurchmesser,
 )
+from voxwerk.fem.lasten import ERDBESCHLEUNIGUNG_M_S2
 from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.geometry_in.auswahl import (
     Auswahl,
@@ -74,6 +74,9 @@ from voxwerk.geometry_in.laden import (
 from voxwerk.material import Werkstoffprofil
 
 BEKANNTE_VERSIONEN = (1, 2)
+
+ALLE_LASTFAELLE = 0
+"""Lastfall einer Schwerkraft mit `lastfall: alle` und jeder Punktmasse: Sie gelten überall."""
 MODI = ("fdm", "isotrop")
 """Die Betriebsarten (isotroper Modus, 15.11.2026). `version: 1` kennt nur `fdm` und hat das Feld
 `modus` nicht; `version: 2` verlangt es ausdrücklich."""
@@ -90,12 +93,16 @@ FELDER_OBEN = (
     "federn",
     "symmetrie",
     "kraefte",
+    "punktmassen",
     "geschuetzt",
+    "beschleunigungen",
     "schwerkraft",
     "fliehkraft",
     "experte",
 )
 FELDER_SCHWERKRAFT = ("lastfall", "richtung", "beschleunigung_m_s2")
+FELDER_PUNKTMASSE = ("name", "masse_g", "schwerpunkt_mm", "auswahl")
+FELDER_BESCHLEUNIGUNG = ("name", "lastfall", "richtung", "wert_g", "gegenanteil")
 FELDER_FLIEHKRAFT = ("lastfall", "achse_punkt_mm", "achse_richtung", "drehzahl_U_min")
 FELDER_BAURAUM = ("datei", "einheit")
 FELDER_DRUCK = (
@@ -613,6 +620,10 @@ class KraftAngabe:
     gegenanteil: float | None = None
     """Die Last wirkt auch umgekehrt, mit diesem Anteil ihrer Größe (1: gleich groß). Daraus
     entsteht ein eigener Lastfall (`wirkende_kraefte`); `None`: nur in die angegebene Richtung."""
+    masse_g: float | None = None
+    """Eine **Punktmasse** statt einer Kraft (Abschnitt `punktmassen`): ihre Masse in Gramm. Dann
+    ist `kraft_N` Null, `angriffspunkt_mm` ihr Schwerpunkt und `lastfall` `ALLE_LASTFAELLE`; die
+    Kraft folgt je Lastfall aus der Beschleunigung (`wirkende_kraefte`)."""
 
     @property
     def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
@@ -620,28 +631,106 @@ class KraftAngabe:
         return (self.auswahl, *self.weitere_auswahlen)
 
 
+def lastfallnummern(konfiguration) -> tuple[int, ...]:
+    """Die angelegten Lastfälle, aufsteigend, ohne die Gegenlastfälle.
+
+    Ein Lastfall entsteht aus einer Kraft oder einer Beschleunigung. Trägt das Bauteil eine
+    Punktmasse, genügt auch die Schwerkraft oder Fliehkraft mit ihrer Nummer; gilt die Schwerkraft
+    für alle Lastfälle und gibt es sonst keinen, ist es Lastfall 1.
+    """
+    kraefte = konfiguration.kraefte
+    nummern = {k.lastfall for k in kraefte if getattr(k, "masse_g", None) is None}
+    nummern |= {b.lastfall for b in getattr(konfiguration, "beschleunigungen", ())}
+    if any(getattr(k, "masse_g", None) is not None for k in kraefte):
+        sw = konfiguration.schwerkraft
+        fl = getattr(konfiguration, "fliehkraft", None)
+        nummern |= {e.lastfall for e in (sw, fl) if e is not None and e.lastfall != ALLE_LASTFAELLE}
+        if not nummern and sw is not None:
+            nummern = {1}
+    return tuple(sorted(nummern))
+
+
 def gegenlastfaelle(konfiguration) -> dict[int, int]:
     """Je Lastfall mit einer Last in beide Richtungen die Nummer seines Gegenlastfalls.
 
     Die Gegenlastfälle stehen hinter den angelegten; deren Nummern ändern sich nicht.
     """
-    betroffen = sorted(
-        {k.lastfall for k in konfiguration.kraefte if getattr(k, "gegenanteil", None) is not None}
-    )
-    anfang = max((k.lastfall for k in konfiguration.kraefte), default=0) + 1
+    lasten = (*konfiguration.kraefte, *getattr(konfiguration, "beschleunigungen", ()))
+    betroffen = sorted({k.lastfall for k in lasten if getattr(k, "gegenanteil", None) is not None})
+    anfang = max(lastfallnummern(konfiguration), default=0) + 1
     return {nummer: anfang + i for i, nummer in enumerate(betroffen)}
+
+
+def beschleunigungen_je_lastfall(konfiguration) -> dict[int, tuple[np.ndarray, float]]:
+    """Je Lastfall (auch Gegenlastfall) Richtung (CAD, normiert) und Größe in m/s².
+
+    Die Summe aus Schwerkraft und allen Beschleunigungen, die in dem Lastfall wirken; im
+    Gegenlastfall mit umgekehrten Beschleunigungen, soweit sie `gegenanteil` haben. Ein Lastfall
+    ohne Beschleunigung oder mit Summe null fehlt.
+    """
+    sw = konfiguration.schwerkraft
+    eintraege = getattr(konfiguration, "beschleunigungen", ())
+    gegen = gegenlastfaelle(konfiguration)
+    ergebnis: dict[int, tuple[np.ndarray, float]] = {}
+    for nummer in lastfallnummern(konfiguration):
+        fest = sw is not None and sw.lastfall in (nummer, ALLE_LASTFAELLE)
+        hier = [b for b in eintraege if b.lastfall == nummer]
+        if not fest and not hier:
+            continue
+        for ziel, zurueck in (
+            (nummer, False),
+            *([(gegen[nummer], True)] if nummer in gegen else []),
+        ):
+            if not hier:
+                ergebnis[ziel] = (sw.richtung, sw.beschleunigung_m_s2)
+                continue
+            teile = [np.asarray(sw.richtung) * sw.beschleunigung_m_s2] if fest else []
+            for b in hier:
+                faktor = -b.gegenanteil if zurueck and b.gegenanteil is not None else 1.0
+                teile.append(faktor * b.wert_g * ERDBESCHLEUNIGUNG_M_S2 * np.asarray(b.richtung))
+            summe = np.sum(teile, axis=0)
+            groesse = float(np.linalg.norm(summe))
+            if groesse > 1e-12 * sum(float(np.linalg.norm(t)) for t in teile):
+                ergebnis[ziel] = (summe / groesse + 0.0, groesse)
+    return ergebnis
+
+
+def fliehkraftfaelle(konfiguration) -> tuple[int, ...]:
+    """Die Lastfälle, in denen die Fliehkraft wirkt: ihr eigener und dessen Gegenlastfall."""
+    fl = getattr(konfiguration, "fliehkraft", None)
+    if fl is None:
+        return ()
+    gegen = gegenlastfaelle(konfiguration)
+    return (fl.lastfall, *([gegen[fl.lastfall]] if fl.lastfall in gegen else []))
+
+
+def _kraft_der_masse(k: KraftAngabe, beschleunigung, fliehkraft) -> np.ndarray:
+    """Die Kraft einer Punktmasse in N: m a, mit Fliehkraft dazu m w² r (r in m, von der Achse)."""
+    assert k.masse_g is not None
+    masse_kg = 1e-3 * float(k.masse_g)
+    kraft = np.zeros(3)
+    if beschleunigung is not None:
+        kraft = kraft + masse_kg * beschleunigung[1] * np.asarray(beschleunigung[0])
+    if fliehkraft is not None:
+        achse = np.asarray(fliehkraft.achse_richtung, dtype=np.float64)
+        arm = np.asarray(k.angriffspunkt_mm) - np.asarray(fliehkraft.achse_punkt_mm)
+        arm = 1e-3 * (arm - (arm @ achse) * achse)
+        kraft = kraft + masse_kg * (2.0 * np.pi * fliehkraft.drehzahl_U_min / 60.0) ** 2 * arm
+    return kraft
 
 
 def wirkende_kraefte(konfiguration) -> tuple[KraftAngabe, ...]:
     """Alle Kräfte, mit denen gerechnet wird: die angelegten, dann die der Gegenlastfälle.
 
     Im Gegenlastfall stehen alle Lasten des ursprünglichen Lastfalls; die mit `gegenanteil` wirken
-    umgekehrt, die anderen unverändert (Konzept, "Lasten in beide Richtungen"). Voxelmodell und
-    Netz nehmen die Lasten von hier, damit beide dieselben Fälle rechnen.
+    umgekehrt, die anderen unverändert (Konzept, "Lasten in beide Richtungen"). Eine Punktmasse
+    wird zu einer Fernkraft in ihrem Schwerpunkt, je Lastfall mit Beschleunigung oder Fliehkraft
+    eine. Voxelmodell und Netz nehmen die Lasten von hier, damit beide dieselben Fälle rechnen.
     """
     gegen = gegenlastfaelle(konfiguration)
+    kraefte = [k for k in konfiguration.kraefte if getattr(k, "masse_g", None) is None]
     dazu = []
-    for k in konfiguration.kraefte:
+    for k in kraefte:
         if k.lastfall not in gegen:
             continue
         neu = replace(k, lastfall=gegen[k.lastfall], gegenanteil=None)
@@ -655,7 +744,52 @@ def wirkende_kraefte(konfiguration) -> tuple[KraftAngabe, ...]:
                 torsion_Nmm=None if k.torsion_Nmm is None else f * k.torsion_Nmm,
             )
         dazu.append(neu)
-    return (*konfiguration.kraefte, *dazu)
+
+    massen = [k for k in konfiguration.kraefte if getattr(k, "masse_g", None) is not None]
+    if massen:
+        a = beschleunigungen_je_lastfall(konfiguration)
+        drehend = fliehkraftfaelle(konfiguration)
+        for k in massen:
+            for nummer in sorted({*a, *drehend}):
+                kraft = _kraft_der_masse(
+                    k, a.get(nummer), konfiguration.fliehkraft if nummer in drehend else None
+                )
+                if np.any(kraft):
+                    dazu.append(replace(k, lastfall=nummer, kraft_N=kraft, masse_g=None))
+    return (*kraefte, *dazu)
+
+
+def lastfehler(konfiguration) -> str | None:
+    """Warum sich die Lasten so nicht rechnen lassen, als deutscher Satz; `None`: alles da.
+
+    Geprüft wird, was erst im Zusammenspiel auffällt: eine Punktmasse ohne Beschleunigung, ein
+    Lastfall ohne Last an einer Fläche und einer, in dem sich alles aufhebt.
+    """
+    massen = [k.name for k in konfiguration.kraefte if k.masse_g is not None]
+    faelle = lastfallnummern(konfiguration)
+    allgemeine = (konfiguration.schwerkraft, konfiguration.fliehkraft)
+    if massen and not konfiguration.beschleunigungen and allgemeine == (None, None):
+        return (
+            f"Die Punktmasse '{massen[0]}' hat keine Wirkung: Es gibt weder Beschleunigung noch "
+            "Schwerkraft noch Fliehkraft. Lege eine Beschleunigung oder die Schwerkraft an."
+        )
+    mit_kraft = {k.lastfall for k in konfiguration.kraefte if k.masse_g is None}
+    mit_last = {k.lastfall for k in wirkende_kraefte(konfiguration)}
+    for nummer in (*faelle, *gegenlastfaelle(konfiguration).values()):
+        if nummer in mit_last:
+            continue
+        name = lastfallname(konfiguration, nummer)
+        if massen and nummer not in mit_kraft:
+            return (
+                f"Im Lastfall {name} heben sich Schwerkraft und Beschleunigungen auf; an den "
+                "Punktmassen wirkt keine Kraft. Ändere eine Beschleunigung oder entferne sie."
+            )
+        return (
+            f"Im Lastfall {name} steht weder eine Kraft noch eine Punktmasse. Das Gewicht des "
+            "Bauteils allein genügt nicht: Es verschwindet mit dem Material, und die Optimierung "
+            "hätte keine Aufgabe. Lege eine Kraft oder eine Punktmasse an."
+        )
+    return None
 
 
 def lastfallname(konfiguration, nummer: int) -> str:
@@ -703,9 +837,24 @@ class SchwerkraftAngabe:
     """Eigengewicht als Last eines Lastfalls (Abschnitt `schwerkraft`)."""
 
     lastfall: int
+    """Eine Nummer oder `ALLE_LASTFAELLE`."""
     richtung: np.ndarray
     """Richtung der Beschleunigung in CAD-Koordinaten, normiert (zum Beispiel (0, 0, -1))."""
     beschleunigung_m_s2: float = 9.80665
+
+
+@dataclass(frozen=True)
+class BeschleunigungAngabe:
+    """Eine Beschleunigung auf Bauteil und Punktmassen (Abschnitt `beschleunigungen`)."""
+
+    name: str
+    lastfall: int
+    richtung: np.ndarray
+    """Wohin die Massen gedrückt werden (CAD, normiert), wie bei der Schwerkraft."""
+    wert_g: float
+    """Größe in g (1 g = 9,80665 m/s²)."""
+    gegenanteil: float | None = None
+    """Wirkt auch umgekehrt, mit diesem Anteil (wie `KraftAngabe.gegenanteil`)."""
 
 
 @dataclass(frozen=True)
@@ -745,6 +894,7 @@ class Konfiguration:
     experte: dict[str, Any] = field(default_factory=dict)
     schwerkraft: SchwerkraftAngabe | None = None
     fliehkraft: FliehkraftAngabe | None = None
+    beschleunigungen: tuple[BeschleunigungAngabe, ...] = ()
     federn: tuple[FederAngabe, ...] = ()
     symmetrie: tuple[SymmetrieAngabe, ...] = ()
     warnungen: tuple[str, ...] = ()
@@ -771,7 +921,7 @@ class Konfiguration:
     @property
     def lastfaelle(self) -> tuple[int, ...]:
         """Die angelegten Lastfallnummern, aufsteigend (ohne die Gegenlastfälle)."""
-        return tuple(sorted({k.lastfall for k in self.kraefte}))
+        return lastfallnummern(self)
 
     def gewaehlte_bettflaeche(self) -> Bettflaeche | None:
         """Die festgelegte Bettflaeche, oder None bei Kurzsimulation und im isotropen Modus."""
@@ -963,8 +1113,91 @@ def _lies_ziel(daten: dict[str, Any], wo: str) -> ZielAngabe:
     return angabe
 
 
+def _hat_lastfall(nummer: int, kraefte, beschleunigungen) -> bool:
+    """Ob es den Lastfall gibt; mit einer Punktmasse legt ihn auch Schwer- oder Fliehkraft an."""
+    return any(k.masse_g is not None or k.lastfall == nummer for k in kraefte) or any(
+        b.lastfall == nummer for b in beschleunigungen
+    )
+
+
+def _lies_gegenanteil(eintrag: dict[str, Any], stelle: str) -> float | None:
+    if "gegenanteil" not in eintrag:
+        return None
+    gegenanteil = zahl(eintrag, "gegenanteil", stelle)
+    assert gegenanteil is not None
+    if not gegenanteil > 0.0:
+        raise ValueError(
+            f"Das Feld 'gegenanteil' in {stelle} muss größer als null sein, angegeben ist "
+            f"{gegenanteil:g}. Es nennt die Größe der Last in Gegenrichtung als Anteil "
+            "(1 heißt gleich groß); wirkt sie nur in eine Richtung, das Feld weglassen."
+        )
+    return gegenanteil
+
+
+def _lies_punktmassen(daten: dict[str, Any], wo: str) -> tuple[KraftAngabe, ...]:
+    """Der Abschnitt `punktmassen`; fehlt er, gibt es keine. Alle vier Felder sind Pflicht."""
+    massen = []
+    for i, eintrag in enumerate(daten.get("punktmassen") or []):
+        stelle = f"{wo}, Punktmasse {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_PUNKTMASSE, stelle)
+        name = name_von(eintrag, stelle)
+        auswahlen = _lies_auswahlen(eintrag, stelle, name, "Punktmasse")
+        massen.append(
+            KraftAngabe(
+                name=name,
+                lastfall=ALLE_LASTFAELLE,
+                auswahl=auswahlen[0],
+                weitere_auswahlen=auswahlen[1:],
+                kraft_N=np.zeros(3),
+                moment_Nmm=np.zeros(3),
+                angriffspunkt_mm=vektor(eintrag, "schwerpunkt_mm", stelle),
+                masse_g=positive_zahl(eintrag, "masse_g", stelle),
+            )
+        )
+    return tuple(massen)
+
+
+def _lies_beschleunigungen(daten: dict[str, Any], wo: str) -> tuple[BeschleunigungAngabe, ...]:
+    """Der Abschnitt `beschleunigungen`; fehlt er, gibt es keine."""
+    ergebnis = []
+    for i, eintrag in enumerate(daten.get("beschleunigungen") or []):
+        stelle = f"{wo}, Beschleunigung {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_BESCHLEUNIGUNG, stelle)
+        nummer = eintrag.get("lastfall")
+        if isinstance(nummer, bool) or not isinstance(nummer, int) or nummer < 1:
+            raise ValueError(
+                f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 sein, angegeben ist "
+                f"{nummer!r}."
+            )
+        richtung = vektor(eintrag, "richtung", stelle)
+        laenge = float(np.linalg.norm(richtung))
+        if not laenge > 0.0:
+            raise ValueError(
+                f"Die 'richtung' in {stelle} darf nicht null sein; sie sagt, wohin die Massen "
+                "gedrückt werden, zum Beispiel [0, 0, -1]."
+            )
+        ergebnis.append(
+            BeschleunigungAngabe(
+                name=name_von(eintrag, stelle),
+                lastfall=nummer,
+                richtung=richtung / laenge,
+                wert_g=positive_zahl(eintrag, "wert_g", stelle),
+                gegenanteil=_lies_gegenanteil(eintrag, stelle),
+            )
+        )
+    pruefe_namen_eindeutig([b.name for b in ergebnis], f"{wo}, 'beschleunigungen'")
+    return tuple(ergebnis)
+
+
 def _lies_schwerkraft(
-    daten: dict[str, Any], wo: str, kraefte: tuple[KraftAngabe, ...]
+    daten: dict[str, Any],
+    wo: str,
+    kraefte: tuple[KraftAngabe, ...],
+    beschleunigungen: tuple[BeschleunigungAngabe, ...] = (),
 ) -> SchwerkraftAngabe | None:
     """Der Abschnitt `schwerkraft`: Lastfall und Richtung sind Pflicht, die Beschleunigung nicht.
 
@@ -977,10 +1210,12 @@ def _lies_schwerkraft(
     roh = abschnitt(daten, "schwerkraft", wo)
     pruefe_felder(roh, FELDER_SCHWERKRAFT, stelle)
     nummer = roh.get("lastfall")
-    if isinstance(nummer, bool) or not isinstance(nummer, int) or nummer < 1:
+    if nummer == "alle":
+        nummer = ALLE_LASTFAELLE
+    elif isinstance(nummer, bool) or not isinstance(nummer, int) or nummer < 1:
         raise ValueError(
-            f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 sein, angegeben ist "
-            f"{nummer!r}."
+            f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 oder 'alle' sein, "
+            f"angegeben ist {nummer!r}."
         )
     richtung = vektor(roh, "richtung", stelle)
     laenge = float(np.linalg.norm(richtung))
@@ -997,7 +1232,7 @@ def _lies_schwerkraft(
                 f"Die 'beschleunigung_m_s2' in {stelle} muss positiv sein, angegeben ist "
                 f"{beschleunigung}."
             )
-    if nummer not in {k.lastfall for k in kraefte}:
+    if nummer != ALLE_LASTFAELLE and not _hat_lastfall(nummer, kraefte, beschleunigungen):
         raise ValueError(
             f"Die Schwerkraft in {stelle} gehört zu Lastfall {nummer}, in dem keine Kraft "
             "angegeben ist. Lastfälle entstehen aus den Kräften; trage dort eine Kraft für "
@@ -1009,7 +1244,10 @@ def _lies_schwerkraft(
 
 
 def _lies_fliehkraft(
-    daten: dict[str, Any], wo: str, kraefte: tuple[KraftAngabe, ...]
+    daten: dict[str, Any],
+    wo: str,
+    kraefte: tuple[KraftAngabe, ...],
+    beschleunigungen: tuple[BeschleunigungAngabe, ...] = (),
 ) -> FliehkraftAngabe | None:
     """Der Abschnitt `fliehkraft`: Lastfall, Achse (Punkt, Richtung) und Drehzahl sind Pflicht.
 
@@ -1041,7 +1279,7 @@ def _lies_fliehkraft(
             f"Die 'drehzahl_U_min' in {stelle} muss positiv sein (Umdrehungen je Minute), "
             f"angegeben ist {drehzahl}."
         )
-    if nummer not in {k.lastfall for k in kraefte}:
+    if not _hat_lastfall(nummer, kraefte, beschleunigungen):
         raise ValueError(
             f"Die Fliehkraft in {stelle} gehört zu Lastfall {nummer}, in dem keine Kraft "
             "angegeben ist. Lastfälle entstehen aus den Kräften; trage dort eine Kraft für "
@@ -1210,8 +1448,11 @@ def _lies_lasten(
         lager.append(angabe)
     pruefe_namen_eindeutig([x.name for x in lager], f"{wo}, 'lager'")
 
+    massen = _lies_punktmassen(daten, wo)
     kraefte: list[KraftAngabe] = []
-    for i, eintrag in enumerate(liste(daten, "kraefte", wo)):
+    # Mit Punktmassen darf der Abschnitt fehlen; ihre Kraft kommt aus der Beschleunigung.
+    roh_kraefte = [] if massen and "kraefte" not in daten else liste(daten, "kraefte", wo)
+    for i, eintrag in enumerate(roh_kraefte):
         stelle = f"{wo}, Kraft {i + 1}"
         if not isinstance(eintrag, dict):
             raise ValueError(f"{stelle} muss eine Zuordnung sein.")
@@ -1287,15 +1528,6 @@ def _lies_lasten(
                 "verteilt eine Kraft auf eine Bohrungswand; für einen Flächendruck gilt die "
                 "gleichmäßige Verteilung."
             )
-        gegenanteil = None
-        if "gegenanteil" in eintrag:
-            gegenanteil = zahl(eintrag, "gegenanteil", stelle)
-            if not math.isfinite(gegenanteil) or gegenanteil <= 0.0:
-                raise ValueError(
-                    f"Das Feld 'gegenanteil' in {stelle} muss größer als null sein, angegeben ist "
-                    f"{gegenanteil:g}. Es nennt die Größe der Last in Gegenrichtung als Anteil "
-                    "(1 heißt gleich groß); wirkt sie nur in eine Richtung, das Feld weglassen."
-                )
         kraefte.append(
             KraftAngabe(
                 name=name,
@@ -1308,19 +1540,13 @@ def _lies_lasten(
                 torsion_Nmm=torsion,
                 druck_MPa=druck,
                 weitere_auswahlen=auswahlen[1:],
-                gegenanteil=gegenanteil,
+                gegenanteil=_lies_gegenanteil(eintrag, stelle),
             )
         )
+    kraefte.extend(massen)
     if not kraefte:
         raise ValueError(f"In {wo} ist keine Kraft angegeben. Mindestens eine ist nötig.")
     pruefe_namen_eindeutig([x.name for x in kraefte], f"{wo}, 'kraefte'")
-
-    # Konzept: "Lastfaelle sind fortlaufend nummeriert".
-    nummern = sorted({k.lastfall for k in kraefte})
-    if nummern != list(range(1, len(nummern) + 1)):
-        raise ValueError(
-            f"Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, vorhanden sind {nummern}."
-        )
 
     geschuetzt: list[GeschuetztAngabe] = []
     for i, eintrag in enumerate(daten.get("geschuetzt") or []):
@@ -1560,8 +1786,9 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     kraefte = tuple(mit_basis(eintrag) for eintrag in kraefte)
     geschuetzt = tuple(mit_basis(eintrag) for eintrag in geschuetzt)
 
-    schwerkraft = _lies_schwerkraft(daten, wo, kraefte)
-    fliehkraft = _lies_fliehkraft(daten, wo, kraefte)
+    beschleunigungen = _lies_beschleunigungen(daten, wo)
+    schwerkraft = _lies_schwerkraft(daten, wo, kraefte, beschleunigungen)
+    fliehkraft = _lies_fliehkraft(daten, wo, kraefte, beschleunigungen)
 
     if "material" not in daten or not isinstance(daten["material"], str):
         raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")
@@ -1602,7 +1829,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
             f"{', '.join(sorted(EXPERTE_GELESEN))}.",
         )
 
-    return Konfiguration(
+    ergebnis = Konfiguration(
         version=version,
         bauraum_datei=bauraum_datei,
         bauraum_einheit=bauraum_einheit,
@@ -1620,6 +1847,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         experte=experte,
         schwerkraft=schwerkraft,
         fliehkraft=fliehkraft,
+        beschleunigungen=beschleunigungen,
         federn=federn,
         symmetrie=symmetrie,
         warnungen=(*vorgabenwarnungen(drucker, voxelgroesse, bettflaechen), *experte_warnung),
@@ -1628,6 +1856,23 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         marker_einheit=marker_einheit,
         marker_einheit_quelle=marker_einheit_quelle,
     )
+    # Konzept: "Lastfaelle sind fortlaufend nummeriert".
+    nummern = list(ergebnis.lastfaelle)
+    if nummern != list(range(1, len(nummern) + 1)):
+        raise ValueError(
+            f"Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, vorhanden sind {nummern}."
+        )
+    fehler = lastfehler(ergebnis)
+    if fehler is not None:
+        raise ValueError(f"{fehler} (in {wo})")
+    if schwerkraft is not None and schwerkraft.lastfall != ALLE_LASTFAELLE and len(nummern) > 1:
+        if any(k.masse_g is not None for k in kraefte):
+            hinweis = (
+                f"Die Schwerkraft wirkt nur im Lastfall {schwerkraft.lastfall}, in den anderen "
+                "fehlen das Gewicht des Bauteils und der Punktmassen."
+            )
+            ergebnis = replace(ergebnis, warnungen=(*ergebnis.warnungen, hinweis))
+    return ergebnis
 
 
 def finde_materialordner(konfiguration: Path) -> Path:

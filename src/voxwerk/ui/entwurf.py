@@ -46,7 +46,14 @@ from typing import Any
 
 import numpy as np
 
-from voxwerk.config.lesen import KURZSIMULATION, MODELLLAGE, MODI, Konfiguration, ZielAngabe
+from voxwerk.config.lesen import (
+    KURZSIMULATION,
+    MODELLLAGE,
+    MODI,
+    Konfiguration,
+    ZielAngabe,
+    lastfehler,
+)
 from voxwerk.config.material import finde_profil_in_quellen, profilnamen_aus_quellen
 from voxwerk.core.problem import VOXELTEILER, DruckerVorgaben
 from voxwerk.optimize.speichergrenze import groesste_elementzahl, schaetze_speicher
@@ -365,6 +372,8 @@ def was_fehlt(konfiguration: Konfiguration) -> tuple[str, ...]:
             "Es fehlt eine Kraft. Klicke die Fläche an, an der die Last angreift, und "
             "gib ihren Betrag in Newton an."
         )
+    elif (fehler := lastfehler(konfiguration)) is not None:
+        fehlt.append(fehler)
     if konfiguration.modus != "isotrop" and not konfiguration.bettflaechen:
         fehlt.append(
             "Es fehlt die Bauteillage. Wähle im Reiter VORBEREITEN 'Bettfläche' und klicke die "

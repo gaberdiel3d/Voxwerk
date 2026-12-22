@@ -16,7 +16,12 @@ from __future__ import annotations
 import numpy as np
 from PySide6 import QtWidgets
 
-from voxwerk.config.lesen import FliehkraftAngabe, SchwerkraftAngabe
+from voxwerk.config.lesen import (
+    ALLE_LASTFAELLE,
+    BeschleunigungAngabe,
+    FliehkraftAngabe,
+    SchwerkraftAngabe,
+)
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui.lasten import Zeile
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
@@ -120,7 +125,8 @@ class SchwerkraftDialog(QtWidgets.QDialog):
         hinweis = QtWidgets.QLabel(
             uebersetze(
                 "Das Eigengewicht folgt der Materialverteilung im Entwurf: Wo Material entfernt "
-                "wird, sinkt die Gewichtskraft. Die Richtung steht in CAD-Koordinaten."
+                "wird, sinkt die Gewichtskraft. Auf Punktmassen wirkt die Schwerkraft auch; ihr "
+                "Gewicht bleibt gleich. Die Richtung steht in CAD-Koordinaten."
             )
         )
         hinweis.setWordWrap(True)
@@ -133,9 +139,12 @@ class SchwerkraftDialog(QtWidgets.QDialog):
 
         form = QtWidgets.QFormLayout()
         self._lastfall = QtWidgets.QSpinBox()
-        klein, gross = (min(lastfaelle), max(lastfaelle)) if lastfaelle else (1, 1)
-        self._lastfall.setRange(klein, gross)
-        self._lastfall.setValue(klein if schwerkraft is None else int(schwerkraft.lastfall))
+        # Null heißt „alle“ und ist der Vorschlag (Nutzer, 21.12.2026).
+        self._lastfall.setRange(ALLE_LASTFAELLE, max(lastfaelle, default=1))
+        self._lastfall.setSpecialValueText(uebersetze("alle"))
+        self._lastfall.setValue(
+            ALLE_LASTFAELLE if schwerkraft is None else int(schwerkraft.lastfall)
+        )
         form.addRow(uebersetze("Lastfall"), self._lastfall)
 
         richtung = (
@@ -202,6 +211,187 @@ def _felder_folgen(haken: QtWidgets.QCheckBox, felder: list[QtWidgets.QWidget]) 
 
     haken.toggled.connect(setzen)
     setzen(haken.isChecked())
+
+
+class BeschleunigungDialog(QtWidgets.QDialog):
+    """Eine Beschleunigung: Name, Größe, Lastfall, Richtung und ob sie auch zurück wirkt.
+
+    `lastfaelle` ist die höchste Nummer der übrigen Lasten; eins mehr legt einen neuen Lastfall an.
+    """
+
+    def __init__(
+        self,
+        angabe: BeschleunigungAngabe | None,
+        lastfaelle: int,
+        eltern=None,
+        vorschlag: str = "beschleunigung1",
+    ) -> None:
+        super().__init__(eltern)
+        self.setWindowTitle(
+            uebersetze("Beschleunigung" if angabe is None else "Beschleunigung bearbeiten")
+        )
+        anordnung = QtWidgets.QVBoxLayout(self)
+        hinweis = QtWidgets.QLabel(
+            uebersetze(
+                "Sie wirkt auf das Bauteil und auf alle Punktmassen. Die Richtung sagt, wohin die "
+                "Massen gedrückt werden: Steigt eine Drohne nach oben, drücken sie nach unten."
+            )
+        )
+        hinweis.setWordWrap(True)
+        hinweis.setProperty("rolle", "hinweis")
+        anordnung.addWidget(hinweis)
+        form = QtWidgets.QFormLayout()
+
+        self._name = QtWidgets.QLineEdit(vorschlag if angabe is None else angabe.name)
+        form.addRow(uebersetze("Name"), self._name)
+
+        # Ungerundet gemerkt; die Felder zeigen nur ihre Stellen.
+        self._wert_g = 0.0 if angabe is None else float(angabe.wert_g)
+        gegen = None if angabe is None else angabe.gegenanteil
+        self._gegenanteil = 1.0 if gegen is None else float(gegen)
+        self._einheit = QtWidgets.QComboBox()
+        self._einheit.addItem("g", 1.0)
+        self._einheit.addItem("m/s²", NORMFALL_M_S2)
+        self._wert = self._zahlenfeld(
+            uebersetze(
+                "Wie stark beschleunigt wird. 1 g ist so viel wie die normale Schwerkraft. Die "
+                "Schwerkraft selbst ist hier nicht enthalten; sie hat einen eigenen Knopf."
+            )
+        )
+        form.addRow(uebersetze("Größe"), _nebeneinander(self._wert, self._einheit))
+
+        self._lastfall = QtWidgets.QSpinBox()
+        self._lastfall.setRange(1, max(lastfaelle + 1, 1 if angabe is None else angabe.lastfall))
+        self._lastfall.setValue(max(lastfaelle, 1) if angabe is None else int(angabe.lastfall))
+        self._lastfall.setToolTip(
+            uebersetze(
+                "Lasten mit derselben Nummer wirken gleichzeitig. Eine andere Nummer ist ein "
+                "eigener Fall, zum Beispiel eine Kraft von der Seite; das Bauteil muss "
+                "jeden Fall für sich aushalten."
+            )
+        )
+        form.addRow(uebersetze("Lastfall"), self._lastfall)
+
+        richtung = (0.0, 0.0, -1.0) if angabe is None else tuple(angabe.richtung)
+        self._richtung: list[QtWidgets.QDoubleSpinBox] = []
+        for achse, wert in zip(ACHSEN, richtung, strict=True):
+            kasten = QtWidgets.QDoubleSpinBox()
+            kasten.setRange(-1e6, 1e6)
+            kasten.setDecimals(4)
+            kasten.setKeyboardTracking(False)
+            kasten.setValue(float(wert))
+            kasten.setToolTip(uebersetze("Wohin die Massen gedrückt werden (CAD-Koordinaten)."))
+            self._richtung.append(kasten)
+            form.addRow(f"{uebersetze('Richtung')} {achse}", kasten)
+
+        self._gegen = QtWidgets.QCheckBox(uebersetze("wirkt in beide Richtungen"))
+        self._gegen.setToolTip(
+            uebersetze(
+                "Die umgekehrte Beschleunigung wird ein eigener Fall; das Bauteil muss beide "
+                "aushalten. Die Schwerkraft wird dabei nicht umgekehrt."
+            )
+        )
+        form.addRow("", self._gegen)
+        self._gegenwert = self._zahlenfeld(
+            uebersetze("Wie groß die Beschleunigung in Gegenrichtung ist.")
+        )
+        self._gegenprozent = QtWidgets.QDoubleSpinBox()
+        self._gegenprozent.setRange(0.0, 1e6)
+        self._gegenprozent.setDecimals(1)
+        self._gegenprozent.setSuffix(" %")
+        self._gegenprozent.setKeyboardTracking(False)
+        zeile = _nebeneinander(self._gegenwert, self._gegenprozent)
+        form.addRow(uebersetze("Gegenrichtung"), zeile)
+        self._gegen.setChecked(gegen is not None)
+        form.setRowVisible(zeile, gegen is not None)
+        self._gegen.toggled.connect(lambda an: form.setRowVisible(zeile, an))
+        anordnung.addLayout(form)
+
+        self._zeige()
+        self._einheit.currentIndexChanged.connect(self._zeige)
+        self._wert.valueChanged.connect(self._wert_getippt)
+        self._gegenwert.valueChanged.connect(self._gegenwert_getippt)
+        self._gegenprozent.valueChanged.connect(self._gegenprozent_getippt)
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self._annehmen)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    @staticmethod
+    def _zahlenfeld(hinweis: str) -> QtWidgets.QDoubleSpinBox:
+        feld = QtWidgets.QDoubleSpinBox()
+        feld.setRange(0.0, 1e7)
+        feld.setDecimals(3)
+        feld.setKeyboardTracking(False)
+        feld.setToolTip(hinweis)
+        return feld
+
+    def _zeige(self, *_nummer) -> None:
+        faktor = float(self._einheit.currentData())
+        self._gegenwert.setEnabled(self._wert_g > 0.0)
+        for feld, wert in (
+            (self._wert, self._wert_g * faktor),
+            (self._gegenwert, self._wert_g * self._gegenanteil * faktor),
+            (self._gegenprozent, 100.0 * self._gegenanteil),
+        ):
+            feld.blockSignals(True)
+            feld.setValue(wert)
+            feld.blockSignals(False)
+
+    def _wert_getippt(self, wert: float) -> None:
+        self._wert_g = float(wert) / float(self._einheit.currentData())
+        self._zeige()
+
+    def _gegenwert_getippt(self, wert: float) -> None:
+        if self._wert_g > 0.0:
+            self._gegenanteil = float(wert) / float(self._einheit.currentData()) / self._wert_g
+        self._zeige()
+
+    def _gegenprozent_getippt(self, prozent: float) -> None:
+        self._gegenanteil = float(prozent) / 100.0
+        self._zeige()
+
+    def _annehmen(self) -> None:
+        """Was fehlt, wird gleich gesagt; der Dialog bleibt dabei offen."""
+        fehler = None
+        if not self._name.text().strip():
+            fehler = "Die Beschleunigung braucht einen Namen."
+        elif self._wert_g <= 0.0:
+            fehler = "Die Beschleunigung muss größer als null sein."
+        elif not any(k.value() for k in self._richtung):
+            fehler = "Die Richtung der Beschleunigung darf nicht null sein."
+        elif self._gegen.isChecked() and self._gegenanteil <= 0.0:
+            fehler = "Die Größe in Gegenrichtung muss größer als null sein."
+        if fehler is not None:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Beschleunigung"), uebersetze(fehler))
+            return
+        self.accept()
+
+    def ergebnis(self) -> BeschleunigungAngabe:
+        """Die Angabe der Maske; geprüft wird sie in `ui/lasten.mit_beschleunigung`."""
+        return BeschleunigungAngabe(
+            name=self._name.text().strip(),
+            lastfall=int(self._lastfall.value()),
+            richtung=np.array([k.value() for k in self._richtung], dtype=float),
+            wert_g=self._wert_g,
+            gegenanteil=self._gegenanteil if self._gegen.isChecked() else None,
+        )
+
+
+def _nebeneinander(*felder: QtWidgets.QWidget) -> QtWidgets.QWidget:
+    zeile = QtWidgets.QWidget()
+    reihe = QtWidgets.QHBoxLayout(zeile)
+    reihe.setContentsMargins(0, 0, 0, 0)
+    for feld in felder:
+        reihe.addWidget(feld)
+    return zeile
 
 
 class FliehkraftDialog(QtWidgets.QDialog):

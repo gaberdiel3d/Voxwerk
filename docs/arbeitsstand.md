@@ -14371,3 +14371,41 @@ war über der markierten Fläche kaum zu sehen (Rot auf Rot) und ist dort jetzt 
 **3. Optimierung.** Nur die Wiederverwendung der Lösung oben; keine Vergleichszahl ohne sie gemessen.
 **4. Richtigkeit.** Betroffene Tests grün, neu `tests/test_gegenrichtung.py`; ruff check und format sauber. Volle Suite
 nicht gelaufen. Handtest des Nutzers bestanden.
+
+### Punktmassen und Beschleunigung in g (21.12.2026)
+
+Wunsch des Nutzers (Drohnen, Flugzeuge), Vorschlag `docs/vorschlag_punktmassen.md` mit beiden Empfehlungen freigegeben,
+Regel im Konzept („Punktmassen und Beschleunigung“). Neu: Knopf „Punktmasse“ (direkte Einwirkung: Masse, Schwerpunkt,
+bei ebenen Flächen „Abstand zur Fläche“) und Knopf „Beschleunigung“ (allgemein: g oder m/s², Richtung = wohin die
+Massen gedrückt werden, Lastfall, beide Richtungen). Schwerkraft schlägt für neue Projekte „alle“ Lastfälle vor. Im
+Bild eine Kugel am Schwerpunkt mit Linie zur Fläche und ein Pfeil je Beschleunigung vor dem Bauteil. Projektübersicht,
+Liste, Eigenschaften, Kurzbericht und Englisch kennen beides. YAML: `punktmassen`, `beschleunigungen`, `lastfall: alle`.
+
+**1. Analyse.** *Gemessen* am Motorhalter (117 x 34 x 14 mm, 60 g Motor 20 mm über der Platte, an vier M3-Löchern;
+Kante 1 mm, 40 %), Knopfdruck bis Ergebnis über `voxwerk rechne`:
+
+| Fall | Dauer | Zeit je Iteration |
+|---|---|---|
+| Ersatzkraft 5,88 N am Schwerpunkt (ein Lastfall) | 86 s | etwa 0,3 s |
+| Punktmasse, 10 g mit 50 % zurück, Schwerkraft in allen Lastfällen | 116 s | etwa 0,4 s |
+
+Der zweite Fall hat zwei Lastfälle, und wegen der Schwerkraft ist die Gegenrichtung kein Vielfaches; er braucht eine
+Lösung mehr. Kurzbericht: „motor: Punktmasse 60 g“, „abfangen (Lastfall 1): Beschleunigung 10 g, in Gegenrichtung
+50 %“, „Schwerkraft (alle Lastfälle)“. Summen, Momente, Fernkraft von Hand, Fliehkraft, Gradient und Netzlasten prüfen
+die Tests.
+*Angenommen:* Die Masse ist starr und versteift das Bauteil nicht; die Beschleunigung wird langsam aufgebracht
+(statisch). Drehträgheit und Schwingung fehlen (Schritte 2 und 3).
+*Neuer Befund, nicht aus diesem Paket:* Am Motorhalter ist das Netz nach dem Einsetzen der CAD-Geometrie in allen drei
+Läufen undicht (STEP und STL, mit Ersatzkraft wie mit Punktmasse). Darum fehlt der Nachweis am Netz und das Urteil
+heißt „unvollständig“. Offen, vorgemerkt.
+*Frühere Befunde:* unberührt; alte Projekte ohne die neuen Abschnitte rechnen und speichern wie bisher (Tests).
+
+**2. Aufräumen.** Die Prüfung der Lastfallnummern stand im Fenster und im Leser je für sich; das Fenster nimmt jetzt
+`lastfallnummern` aus dem Leser. Die Kurzfassung der Lasten steht in `projekt.lastzeilen`.
+**3. Optimierung.** Gleicher Beschleunigungsvektor in mehreren Lastfällen teilt sich die Massenmatrix; keine
+Vergleichszahl ohne das gemessen.
+**4. Richtigkeit.** Neu `tests/test_punktmassen.py` und `tests/test_ui_punktmassen.py`; alle Testdateien, die Fenster,
+Konfiguration, Lasten oder Übersetzung berühren, grün: Kern 1.085 + 98 + 34, Fenster 1.723 (vier veraltete Testhilfen
+angepasst, danach 80 erneut grün); ruff check und format sauber.
+Volle Suite nicht gelaufen. Handtest des Nutzers am 22.12.2026 bestanden; dabei zwei Texte ergänzt (Masse verteilt sich
+auf alle Stellen, Schwerkraft wirkt auch auf Punktmassen).

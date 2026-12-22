@@ -65,7 +65,9 @@ REIHENFOLGE = (
     "federn",
     "symmetrie",
     "kraefte",
+    "punktmassen",
     "geschuetzt",
+    "beschleunigungen",
     "schwerkraft",
     "fliehkraft",
     "experte",
@@ -124,6 +126,8 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             Geometriedatei wird dagegen relativ gemacht. Ohne Angabe steht
             nur ihr Dateiname da.
     """
+    from voxwerk.config.lesen import ALLE_LASTFAELLE
+
     bauraum: dict[str, Any] = {"datei": _geometriepfad(konfiguration.bauraum_datei, bezug)}
     if konfiguration.bauraum_einheit is not None:
         bauraum["einheit"] = konfiguration.bauraum_einheit
@@ -148,7 +152,18 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         druck["stuetzmodus"] = d.stuetzmodus
 
     kraefte = []
+    punktmassen = []
     for k in konfiguration.kraefte:
+        if k.masse_g is not None:
+            punktmassen.append(
+                {
+                    "name": k.name,
+                    "masse_g": _zahl(float(k.masse_g)),
+                    "schwerpunkt_mm": _zahl(k.angriffspunkt_mm),
+                    "auswahl": _auswahlen(k),
+                }
+            )
+            continue
         eintrag: dict[str, Any] = {
             "name": k.name,
             "lastfall": int(k.lastfall),
@@ -205,10 +220,14 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             }
             for s in konfiguration.symmetrie
         ]
+    if punktmassen:
+        ergebnis["punktmassen"] = punktmassen
+    if konfiguration.beschleunigungen:
+        ergebnis["beschleunigungen"] = [_beschleunigung(b) for b in konfiguration.beschleunigungen]
     sw = konfiguration.schwerkraft
     if sw is not None:
         eintrag_sw: dict[str, Any] = {
-            "lastfall": int(sw.lastfall),
+            "lastfall": "alle" if sw.lastfall == ALLE_LASTFAELLE else int(sw.lastfall),
             "richtung": _zahl(sw.richtung),
         }
         if sw.beschleunigung_m_s2 != 9.80665:
@@ -223,6 +242,18 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             "drehzahl_U_min": float(fl.drehzahl_U_min),
         }
     return ergebnis
+
+
+def _beschleunigung(b) -> dict[str, Any]:
+    eintrag: dict[str, Any] = {
+        "name": b.name,
+        "lastfall": int(b.lastfall),
+        "richtung": _zahl(b.richtung),
+        "wert_g": _zahl(float(b.wert_g)),
+    }
+    if b.gegenanteil is not None:
+        eintrag["gegenanteil"] = float(b.gegenanteil)
+    return eintrag
 
 
 def _auswahlen(eintrag) -> Any:

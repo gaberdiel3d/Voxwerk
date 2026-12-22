@@ -382,6 +382,10 @@ class LastenDialog(QtWidgets.QDialog):
                     )
                 )
                 self.tabelle.setCellWidget(nummer, spalte, feld)
+        elif zeile.masse_g is not None:
+            # Kein Lastfall und keine Kraft; Masse und Schwerpunkt ändert das Fenster der Fläche.
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, OFFSET, DREHUNG, RICHTUNGEN):
+                self._leer(nummer, spalte)
         elif zeile.ist_kraft:
             self._leer(nummer, OFFSET)
             self._leer(nummer, DREHUNG)
@@ -486,6 +490,7 @@ class LastenDialog(QtWidgets.QDialog):
             len(nummern) == 1
             and 0 <= nummern[0] < len(self._zeilen)
             and self._zeilen[nummern[0]].ist_kraft
+            and self._zeilen[nummern[0]].masse_g is None
         )
 
     def _details_setzen(self, nummer: int, angriffspunkt, moment) -> None:
@@ -500,6 +505,8 @@ class LastenDialog(QtWidgets.QDialog):
         if len(nummern) != 1 or not self._zeilen[nummern[0]].ist_kraft:
             return
         nummer = nummern[0]
+        if self._zeilen[nummer].masse_g is not None:
+            return
         dialog = KraftDetailDialog(self._zeilen[nummer], self, self._einheiten)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             punkt, moment = dialog.ergebnis()
@@ -511,14 +518,17 @@ class LastenDialog(QtWidgets.QDialog):
             text = uebersetze("Schwerkraft ... (aus)")
         else:
             richtung = ", ".join(f"{x:g}" for x in schwerkraft.richtung)
-            lastfall = f"{uebersetze('Lastfall')} {schwerkraft.lastfall}"
+            lastfall = f"{uebersetze('Lastfall')} {schwerkraft.lastfall or uebersetze('alle')}"
             text = f"{uebersetze('Schwerkraft')} ... ({lastfall}, {richtung})"
         self.knopf_schwerkraft.setText(text)
 
+    def _lastfaelle(self) -> list[int]:
+        """Die Lastfälle der Tabelle und der Beschleunigungen."""
+        nummern = {int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall}
+        return sorted(nummern | {b.lastfall for b in self._konfiguration.beschleunigungen})
+
     def _schwerkraft_bearbeiten(self) -> None:
-        lastfaelle = tuple(
-            sorted({int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall})
-        )
+        lastfaelle = tuple(self._lastfaelle())
         dialog = SchwerkraftDialog(self._schwerkraft, lastfaelle, self)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self._schwerkraft_setzen(dialog.ergebnis())
@@ -534,9 +544,7 @@ class LastenDialog(QtWidgets.QDialog):
         self.knopf_fliehkraft.setText(text)
 
     def _fliehkraft_bearbeiten(self) -> None:
-        lastfaelle = tuple(
-            sorted({int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall})
-        )
+        lastfaelle = tuple(self._lastfaelle())
         dialog = FliehkraftDialog(
             self._fliehkraft,
             lastfaelle,
@@ -601,6 +609,8 @@ class LastenDialog(QtWidgets.QDialog):
                         for k in behaelter.findChildren(QtWidgets.QCheckBox)
                         if k.isChecked()
                     )
+                continue
+            if zeile.masse_g is not None:
                 continue
             lastfall = self.tabelle.cellWidget(nummer, 2)
             if lastfall is not None:

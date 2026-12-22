@@ -38,6 +38,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from voxwerk.config.lesen import (
+    ALLE_LASTFAELLE,
+    BeschleunigungAngabe,
     FederAngabe,
     FliehkraftAngabe,
     GeschuetztAngabe,
@@ -95,6 +97,8 @@ class Zeile:
     """Fernkraft: der Punkt (CAD-Koordinaten), an dem die Kraft wirkt; `None` heißt: keiner."""
     gegenanteil: float | None = None
     """Nur bei Kräften: wirkt auch umgekehrt, mit diesem Anteil (`KraftAngabe.gegenanteil`)."""
+    masse_g: float | None = None
+    """Eine Punktmasse statt einer Kraft; ihr Schwerpunkt ist `angriffspunkt_mm`."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei Lagern: die gesperrten Richtungen (CAD)."""
     steifigkeit_N_mm: np.ndarray | None = None
@@ -362,6 +366,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
             druck_MPa=kraft.druck_MPa,
             torsion_Nmm=kraft.torsion_Nmm,
             gegenanteil=kraft.gegenanteil,
+            masse_g=kraft.masse_g,
             angriffspunkt_mm=(
                 None
                 if kraft.angriffspunkt_mm is None
@@ -392,6 +397,8 @@ def unterart_von(zeile: Zeile) -> str | None:
     """
     if not zeile.ist_kraft:
         return zeile.art
+    if zeile.masse_g is not None:
+        return "punktmasse"
     kraft = zeile.kraft_N is not None and bool(np.any(zeile.kraft_N))
     moment = zeile.moment_Nmm is not None and bool(np.any(zeile.moment_Nmm))
     druck, torsion = bool(zeile.druck_MPa), bool(zeile.torsion_Nmm)
@@ -475,10 +482,6 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             )
             continue
 
-        if zeile.lastfall is None or zeile.lastfall < 1:
-            raise ValueError(
-                f"Die Kraft '{name}' braucht einen Lastfall ab 1, angegeben ist {zeile.lastfall}."
-            )
         kraefte.append(_kraft_aus_zeile(zeile, name))
 
     _pruefe_namen([x.name for x in lager] + [x.name for x in federn], "Lager und Federn")
@@ -489,13 +492,6 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
     # Konzept: "Lastfaelle sind fortlaufend nummeriert". Der Leser lehnt
     # eine Luecke ab; sie hier durchzulassen hiesse, eine Datei zu
     # schreiben, die das eigene Programm nicht mehr oeffnet.
-    nummern = sorted({k.lastfall for k in kraefte})
-    if nummern and nummern != list(range(1, len(nummern) + 1)):
-        raise ValueError(
-            f"Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind "
-            f"{nummern}. Es fehlt mindestens eine Nummer dazwischen."
-        )
-
     neu = replace(
         konfiguration,
         lager=tuple(lager),
@@ -504,10 +500,11 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
         kraefte=tuple(kraefte),
         geschuetzt=tuple(zonen),
     )
+    nummern = _pruefe_nummern(neu)
     # Die Schwerkraft gehört zu einem Lastfall mit Kraft; fällt er weg, ist die Datei nicht mehr
     # lesbar. Lieber hier melden als beim Schreiben.
     sw = konfiguration.schwerkraft
-    if sw is not None and sw.lastfall not in nummern:
+    if sw is not None and sw.lastfall not in (ALLE_LASTFAELLE, *nummern):
         raise ValueError(
             f"Die Schwerkraft gehört zu Lastfall {sw.lastfall}, in dem nach dieser Änderung keine "
             "Kraft mehr steht. Ändere zuerst die Schwerkraft (anderer Lastfall oder entfernen)."
@@ -519,6 +516,17 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             "Kraft mehr steht. Ändere zuerst die Fliehkraft (anderer Lastfall oder entfernen)."
         )
     return neu
+
+
+def _pruefe_nummern(konfiguration: Konfiguration) -> list[int]:
+    """Die Lastfälle; eine Lücke in ihrer Nummerierung lehnt auch der Leser ab."""
+    nummern = list(konfiguration.lastfaelle)
+    if nummern != list(range(1, len(nummern) + 1)):
+        raise ValueError(
+            f"Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind "
+            f"{nummern}. Es fehlt mindestens eine Nummer dazwischen."
+        )
+    return nummern
 
 
 def _federwerte(zeile: Zeile, name: str) -> np.ndarray:
@@ -579,6 +587,8 @@ def _richtungen_aus_zeile(zeile: Zeile, name: str) -> tuple[str, ...]:
 
 def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
     """Eine Kraftzeile in eine `KraftAngabe`; dieselben Regeln wie im Leser der Konfiguration."""
+    if zeile.masse_g is not None:
+        return _masse_aus_zeile(zeile, name)
     if zeile.lastfall is None or zeile.lastfall < 1:
         raise ValueError(
             f"Die Kraft '{name}' braucht einen Lastfall ab 1, angegeben ist {zeile.lastfall}."
@@ -662,6 +672,63 @@ def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
     )
 
 
+def _masse_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
+    masse = float(zeile.masse_g or 0.0)
+    if not (math.isfinite(masse) and masse > 0.0):
+        raise ValueError(f"Die Punktmasse '{name}' braucht eine Masse größer als null.")
+    punkt = np.asarray(
+        [] if zeile.angriffspunkt_mm is None else zeile.angriffspunkt_mm, dtype=float
+    )
+    if punkt.shape != (3,) or not np.all(np.isfinite(punkt)):
+        raise ValueError(f"Der Schwerpunkt der Punktmasse '{name}' braucht drei endliche Zahlen.")
+    return replace(zeile.quelle, name=name, masse_g=masse, angriffspunkt_mm=punkt)
+
+
+def _lastfall_ohne_last(konfiguration: Konfiguration, nummer: int) -> bool:
+    """Ob in diesem Lastfall nichts wirkt und es auch keine Punktmasse gibt, die er belastet."""
+    return nummer not in konfiguration.lastfaelle and not any(
+        k.masse_g is not None for k in konfiguration.kraefte
+    )
+
+
+def mit_beschleunigung(
+    konfiguration: Konfiguration, alt: str | None, neu: BeschleunigungAngabe | None
+) -> Konfiguration:
+    """Dieselbe Konfiguration mit einer neuen, geänderten oder entfernten Beschleunigung.
+
+    Args:
+        alt: Name der Beschleunigung, die ersetzt oder entfernt wird; `None`: eine neue.
+        neu: Die Angabe; `None`: entfernen.
+
+    Raises:
+        ValueError: bei einer Angabe, die der Leser ablehnen würde.
+    """
+    if neu is not None:
+        richtung = np.asarray(neu.richtung, dtype=float)
+        laenge = float(np.linalg.norm(richtung)) if richtung.shape == (3,) else 0.0
+        if not neu.name.strip():
+            raise ValueError("Die Beschleunigung braucht einen Namen.")
+        if not (math.isfinite(laenge) and laenge > 0.0):
+            raise ValueError("Die Richtung der Beschleunigung darf nicht null sein.")
+        if not (math.isfinite(neu.wert_g) and neu.wert_g > 0.0):
+            raise ValueError("Die Beschleunigung muss größer als null sein.")
+        if neu.gegenanteil is not None and not neu.gegenanteil > 0.0:
+            raise ValueError("Die Größe in Gegenrichtung muss größer als null sein.")
+        neu = replace(neu, name=neu.name.strip(), richtung=richtung / laenge)
+    liste = []
+    for b in konfiguration.beschleunigungen:
+        if b.name != alt:
+            liste.append(b)
+        elif neu is not None:
+            liste.append(neu)
+    if alt is None and neu is not None:
+        liste.append(neu)
+    _pruefe_namen([b.name for b in liste], "Beschleunigungen")
+    ergebnis = replace(konfiguration, beschleunigungen=tuple(liste))
+    _pruefe_nummern(ergebnis)
+    return ergebnis
+
+
 def mit_schwerkraft(
     konfiguration: Konfiguration, schwerkraft: SchwerkraftAngabe | None
 ) -> Konfiguration:
@@ -687,7 +754,9 @@ def mit_schwerkraft(
         raise ValueError(
             f"Die Beschleunigung der Schwerkraft muss positiv sein, angegeben ist {g}."
         )
-    if schwerkraft.lastfall not in {k.lastfall for k in konfiguration.kraefte}:
+    if schwerkraft.lastfall != ALLE_LASTFAELLE and _lastfall_ohne_last(
+        konfiguration, schwerkraft.lastfall
+    ):
         raise ValueError(
             f"Die Schwerkraft gehört zu Lastfall {schwerkraft.lastfall}, in dem keine Kraft "
             "angegeben ist. Lastfälle entstehen aus den Kräften; lege dort zuerst eine Kraft an."
@@ -732,7 +801,7 @@ def mit_fliehkraft(
             f"Die Drehzahl der Fliehkraft muss positiv sein (Umdrehungen je Minute), "
             f"angegeben ist {n}."
         )
-    if fliehkraft.lastfall not in {k.lastfall for k in konfiguration.kraefte}:
+    if _lastfall_ohne_last(konfiguration, fliehkraft.lastfall):
         raise ValueError(
             f"Die Fliehkraft gehört zu Lastfall {fliehkraft.lastfall}, in dem keine Kraft "
             "angegeben ist. Lastfälle entstehen aus den Kräften; lege dort zuerst eine Kraft an."

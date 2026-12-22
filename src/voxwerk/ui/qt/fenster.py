@@ -1225,6 +1225,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _markiermodus_torsion(self) -> None:
         self._setze_markierung("kraft", "torsion")
 
+    def _markiermodus_punktmasse(self) -> None:
+        self._setze_markierung("kraft", "punktmasse")
+
     # ----------------------------------------------------------------- #
     # Stellen sammeln (Strg+Klick) und auf allen zugleich festlegen
     # ----------------------------------------------------------------- #
@@ -4136,6 +4139,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 k.geschuetzt,
                 k.bettflaechen,
                 k.symmetrie,
+                k.beschleunigungen,
             ):
                 belegt.update(e.name for e in eintraege)
         n = 1
@@ -4204,7 +4208,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 "oder eine Schraube eine Kraft."
             )
         auswahlen = [s.auswahl for s in stellen]
-        hoechster = max((k.lastfall for k in self.aktuelle_konfiguration().kraefte), default=0)
+        hoechster = max(self.aktuelle_konfiguration().lastfaelle, default=0)
         rahmen = Rahmen(
             lastfall=max(1, hoechster),
             lastfaelle=hoechster,
@@ -4212,6 +4216,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             druckkraft_N_je_MPa=(
                 self._druckkraft_je_MPa(auswahlen) if unterart == "druck" else None
             ),
+            **(self._massenbezug(auswahlen) if unterart == "punktmasse" else {}),
         )
 
         nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen)
@@ -4299,6 +4304,28 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         return float(np.linalg.norm(kraft))
 
+    def _massenbezug(self, auswahlen) -> dict:
+        """Mitte der Flächen und gemeinsame Normale (CAD), auf die sich eine Punktmasse bezieht."""
+        from voxwerk.geometry_in.aufbau import _flaechenauswahl
+        from voxwerk.ui.qt.szene import TREFFERANTEIL, flaechenmitten
+
+        punkte, dreiecke = self._gedrehtes_netz()
+        toleranz = TREFFERANTEIL * self._voxel.value() / SCHIEBER_JE_MM
+        wissen = self._flaechenwissen(punkte, dreiecke)
+        teile = flaechenmitten(self._system, punkte, dreiecke, auswahlen, "?", toleranz, wissen)
+        gewicht = np.array([flaeche for _mitte, flaeche in teile])
+        if not gewicht.size:
+            return {}
+        mitte = np.average([m for m, _ in teile], axis=0, weights=gewicht)
+        bezug = {"flaechenmitte_mm": self._system.punkt_zurueck(mitte)}
+        normalen = [
+            getattr(_flaechenauswahl(a, "?", self._system, "kraft"), "normale", None)
+            for a in auswahlen
+        ]
+        if all(n is not None and np.allclose(n, normalen[0], atol=1e-6) for n in normalen):
+            bezug["normale"] = self._system.richtung_zurueck(np.asarray(normalen[0], dtype=float))
+        return bezug
+
     def _eintraege(self, art: str, stellen: list[Stelle], dialog) -> tuple[list[tuple], Gezeigt]:
         """Was der Markierdialog gerade beschreibt, als Einträge für `_neue`.
 
@@ -4353,6 +4380,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return ("moment", name, auswahlen, dialog.moment_Nmm(), *fall)
         if art == "kraft" and unter == "torsion":
             return ("torsion", name, auswahlen, dialog.torsion_Nmm(), *fall)
+        if art == "kraft" and unter == "punktmasse":
+            return ("punktmasse", name, auswahlen, dialog.punktmasse())
         if art == "lager" and unter == "feder":
             return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
         auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
@@ -4514,6 +4543,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             werte = tuple(float(x) for x in np.asarray(roh, dtype=float))
         elif unterart in ("druck", "torsion"):
             werte = (float((zeile.druck_MPa if unterart == "druck" else zeile.torsion_Nmm) or 0.0),)
+        elif unterart == "punktmasse":
+            werte = (float(zeile.masse_g), *(float(x) for x in zeile.angriffspunkt_mm))
         if unterart == "kraft":
             kraft = np.asarray(zeile.kraft_N, dtype=float)
             betrag = float(np.linalg.norm(kraft))
@@ -4538,11 +4569,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         rahmen = Rahmen(
             lastfall=zeile.lastfall or 1,
             lastfaelle=max(
-                (k.lastfall for k in self.konfiguration.kraefte if k is not zeile.quelle),
+                replace(
+                    self.konfiguration,
+                    kraefte=tuple(k for k in self.konfiguration.kraefte if k is not zeile.quelle),
+                ).lastfaelle,
                 default=0,
             ),
             nur_bohrungen=zeile.ist_bohrungslager,
             druckkraft_N_je_MPa=druckkraft,
+            **(self._massenbezug(auswahlen_von(zeile.quelle)) if unterart == "punktmasse" else {}),
         )
         dialog = MarkierDialog(
             "lager" if wahl.art == "feder" else wahl.art,
@@ -4597,7 +4632,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         neu = {id(zeile): replace(zeile, name=name)}
         unterart = lasten_modul.unterart_von(zeile)
         werte: dict = {}
-        if wahl.art == "kraft":
+        if unterart == "punktmasse":
+            werte["masse_g"], werte["angriffspunkt_mm"] = dialog.punktmasse()
+        elif wahl.art == "kraft":
             werte["lastfall"] = dialog.lastfall()
             werte["gegenanteil"] = dialog.gegenanteil()
         if unterart == "kraft":
@@ -4709,6 +4746,31 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._allgemeine_uebernehmen(dialog, lasten_modul.mit_fliehkraft, "Fliehkraft")
 
+    def _beschleunigung_festlegen(self, name: str | None = None) -> None:
+        """Knopf „Beschleunigung“: eine neue, oder mit `name` eine vorhandene ändern."""
+        from voxwerk.ui.qt.lastdetails import BeschleunigungDialog
+
+        if self.konfiguration is None:
+            self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."), 4000)
+            return
+        self._vorgemerktes_uebernehmen()
+        k = self.konfiguration
+        alt = next((b for b in k.beschleunigungen if b.name == name), None)
+        uebrige = replace(k, beschleunigungen=tuple(b for b in k.beschleunigungen if b is not alt))
+        dialog = BeschleunigungDialog(
+            alt,
+            max(uebrige.lastfaelle, default=0),
+            self,
+            vorschlag=self._freier_name("beschleunigung"),
+        )
+        self._allgemeine_uebernehmen(
+            dialog,
+            lambda konf, neu: lasten_modul.mit_beschleunigung(
+                konf, None if alt is None else alt.name, neu
+            ),
+            "Beschleunigung",
+        )
+
     def _lastfaelle_fuer_allgemeine(self) -> tuple[int, ...] | None:
         """Die Lastfälle, zu denen eine allgemeine Einwirkung gehören kann; `None` nach Meldung.
 
@@ -4719,14 +4781,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."), 4000)
             return None
         self._vorgemerktes_uebernehmen()
-        lastfaelle = tuple(sorted({k.lastfall for k in self.konfiguration.kraefte}))
+        lastfaelle = self.konfiguration.lastfaelle
+        if not lastfaelle and self.konfiguration.kraefte:
+            return (1,)  # nur Punktmassen: Die Einwirkung legt den ersten Lastfall an
         if not lastfaelle:
             QtWidgets.QMessageBox.information(
                 self,
                 uebersetze("Allgemeine Einwirkungen"),
                 uebersetze(
                     "Eine allgemeine Einwirkung wirkt zusammen mit einer direkten. Lege zuerst "
-                    "eine Kraft, einen Druck, ein Moment oder eine Torsion fest."
+                    "eine Kraft, einen Druck, ein Moment, eine Torsion oder eine Punktmasse fest."
                 ),
             )
             return None
@@ -5175,6 +5239,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         unangenehmste Art, Arbeit zu verlieren.
         """
         from voxwerk.config.lesen import (
+            ALLE_LASTFAELLE,
             FederAngabe,
             GeschuetztAngabe,
             KraftAngabe,
@@ -5233,6 +5298,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         druck_MPa=float(eintrag[3]) if art == "druck" else None,
                         torsion_Nmm=float(eintrag[3]) if art == "torsion" else None,
                         gegenanteil=eintrag[5],
+                        weitere_auswahlen=tuple(auswahlen[1:]),
+                    )
+                )
+            elif art == "punktmasse":
+                auswahlen = _als_liste(eintrag[2])
+                masse_g, schwerpunkt = eintrag[3]
+                kraefte.append(
+                    KraftAngabe(
+                        name=eintrag[1],
+                        lastfall=ALLE_LASTFAELLE,
+                        auswahl=auswahlen[0],
+                        kraft_N=np.zeros(3),
+                        moment_Nmm=np.zeros(3),
+                        angriffspunkt_mm=np.asarray(schwerpunkt, dtype=float),
+                        masse_g=float(masse_g),
                         weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )

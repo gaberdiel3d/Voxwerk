@@ -256,7 +256,9 @@ class TestSchwerkraft:
 
         dialog = SchwerkraftDialog(None, lastfaelle=(1, 2))
         try:
-            assert dialog._lastfall.minimum() == 1 and dialog._lastfall.maximum() == 2
+            # Null steht für „alle“ und ist seit 21.12.2026 der Vorschlag.
+            assert dialog._lastfall.minimum() == 0 and dialog._lastfall.maximum() == 2
+            assert dialog._lastfall.value() == 0 and dialog._lastfall.text() == "alle"
         finally:
             dialog.close()
 

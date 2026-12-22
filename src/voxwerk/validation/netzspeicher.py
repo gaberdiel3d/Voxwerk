@@ -146,6 +146,8 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
             tet_version,
         ],
     }
+    # Nur wenn vorhanden: Ohne sie bleibt der Schlüssel der alte und das Original gültig.
+    inhalt.update({n: daten[n] for n in ("punktmassen", "beschleunigungen") if n in daten})
     text = json.dumps(inhalt, sort_keys=True, default=_ser)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
