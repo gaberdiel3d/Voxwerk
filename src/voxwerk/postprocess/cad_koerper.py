@@ -34,7 +34,7 @@ OpenCASCADE (OCP) wird erst in den Funktionen importiert, die es brauchen;
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +44,9 @@ EINRUECKUNG_MM: float = 0.05
 
 SEHNENFEHLER_MM: float = 0.01
 """Linearer Sehnenfehler beim Facettieren der exakten Körper (gemessen: 0,11 % Volumen)."""
+
+LEER_ANTEIL: float = 1e-3
+"""Bis zu diesem Volumenanteil im CAD gilt die Schale hinter einer Innenwand als leer."""
 
 NAHT_TOLERANZ_MM: float = 1e-4
 """Toleranz beim Vernähen des facettierten Körpers."""
@@ -305,6 +308,32 @@ def exakte_zone(cad, form: Zonenform):
     return gemeinsam
 
 
+def in_die_bohrung_verlaengert(
+    cad, form: Zonenform, strecke_mm: float = EINRUECKUNG_MM
+) -> Zonenform | None:
+    """Dieselbe Zone, die Innenwand um `strecke_mm` in die leere Bohrung hinein verlängert.
+
+    Returns:
+        Die Zone, oder ``None``, wenn sie keine Innenwand hat oder dahinter Material des
+        CAD-Körpers liegt; dort würde die Verlängerung Material schützen, das niemand wählte.
+    """
+    if form.art not in ("hohlzylinder", "hohlkegel") or form.innen_mm <= strecke_mm:
+        return None
+    if form.art == "hohlkegel" and form.innen_ende_mm <= strecke_mm:
+        return None
+    weiter = replace(
+        form,
+        innen_mm=form.innen_mm - strecke_mm,
+        innen_ende_mm=form.innen_ende_mm - strecke_mm if form.art == "hohlkegel" else 0.0,
+    )
+    # Die Schale zwischen beiden Wänden für sich: Eine Differenz zweier großer Volumen wäre ungenau.
+    schale = replace(weiter, aussen_mm=form.innen_mm, aussen_ende_mm=form.innen_ende_mm)
+    im_cad = exakte_zone(cad, schale)
+    if im_cad is not None and volumen(im_cad) > LEER_ANTEIL * schale.volumen_mm3():
+        return None
+    return weiter
+
+
 def facettiere(form_ocp, sehnenfehler_mm: float = SEHNENFEHLER_MM):
     """Ein trimesh-Netz aus einer OCP-Form; gemeinsame Kanten sind verschweißt."""
     _ocp()
@@ -562,14 +591,18 @@ def zonen_fuer_netz(cad, formen: list[Zonenform], system, melde=None):
     """Die Netze für den STL-Weg im Druckkoordinatensystem.
 
     Returns:
-        ``(geschuetzt, ausgespart, warnungen)``: `geschuetzt` ist die Vereinigung
-        der exakten Zonen (Zone ∩ CAD) als Netz, `ausgespart` die Vereinigung der
-        eingerückten Zonen. Beides ``None``, wenn keine Zone den Körper trifft.
+        ``(geschuetzt, ausgespart, ersatz, warnungen)``: `geschuetzt` ist die Vereinigung
+        der **ganzen** Zonen als Netz; am CAD beschneidet sie erst der gemeinsame
+        Schnitt (`postprocess/boolean.py`), sonst läge jede CAD-Fläche doppelt da.
+        `ausgespart` ist die Vereinigung der eingerückten Zonen. `ersatz` sind die ganzen
+        Zonen mit verlängerter Innenwand (`in_die_bohrung_verlaengert`), ``None``, wenn es
+        nichts zu verlängern gibt. Alles ``None``, wenn keine Zone den Körper trifft.
     """
     import trimesh
 
     sag = melde if melde is not None else (lambda _t: None)
-    exakt, ausgespart, warnungen = [], [], []
+    ganz, ausgespart, ersatz, warnungen = [], [], [], []
+    verlaengert = False
     for form in formen:
         zone = exakte_zone(cad, form)
         if zone is None:
@@ -578,16 +611,24 @@ def zonen_fuer_netz(cad, formen: list[Zonenform], system, melde=None):
                 "er bleibt im Ergebnis ohne exakten Körper."
             )
             continue
-        exakt.append(system.netz_hin(facettiere(zone)))
+        ganz.append(system.netz_hin(facettiere(zonenkoerper(form))))
+        weiter = in_die_bohrung_verlaengert(cad, form)
+        verlaengert = verlaengert or weiter is not None
+        ersatz.append(
+            ganz[-1] if weiter is None else system.netz_hin(facettiere(zonenkoerper(weiter)))
+        )
         ausgespart.append(system.netz_hin(facettiere(zonenkoerper(eingerueckt(form)))))
         sag(f"  exakter Körper '{form.name}': {volumen(zone):.1f} mm^3")
-    if not exakt:
-        return None, None, warnungen
+    if not ganz:
+        return None, None, None, warnungen
+
+    def vereinigt(teile: list):
+        return trimesh.boolean.union(teile, engine="manifold") if len(teile) > 1 else teile[0]
+
     return (
-        trimesh.boolean.union(exakt, engine="manifold") if len(exakt) > 1 else exakt[0],
-        trimesh.boolean.union(ausgespart, engine="manifold")
-        if len(ausgespart) > 1
-        else ausgespart[0],
+        vereinigt(ganz),
+        vereinigt(ausgespart),
+        vereinigt(ersatz) if verlaengert else None,
         warnungen,
     )
 

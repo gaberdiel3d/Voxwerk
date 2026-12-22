@@ -205,6 +205,7 @@ from voxwerk.postprocess.cad_koerper import (  # noqa: E402
     exportiere_step,
     facettiere,
     facettierter_koerper,
+    in_die_bohrung_verlaengert,
     ist_gueltig,
     lies_step_koerper,
     volumen,
@@ -323,15 +324,90 @@ class TestStlWeg:
     def test_zonen_fuer_netz(self) -> None:
         cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
         formen = [zonenform("h", "hohlzylinder", HOHL)]
-        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(cad, formen, _system())
+        geschuetzt, ausgespart, ersatz, warnungen = zonen_fuer_netz(cad, formen, _system())
         assert geschuetzt.is_watertight and ausgespart.is_watertight
         assert ausgespart.volume < geschuetzt.volume
         assert not warnungen
 
+    @pytest.mark.parametrize("innen_mm", [2.5, 2.6])
+    def test_die_bohrungswand_entsteht_nur_einmal(self, innen_mm) -> None:
+        """Motorhalter (22.12.2026): Die Zone war schon aus dem STEP geschnitten und wurde am
+        zerlegten CAD noch einmal geschnitten. Die Wand lag doppelt da, mit verschiedenen
+        Dreiecken, und das Netz war dort undicht."""
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+        from OCP.gp import gp_Ax2, gp_Dir
+
+        from voxwerk.postprocess.boolean import ist_dicht_nach_stl, setze_cad_wieder_ein
+
+        cad, formen = _kiste_ocp([0, -13, 0], [50, 13, 14]), []
+        for i, (x, y) in enumerate([(8, 7), (8, -7), (30, 0)]):
+            loch = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, 0), gp_Dir(0, 0, 1)), 2.6, 14.0)
+            cad = BRepAlgoAPI_Cut(cad, loch.Shape()).Shape()
+            werte = HOHL | {
+                "mittelpunkt_mm": [x, y, 7],
+                "innen_radius_mm": innen_mm,
+                "aussen_radius_mm": 4.6,
+                "laenge_mm": 14,
+            }
+            formen.append(zonenform(f"r{i}", "hohlzylinder", werte))
+        system = _system()
+        cad_netz = system.netz_hin(facettiere(cad))
+        zonen, ausgespart, ersatz, _ = zonen_fuer_netz(cad, formen, system)
+        # Ein Entwurf, der nur einen Teil füllt und schräg durch die Bohrungen läuft.
+        entwurf = trimesh.creation.box(extents=(60, 9, 9))
+        entwurf.apply_transform(trimesh.transformations.rotation_matrix(0.3, [1, 2, 3]))
+        entwurf.apply_translation(cad_netz.bounds.mean(axis=0))
+        fertig = setze_cad_wieder_ein(
+            entwurf, cad_netz, zonen, ausgespart=ausgespart, geschuetzt_ersatz=ersatz
+        )
+        assert ist_dicht_nach_stl(fertig)
+        # Alles liegt im CAD, und jeder Ring ist bis zur Bohrungswand voll da.
+        assert fertig.difference(cad_netz).volume < 1e-3
+        ringe = zonen.intersection(cad_netz)
+        assert ringe.volume == pytest.approx(3 * np.pi * (4.6**2 - 2.6**2) * 14, rel=0.005)
+        assert ringe.difference(fertig).volume < 1e-3
+
+    def test_die_innenwand_wird_nur_in_eine_leere_bohrung_verlaengert(self) -> None:
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+        from OCP.gp import gp_Ax2, gp_Dir
+
+        loch = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 2.6, 14.0)
+        voll = _kiste_ocp([-10, -10, 0], [10, 10, 14])
+        cad = BRepAlgoAPI_Cut(voll, loch.Shape()).Shape()
+        werte = HOHL | {
+            "mittelpunkt_mm": [0, 0, 7],
+            "innen_radius_mm": 2.6,
+            "aussen_radius_mm": 4.6,
+            "laenge_mm": 14,
+        }
+        form = zonenform("r", "hohlzylinder", werte)
+        weiter = in_die_bohrung_verlaengert(cad, form)
+        assert weiter is not None
+        assert weiter.innen_mm == pytest.approx(2.6 - EINRUECKUNG_MM)
+        assert (weiter.aussen_mm, weiter.laenge_mm) == (4.6, 14)
+        assert in_die_bohrung_verlaengert(voll, form) is None  # dahinter liegt Material
+        kegel = {
+            "mittelpunkt_mm": [0, 0, 7],
+            "achse": [0, 0, 1],
+            "innen_radius_anfang_mm": 1.0,
+            "innen_radius_ende_mm": 2.6,
+            "aussen_radius_anfang_mm": 4.0,
+            "aussen_radius_ende_mm": 5.0,
+            "laenge_mm": 14,
+        }
+        weiter = in_die_bohrung_verlaengert(cad, zonenform("k", "hohlkegel", kegel))
+        assert weiter is not None
+        assert weiter.innen_mm == pytest.approx(1.0 - EINRUECKUNG_MM)
+        assert weiter.innen_ende_mm == pytest.approx(2.6 - EINRUECKUNG_MM)
+        quader = zonenform("q", "quader", {"unten_mm": [0] * 3, "oben_mm": [5] * 3})
+        assert in_die_bohrung_verlaengert(cad, quader) is None
+
     def test_zone_ausserhalb_wird_gemeldet(self) -> None:
         cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
         formen = [zonenform("weit", "quader", {"unten_mm": [100] * 3, "oben_mm": [110] * 3})]
-        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(cad, formen, _system())
+        geschuetzt, ausgespart, ersatz, warnungen = zonen_fuer_netz(cad, formen, _system())
         assert geschuetzt is None and ausgespart is None
         assert any("weit" in w for w in warnungen)
 

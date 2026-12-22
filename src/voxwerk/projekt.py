@@ -993,7 +993,7 @@ def _exakte_zonen(konfiguration, aufbau, melde):
     bleibt es bei den Voxelzonen, und eine Warnung sagt es (Bericht).
 
     Returns:
-        ``((geschuetzt, ausgespart) oder None, Warnungen)``
+        ``((geschuetzt, ausgespart, ersatz) oder None, Warnungen)``
     """
     from voxwerk.postprocess.cad_koerper import (
         formen_aus_konfiguration,
@@ -1019,7 +1019,9 @@ def _exakte_zonen(konfiguration, aufbau, melde):
         return None, voxelzonen
     try:
         cad = lies_step_koerper(konfiguration.bauraum_datei)
-        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(cad, formen, aufbau.system, melde)
+        geschuetzt, ausgespart, ersatz, warnungen = zonen_fuer_netz(
+            cad, formen, aufbau.system, melde
+        )
         warnungen = voxelzonen + list(warnungen)
     except (RuntimeError, ValueError, OSError) as fehler:
         return None, [
@@ -1028,7 +1030,7 @@ def _exakte_zonen(konfiguration, aufbau, melde):
         ]
     if geschuetzt is None:
         return None, warnungen
-    return (geschuetzt, ausgespart), warnungen
+    return (geschuetzt, ausgespart, ersatz), warnungen
 
 
 def _pruefe_frei(ziel: Path) -> None:

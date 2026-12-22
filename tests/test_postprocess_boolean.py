@@ -145,7 +145,7 @@ class TestSetzeCadWiederEin:
 
 
 class TestExakteZonen:
-    """Zonen als Netz aus exakten Koerpern: abgezogen, vereinigt, nicht noch einmal geschnitten."""
+    """Zonen als Netz aus exakten Koerpern: abgezogen, vereinigt, mit dem CAD geschnitten."""
 
     def _zone(self, radius: float) -> trimesh.Trimesh:
         zone = trimesh.creation.cylinder(radius=radius, height=HOEHE, sections=128)
@@ -155,22 +155,11 @@ class TestExakteZonen:
         netz = grobes_ergebnis()
         zone = self._zone(3.5)
         eingerueckt = self._zone(3.45)
-        ergebnis = setze_cad_wieder_ein(
-            netz, cad_koerper(), zone, ausgespart=eingerueckt, geschuetzt_zugeschnitten=True
-        )
+        ergebnis = setze_cad_wieder_ein(netz, cad_koerper(), zone, ausgespart=eingerueckt)
         assert ergebnis.is_watertight
         # Die Zone ist komplett da: Volumen des Ringes im Ergebnis ueber 99,5 Prozent.
         im_ring = trimesh.boolean.intersection([ergebnis, zone], engine="manifold").volume
         assert im_ring / zone.volume > 0.995
-
-    def test_ohne_zuschnitt_wird_die_zone_noch_einmal_geschnitten(self):
-        # Die Voreinstellung bleibt wie vor den exakten Zonen.
-        zone = self._zone(3.5)
-        a = setze_cad_wieder_ein(grobes_ergebnis(), cad_koerper(), zone)
-        b = setze_cad_wieder_ein(
-            grobes_ergebnis(), cad_koerper(), zone, geschuetzt_zugeschnitten=False
-        )
-        assert a.volume == pytest.approx(b.volume, rel=1e-9)
 
     def test_ein_offenes_ausgespartes_netz_wird_gemeldet(self):
         offen = trimesh.creation.box(extents=(1, 1, 1))
@@ -179,6 +168,42 @@ class TestExakteZonen:
             setze_cad_wieder_ein(
                 grobes_ergebnis(), cad_koerper(), self._zone(3.5), ausgespart=offen
             )
+
+
+class TestEinSchnitt:
+    def test_am_cad_wird_nur_einmal_geschnitten(self, monkeypatch):
+        """(Netz ∪ (CAD ∩ Zone)) ∩ CAD = (Netz ∪ Zone) ∩ CAD: Der zweite Schnitt legte jede
+        CAD-Fläche der Zone doppelt an (22.12.2026)."""
+        echt = trimesh.Trimesh.intersection
+        aufrufe: list[int] = []
+
+        def zaehlen(self, *a, **k):
+            aufrufe.append(1)
+            return echt(self, *a, **k)
+
+        monkeypatch.setattr(trimesh.Trimesh, "intersection", zaehlen)
+        cad = trimesh.creation.box(extents=(10, 10, 10))
+        zone = trimesh.creation.box(extents=(4, 4, 20))
+        netz = trimesh.creation.box(extents=(8, 3, 3))
+        fertig = setze_cad_wieder_ein(netz, cad, zone)
+        assert len(aufrufe) == 1
+        assert fertig.volume == pytest.approx(4 * 4 * 10 + 4 * 3 * 3)
+
+
+class TestErsatz:
+    def test_der_ersatz_kommt_nur_bei_einem_undichten_ergebnis(self, monkeypatch):
+        import voxwerk.postprocess.boolean as modul
+
+        cad = trimesh.creation.box(extents=(10, 10, 10))
+        netz = trimesh.creation.box(extents=(8, 3, 3))
+        zone = trimesh.creation.box(extents=(4, 4, 20))
+        ersatz = trimesh.creation.box(extents=(5, 4, 20))
+        fertig = setze_cad_wieder_ein(netz, cad, zone, geschuetzt_ersatz=ersatz)
+        assert fertig.volume == pytest.approx(4 * 4 * 10 + 4 * 3 * 3)
+        antworten = iter([False, True])
+        monkeypatch.setattr(modul, "ist_dicht_nach_stl", lambda _n: next(antworten))
+        fertig = setze_cad_wieder_ein(netz, cad, zone, geschuetzt_ersatz=ersatz)
+        assert fertig.volume == pytest.approx(5 * 4 * 10 + 3 * 3 * 3)
 
 
 class TestFehlendeMaschine:
@@ -296,7 +321,7 @@ class TestWiederholungMitVersatz:
         aufrufe: list[int] = []
         monkeypatch.setattr(modul, "_setze", lambda *a, **k: aufrufe.append(1) or kaputt)
         assert setze_cad_wieder_ein(netz, cad) is kaputt
-        assert len(aufrufe) == 1 + len(modul.VERSAETZE) + 6
+        assert len(aufrufe) == 1 + len(modul.VERSAETZE)
 
     def test_achse_ist_rueckfall_wenn_diagonalen_nicht_helfen(self, monkeypatch):
         import voxwerk.postprocess.boolean as modul
@@ -314,7 +339,8 @@ class TestWiederholungMitVersatz:
 
         monkeypatch.setattr(modul, "_setze", nur_negative_x_hilft)
         assert setze_cad_wieder_ein(netz, cad) is gut
-        assert len(aufrufe) == 2 + len(modul.VERSAETZE)
+        # unverschoben, dann der Reihe nach bis zum Versatz in -x
+        assert len(aufrufe) == 2 + modul.VERSAETZE.index((-0.0001, 0.0, 0.0))
 
     def test_die_versaetze_sind_klein_und_verschieden(self):
         import voxwerk.postprocess.boolean as modul

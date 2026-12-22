@@ -186,7 +186,7 @@ def _netz_bei(dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschrit
                     cad_netz,
                     zonen_exakt[0],
                     ausgespart=zonen_exakt[1],
-                    geschuetzt_zugeschnitten=True,
+                    geschuetzt_ersatz=zonen_exakt[2],
                 )
             else:
                 netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
@@ -242,7 +242,7 @@ def fertiges_netz(
         glaettungsschritte: Durchgereicht an `zu_netz`.
         feldglaettung_voxel: Breite des Gauß-Filters auf dem Dichtefeld, bevor Schwelle,
             Hohlraumfüllung und Netz daran entstehen (`netz.glaette_feld`).
-        zonen_exakt: ``(geschuetzt, ausgespart)`` aus
+        zonen_exakt: ``(geschuetzt, ausgespart, ersatz)`` aus
             `cad_koerper.zonen_fuer_netz` -- die geschuetzten Bereiche als exakte
             Koerper aus dem STEP. Ohne Angabe werden die Voxelzonen eingesetzt.
         melde: Für Zwischenstände; `None` schweigt.

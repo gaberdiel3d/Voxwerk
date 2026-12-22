@@ -14,14 +14,26 @@ Passbohrung, die nicht passt, macht das ganze Bauteil unbrauchbar. Der Schnitt
 mit dem unveraenderten CAD-Koerper holt alle Flaechen zurueck, die das CAD
 genau kennt.
 
-Die Reihenfolge der drei Schritte ist nicht beliebig:
+Gerechnet wird in zwei Schritten:
 
-1. **Geschuetzte Bereiche mit dem CAD schneiden.** Sie sollen so aussehen, wie
-   das CAD sie vorgibt, nicht wie das Voxelgitter sie annaehert.
-2. **Dazu vereinigen.** Was geschuetzt ist, bleibt im Bauteil, auch wenn die
-   Optimierung dort Material weggenommen haette.
-3. **Mit dem CAD schneiden.** Das ist die aeussere Schranke: Nichts darf aus
-   dem Bauraum herausragen, auch nicht die geglaettete Haut.
+1. **Geschuetzte Bereiche vereinigen.** Was geschuetzt ist, bleibt im Bauteil,
+   auch wenn die Optimierung dort Material weggenommen haette.
+2. **Mit dem CAD schneiden.** Das ist die aeussere Schranke: Nichts darf aus
+   dem Bauraum herausragen, auch nicht die geglaettete Haut. Der Schnitt gibt
+   zugleich den geschuetzten Bereichen ihre CAD-Flaechen.
+
+Das ist dieselbe Menge wie im Konzept: (N ∪ (C ∩ Z)) ∩ C = (N ∪ Z) ∩ C. Bis zum
+22.12.2026 wurden die Zonen vorher schon einmal am CAD geschnitten. Jede
+Bohrungswand lag dadurch zweimal da, mit verschiedenen Dreiecken, und wo sich
+beide beruehrten, entstanden Kanten mit vier Flaechen. An 40 gespeicherten
+Ergebnissen von neun Teilen waren so 36 dicht (Motorhalter 0 von 4), mit einem
+Schnitt alle 40.
+
+Hat die Zone genau den Radius der Bohrung, liegt ihre Innenwand trotzdem noch auf
+der des CAD. Ist das Ergebnis deshalb undicht, wird mit `geschuetzt_ersatz`
+gerechnet: Dort reicht die Innenwand in die leere Bohrung hinein, und der Schnitt
+mit dem CAD nimmt das Stueck wieder weg. Die Menge bleibt dieselbe. Nur als
+Ersatz, weil es allein eingesetzt zwei von 35 Ergebnissen (Kopfhalter) oeffnete.
 
 Gerechnet wird mit `manifold3d` (Apache-2) hinter trimesh. Es gibt manifold
 Ergebnisse zurueck; `pymeshfix` wird deshalb nicht gebraucht und waere wegen
@@ -50,8 +62,16 @@ VERSAETZE: tuple[tuple[float, float, float], ...] = (
     (-BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM),
     (BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM, BOOLEAN_VERSATZ_MM),
     (-BOOLEAN_VERSATZ_MM, BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM),
+    # Der Kopfhalter mit 1,75 mm enthält feine Sliver, die trotz geschlossener STL erst beim
+    # Entfernen degenerierter Flächen vier Kanten öffnen; ein axialer Versatz von 0,1 µm half.
+    (-0.1 * BOOLEAN_VERSATZ_MM, 0.0, 0.0),
+    (0.1 * BOOLEAN_VERSATZ_MM, 0.0, 0.0),
+    (0.0, -0.1 * BOOLEAN_VERSATZ_MM, 0.0),
+    (0.0, 0.1 * BOOLEAN_VERSATZ_MM, 0.0),
+    (0.0, 0.0, -0.1 * BOOLEAN_VERSATZ_MM),
+    (0.0, 0.0, 0.1 * BOOLEAN_VERSATZ_MM),
 )
-"""Die Versuche der Reihe nach, bis das Ergebnis dicht ist."""
+"""Die Verschiebungen der Reihe nach, bis das Ergebnis dicht ist."""
 
 
 class BooleanFehlt(RuntimeError):
@@ -114,22 +134,22 @@ def ist_dicht_nach_stl(netz) -> bool:
 
 
 def setze_cad_wieder_ein(
-    netz, cad_koerper, geschuetzt=None, *, ausgespart=None, geschuetzt_zugeschnitten=False
+    netz, cad_koerper, geschuetzt=None, *, ausgespart=None, geschuetzt_ersatz=None
 ):
     """Setzt Bohrungen, Aussparungen und Aussenkanten aus dem CAD wieder ein.
 
     Args:
         netz: Das geglaettete Ergebnis der Optimierung.
         cad_koerper: Der unveraenderte Bauteilkoerper aus dem CAD.
-        geschuetzt: Die geschuetzten Bereiche als Koerper. Ohne Angabe
-            entfaellt der Vereinigungsschritt.
+        geschuetzt: Die geschuetzten Bereiche als **ganze** Koerper, nicht am
+            CAD beschnitten (Modulkopf). Ohne Angabe entfaellt das Vereinigen.
         ausgespart: Die um eine Einrueckung verkleinerten geschuetzten Bereiche;
             sie werden **vor** dem Vereinigen vom Netz abgezogen, damit die
             Flaechen des exakten Koerpers nicht auf denen des Netzes liegen
             (`postprocess/cad_koerper.py`).
-        geschuetzt_zugeschnitten: Wahr, wenn `geschuetzt` schon aus dem CAD
-            ausgeschnitten ist (exakte Zonen); dann entfaellt der Schnitt mit
-            dem facettierten CAD-Koerper, der an Bohrungen Splitter erzeugte.
+        geschuetzt_ersatz: Dieselben Bereiche, deren Innenwand ein Stück in die
+            Bohrung reicht (Modulkopf). Sie kommen nur zum Zug, wenn das
+            Ergebnis mit `geschuetzt` undicht ist.
 
     Returns:
         Das fertige Netz. Seine Masse ist die des Bauteils -- das Konzept
@@ -143,35 +163,23 @@ def setze_cad_wieder_ein(
     _pruefe_geschlossen(netz, "Das Ergebnisnetz")
     _pruefe_geschlossen(cad_koerper, "Der CAD-Körper")
 
-    ergebnis = _setze(netz, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten)
-    if ist_dicht_nach_stl(ergebnis):
-        return ergebnis
-    # Nicht dicht nach dem Speichern: noch einmal mit dem um 1 µm verschobenen Netz (Modulkopf).
-    for versatz in VERSAETZE:
-        verschoben = netz.copy()
-        verschoben.apply_translation(versatz)
-        kandidat = _setze(verschoben, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten)
-        if ist_dicht_nach_stl(kandidat):
-            return kandidat
-    # Der Kopfhalter mit 1,75 mm enthält feine Sliver, die trotz geschlossener
-    # STL erst beim Entfernen degenerierter Flächen vier Kanten öffnen.
-    # Ein axialer Versatz von 0,1 µm schloss diese Haut im Vergleichslauf.
-    for achse in range(3):
-        for vorzeichen in (-1.0, 1.0):
-            versatz = np.zeros(3)
-            versatz[achse] = vorzeichen * 0.1 * BOOLEAN_VERSATZ_MM
+    zonen = [geschuetzt] if geschuetzt_ersatz is None else [geschuetzt, geschuetzt_ersatz]
+    erstes = None
+    for versatz in ((0.0, 0.0, 0.0), *VERSAETZE):
+        verschoben = netz
+        if any(versatz):
             verschoben = netz.copy()
             verschoben.apply_translation(versatz)
-            kandidat = _setze(
-                verschoben, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten
-            )
+        for zone in zonen:
+            kandidat = _setze(verschoben, cad_koerper, zone, ausgespart)
             if ist_dicht_nach_stl(kandidat):
                 return kandidat
-    return ergebnis  # nichts half: das erste Ergebnis; der Aufrufer meldet die Undichtheit
+            erstes = kandidat if erstes is None else erstes
+    return erstes  # nichts half: das erste Ergebnis; der Aufrufer meldet die Undichtheit
 
 
-def _setze(netz, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten):
-    """Die drei Schritte des Wiedereinsetzens (Modulkopf), ohne Dichtheitsprobe."""
+def _setze(netz, cad_koerper, geschuetzt, ausgespart):
+    """Die Schritte des Wiedereinsetzens (Modulkopf), ohne Dichtheitsprobe."""
     ergebnis = netz
     if ausgespart is not None:
         _pruefe_geschlossen(ausgespart, "Der ausgesparte Bereich")
@@ -181,18 +189,10 @@ def _setze(netz, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten):
         )
     if geschuetzt is not None:
         _pruefe_geschlossen(geschuetzt, "Der geschützte Bereich")
-        if geschuetzt_zugeschnitten:
-            kern = geschuetzt
-        else:
-            kern = _rechne(
-                lambda: cad_koerper.intersection(geschuetzt),
-                "das Zuschneiden der geschützten Bereiche",
-            )
-        if kern is not None and len(kern.faces) > 0:
-            ergebnis = _rechne(
-                lambda: ergebnis.union(kern),
-                "das Einsetzen der geschützten Bereiche",
-            )
+        ergebnis = _rechne(
+            lambda: ergebnis.union(geschuetzt),
+            "das Einsetzen der geschützten Bereiche",
+        )
 
     ergebnis = _rechne(
         lambda: ergebnis.intersection(cad_koerper),

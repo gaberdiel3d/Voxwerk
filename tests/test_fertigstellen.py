@@ -317,7 +317,7 @@ class TestExakteZonen:
 
         monkeypatch.setattr(fertigstellen, "zonennetz", nie)
         ergebnis = fertiges_netz(
-            verlaufendes_feld(a), a, self._kasten(a), zonen_exakt=(zone, eingerueckt)
+            verlaufendes_feld(a), a, self._kasten(a), zonen_exakt=(zone, eingerueckt, None)
         )
         if not ergebnis.boolean:
             pytest.skip(f"keine boolesche Maschine: {ergebnis.warnungen}")

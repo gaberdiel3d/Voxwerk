@@ -14397,7 +14397,7 @@ die Tests.
 (statisch). Drehträgheit und Schwingung fehlen (Schritte 2 und 3).
 *Neuer Befund, nicht aus diesem Paket:* Am Motorhalter ist das Netz nach dem Einsetzen der CAD-Geometrie in allen drei
 Läufen undicht (STEP und STL, mit Ersatzkraft wie mit Punktmasse). Darum fehlt der Nachweis am Netz und das Urteil
-heißt „unvollständig“. Offen, vorgemerkt.
+heißt „unvollständig“. Behoben am 22.12.2026, siehe den nächsten Abschnitt.
 *Frühere Befunde:* unberührt; alte Projekte ohne die neuen Abschnitte rechnen und speichern wie bisher (Tests).
 
 **2. Aufräumen.** Die Prüfung der Lastfallnummern stand im Fenster und im Leser je für sich; das Fenster nimmt jetzt
@@ -14409,3 +14409,34 @@ Konfiguration, Lasten oder Übersetzung berühren, grün: Kern 1.085 + 98 + 34, 
 angepasst, danach 80 erneut grün); ruff check und format sauber.
 Volle Suite nicht gelaufen. Handtest des Nutzers am 22.12.2026 bestanden; dabei zwei Texte ergänzt (Masse verteilt sich
 auf alle Stellen, Schwerkraft wirkt auch auf Punktmassen).
+
+### Undichtes Netz nach dem Einsetzen der CAD-Geometrie behoben (22.12.2026)
+
+Der offene Punkt aus „Punktmassen und Beschleunigung in g“ (Motorhalter).
+
+**1. Analyse.** *Ursache, gemessen:* Die geschützten Zonen wurden erst exakt aus dem STEP geschnitten und danach mit dem
+facettierten CAD noch einmal. Jede Bohrungswand lag zweimal da, mit verschiedenen Dreiecken; wo sich beide berührten,
+entstanden Kanten mit vier Dreiecken. *Änderung:* Die ganze Zone wird vereinigt und nur einmal mit dem CAD
+geschnitten. Das ist dieselbe Menge, (N ∪ (C ∩ Z)) ∩ C = (N ∪ Z) ∩ C, die Formel im Konzept bleibt also. Hat die Zone genau
+den Bohrungsradius, kann die Wand trotzdem doppelt liegen. Ist das Ergebnis undicht, rechnet das Programm darum mit einer
+Zone, deren Innenwand 0,05 mm in die leere Bohrung reicht, und erst danach mit den Verschiebungen um höchstens 1 µm.
+
+| Gespeicherte Ergebnisse, neun Teile | dicht | Versuche höchstens |
+|---|---|---|
+| vorher, zwei Schnitte | 36 von 40 (Motorhalter 0 von 4) | 11 |
+| ein Schnitt mit Verschiebungen | 40 von 40 | 3 |
+| eingebaut: dazu die verlängerte Innenwand als Ersatz | 35 von 35 nachgerechnet | 2 |
+
+Volumenabweichung zu vorher höchstens 0,06 % (gemessen am einen Schnitt). Die verlängerte Innenwand allein öffnete zwei
+Kopfhalter, deshalb nur als Ersatz. Gesamtlauf Motorhalter mit Punktmasse: dicht, der Nachweis am Netz rechnet jetzt
+(Auslastung 0,217, Nachgiebigkeit +4,2 % gegen das Voxelmodell) und dauert 40 s; Knopfdruck bis Ergebnis 162 s, während
+Tests nebenher liefen (vorher 116 s ohne Nachweis). Das Urteil heißt jetzt „beanstandet“ statt „unvollständig“: fünf
+dünne Stellen, zusammen 102,5 mm². STL-Weg (Voxelzonen) am gespeicherten Dichtefeld: dicht.
+*Angenommen und offen:* Gewölbte CAD-Außenflächen (Kuppel, 27.11.2026) sind nicht nachgerechnet.
+*Frühere Befunde:* Die Nachträge vom 18.11.2026 (Kopfhalter) beschreiben die Verschiebungen; sie bleiben als letzter Schritt.
+
+**2. Aufräumen.** Der Schalter `geschuetzt_zugeschnitten` entfällt; die zwei Schleifen über die Verschiebungen sind eine.
+**3. Optimierung.** Einsetzen an den 40 Ergebnissen: zusammen 114 s -> 75 s (ein Schnitt).
+**4. Richtigkeit.** Neue Tests für die doppelte Bohrungswand (Ring kleiner als die Bohrung und genau gleich), den einen
+Schnitt, die Verlängerung und den Ersatz. Alle Testdateien rund um Nachbearbeitung und Nachweis grün, ruff check und
+format sauber. Volle Suite nicht gelaufen.
