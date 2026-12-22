@@ -14466,9 +14466,33 @@ bis 0,276; das liegt im bekannten Rahmen von etwa ±15 % (fTetWild vernetzt jede
 21.12.2026.
 
 **2. Aufräumen.** Kein doppelter Funktionskörper, keine offenen TODO. 24 Funktionen und Eigenschaften nutzt nur noch der Test oder
-niemand; nicht gelöscht, Entscheidung offen.
+niemand; Entscheidung siehe nächster Abschnitt.
 **3. Optimierung.** Zeilen nullen: 76.800 Elemente 6,6 s -> 0,016 s, 301.000 Elemente 26,4 s -> 0,063 s. Motorhalter mit Punktmasse
 und zwei Lastfällen: Aufbau bis zur ersten Iteration 16,8 s -> 2,3 s, Knopfdruck bis Ergebnis 147 s -> 123 s (davon etwa 14 s diese
 Änderung, der Rest ist Schwankung und Nebenlast), Entwurf bitgleich.
 **4. Richtigkeit.** Neue Tests zu jedem Befund außer Meldungstext und Datei; betroffene Testdateien grün, ruff check und format
 sauber. Volle Suite nicht gelaufen.
+
+### Fehlerprotokoll, Prüfsumme, ungenutzter Code (22.12.2026)
+
+Freigabe des Nutzers für drei Vorschläge aus der Durchsicht.
+
+**1. Analyse.** *Fehlerprotokoll:* Alle sechs Rechenfäden (Lauf, Spannung am Original, STEP-Export, Schnellanalyse, Bauteillage,
+Kalibrierung) schreiben einen unerwarteten Fehler samt Ablauf nach `%LOCALAPPDATA%\voxwerk\fehler` und nennen die Datei in der
+Meldung. Eigene Meldungen (`ValueError` aus einem `raise`) bekommen kein Protokoll, ein `ValueError` aus NumPy schon. Das Protokoll
+nennt die Fassung; der Benutzerordner steht als `~` darin, weil Nutzer die Datei weitergeben. Harte Abstürze ohne
+Python-Ausnahme (Speicherzugriffsfehler in einer Bibliothek) erfasst es nicht.
+*Prüfsumme:* Der Download des Updates vergleicht SHA-256 mit dem Feld `digest`, das GitHub je Datei liefert (am Release 0.11.0
+für beide Setups vorhanden). Fehlt sie oder stimmt sie nicht, wird nicht installiert. Sie schützt vor beschädigten
+oder unterwegs veränderten Dateien, nicht vor einem übernommenen GitHub-Konto. Wirkt erst für Updates **aus** der nächsten Fassung.
+*Angenommen:* GitHub liefert das Feld auch künftig; sonst verweist die Meldung auf die Release-Seite.
+
+**2. Aufräumen.** Gelöscht (10): `_symmetrieebenen`, `farben_der_lagen`, `gesamtvolumen_mm3`, `druckrichtung_cad`, `anzahl_schichten`,
+`nu21`, `nu32`, `zulaessige_spannung_MPa`, `hoechste_auslastung`, `als_woerterbuch`. Behalten: `ergaenze` und `schaetze_fehlende`
+(`scripts/filamente_importieren.py`), `generisches_profil` (Quelle der mitgelieferten Profile), `vergleiche_festigkeit`, `rechne_modell`,
+`c3d10_aus_basis`, `c3d10_seiten` (Gegenproben), `reaktionskraefte`, `federkraefte`, `v_zyklus`, `stufen_ndof`, `muster_gebaut`,
+`bedingung_erfuellt`, `_platz_fuer_test`, `alle_befehle` (Tests prüfen damit andere Teile). Es waren 25, nicht 24.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neue Tests `test_fehler_im_rechenfaden.py`, Prüfsumme in `test_aktualisierung.py`. Betroffene Testdateien grün, ruff check
+und format sauber. Volle Suite nicht gelaufen. Die Fehlerfenster für Lauf, STEP-Export und Spannung am Original waren auf Englisch
+noch deutsch; sie laufen jetzt durch die Übersetzung.

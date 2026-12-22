@@ -43,6 +43,7 @@ from dataclasses import replace
 
 from PySide6 import QtCore
 
+from voxwerk.fehlerprotokoll import protokoll_hinweis
 from voxwerk.ui.sprache import uebersetze
 
 # Die zweite Messung liegt um diesen Faktor groeber. Groeber heisst
@@ -98,7 +99,7 @@ class Kalibrierung(QtCore.QThread):
                 self.meldung.emit("    Ich messe stattdessen feiner.")
                 punkte.append(self._messe(self._h * FEINFAKTOR))
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
-            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
+            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}")
             return
         self.fertig.emit(punkte)
 

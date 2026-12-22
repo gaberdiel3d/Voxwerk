@@ -25,7 +25,7 @@ die Stellenzahl, die einen Rundlauf innerhalb der Eingabegenauigkeit hält.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 
 from voxwerk.ui import zahlen
 
@@ -178,10 +178,6 @@ class Einheitenwahl:
     def einheit(self, groesse: str) -> Einheit:
         """Die gewählte Einheit der Größe."""
         return einheit(groesse, getattr(self, groesse))
-
-    def als_woerterbuch(self) -> dict[str, str]:
-        """Für die Qt-Ablage."""
-        return {f.name: getattr(self, f.name) for f in fields(self)}
 
     @classmethod
     def aus_woerterbuch(cls, daten: dict[str, str]) -> Einheitenwahl:

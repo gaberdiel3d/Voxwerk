@@ -100,7 +100,7 @@ class TestSchichten:
         oben = trimesh.creation.box(extents=(20.0, 3.0, 4.0))
         oben.apply_translation([0.0, 0.0, 6.0])
         messung = miss_am_netz(unten.union(oben), schichthoehe_mm=1.0)
-        assert messung.anzahl_schichten == 8
+        assert len({m.schicht for m in messung.merkmale}) == 8
         duennstes = min(messung.merkmale, key=lambda m: m.durchmesser_mm)
         assert duennstes.durchmesser_mm == pytest.approx(3.0, rel=1e-6)
         assert duennstes.z_mm > 4.0  # im oberen Teil

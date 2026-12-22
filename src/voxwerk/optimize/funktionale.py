@@ -168,11 +168,6 @@ class Iterationswerte:
         """Das Volumen des gedruckten (mittleren) Entwurfs, in jeder Formulierung."""
         return self.volumenanteil if self.volumen_gedruckt is None else self.volumen_gedruckt
 
-    @property
-    def hoechste_auslastung(self) -> float:
-        """Der groesste Bedingungswert ueber alle Lastfaelle, 0 ohne Bedingung."""
-        return max((w.wert for w in self.festigkeit), default=0.0)
-
 
 class Funktionale:
     """Bindet Entwurfskette und FE-Modell zu den Groessen der Optimierung."""

@@ -333,7 +333,6 @@ class TestFestigkeitDurchDieGanzeKette:
         f = baue_funktionale(a, verfahren="direkt")
         werte = f.auswerten(np.full(a.zonen.n_aktiv, 0.5), strafexponent=3.0)
         assert werte.festigkeit == ()
-        assert werte.hoechste_auslastung == 0.0
 
     def test_mit_bedingung_kommt_ein_wert_je_lastfall(self):
         a = aufgabe(nelx=6, nely=5, nelz=3)
@@ -341,7 +340,7 @@ class TestFestigkeitDurchDieGanzeKette:
         werte = f.auswerten(np.full(a.zonen.n_aktiv, 0.5), strafexponent=3.0)
         assert len(werte.festigkeit) == len(a.lastfaelle)
         assert len(werte.d_festigkeit) == len(a.lastfaelle)
-        assert werte.hoechste_auslastung > 0.0
+        assert max(w.wert for w in werte.festigkeit) > 0.0
 
 
 @lru_cache(maxsize=1)

@@ -18,7 +18,6 @@ import pytest
 from voxwerk.ui.ausrichtung import (
     LAGEN_FARBEN,
     farbe_der_lage,
-    farben_der_lagen,
     kurzrechnung_geht_nicht,
     naechster_name,
     tabellenzeilen,
@@ -80,15 +79,6 @@ class TestFarben:
     def test_eine_negative_stelle_wird_gemeldet(self) -> None:
         with pytest.raises(ValueError, match="Stelle"):
             farbe_der_lage(-1)
-
-    def test_je_name_eine_farbe_in_der_reihenfolge_der_liste(self) -> None:
-        farben = farben_der_lagen(["a", "b", "c"])
-        assert list(farben) == ["a", "b", "c"]
-        assert [farben[n] for n in "abc"] == [farbe_der_lage(i) for i in range(3)]
-
-    def test_doppelte_namen_werden_gemeldet(self) -> None:
-        with pytest.raises(ValueError, match="doppelt"):
-            farben_der_lagen(["a", "b", "a"])
 
 
 def _befund(name: str, index: float, stuetz: float, bett: float):

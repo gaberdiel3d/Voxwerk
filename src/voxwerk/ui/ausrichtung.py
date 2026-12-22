@@ -12,7 +12,7 @@ Hier steht nur, was sich ohne Qt prüfen lässt; Zeichnen und Dialog sind in `ui
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from voxwerk.config.lesen import lastfehler
@@ -53,18 +53,6 @@ def farbe_der_lage(stelle: int) -> str:
     if stelle < 0:
         raise ValueError(f"Die Stelle der Bauteillage muss ab 0 sein, angegeben ist {stelle}.")
     return LAGEN_FARBEN[stelle % len(LAGEN_FARBEN)]
-
-
-def farben_der_lagen(namen: Sequence[str]) -> dict[str, str]:
-    """Je Name eine Farbe, nach der Stelle in der Liste (so bleibt sie beim Neuzeichnen gleich).
-
-    Raises:
-        ValueError: wenn ein Name doppelt vorkommt.
-    """
-    if len(set(namen)) != len(namen):
-        doppelt = sorted({n for n in namen if list(namen).count(n) > 1})
-        raise ValueError(f"Die Bauteillage heißt doppelt: {', '.join(doppelt)}.")
-    return {name: farbe_der_lage(i) for i, name in enumerate(namen)}
 
 
 @dataclass(frozen=True)

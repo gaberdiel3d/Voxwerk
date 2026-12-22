@@ -26,6 +26,7 @@ from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, Analyseergebnis, analysi
 from voxwerk.analyse.diagramm import zeichne_diagramm
 from voxwerk.analyse.schnell import bestimme_haltegrenze, haltegrenze_voll_zu_hoch
 from voxwerk.analyse.speicher import analyse_pfad, schreibe_analyse
+from voxwerk.fehlerprotokoll import ist_erwartet, protokoll_hinweis
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
 from voxwerk.ui.qt.stil import festbreite
@@ -86,8 +87,8 @@ class AnalyseWerk(QtCore.QThread):
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             self.gescheitert.emit(
                 str(fehler)
-                if isinstance(fehler, ValueError)
-                else f"{type(fehler).__name__}: {fehler}"
+                if ist_erwartet(fehler)
+                else f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}"
             )
             return
         self.fertig.emit(erg)

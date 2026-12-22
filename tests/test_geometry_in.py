@@ -127,7 +127,7 @@ def test_richtung_wird_nicht_verschoben() -> None:
 
 def test_druckrichtung_im_cad_system() -> None:
     system = Druckkoordinatensystem.aus_bettflaeche([0, 0, 0], [0, 1, 0])
-    assert np.allclose(system.druckrichtung_cad, [0.0, 1.0, 0.0], atol=1e-12)
+    assert np.allclose(system.richtung_zurueck([0.0, 0.0, 1.0]), [0.0, 1.0, 0.0], atol=1e-12)
 
 
 def test_netz_wird_mitgedreht() -> None:

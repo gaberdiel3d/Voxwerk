@@ -106,11 +106,6 @@ class Druckkoordinatensystem:
         """Baut das System aus einer Bettflaeche (Punkt und ins Bauteil zeigende Normale)."""
         return cls(drehmatrix_auf_z(normale), np.asarray(punkt_mm, dtype=np.float64), name)
 
-    @property
-    def druckrichtung_cad(self) -> np.ndarray:
-        """Die Druckrichtung, ausgedrueckt im CAD-System."""
-        return self.drehmatrix.T @ np.array([0.0, 0.0, 1.0])
-
     def _hoehe_des_betts(self) -> float:
         """z-Lage der Bettebene nach der Drehung, vor dem Verschieben."""
         return float((self.drehmatrix @ self.bettpunkt_cad_mm)[2])

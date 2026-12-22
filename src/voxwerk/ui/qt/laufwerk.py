@@ -27,6 +27,8 @@ from pathlib import Path
 
 from PySide6 import QtCore
 
+from voxwerk.fehlerprotokoll import ist_erwartet, protokoll_hinweis
+
 
 class Laufwerk(QtCore.QThread):
     """Faehrt `rechne_projekt` und meldet, was dabei herauskommt."""
@@ -110,7 +112,7 @@ class Laufwerk(QtCore.QThread):
             # Ausnahme, die aus `run` herausfliegt, beendet den Faden ohne
             # Nachricht; der Nutzer saehe ein Fenster, das einfach nichts mehr
             # tut. Also abfangen und als Satz weitergeben.
-            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
+            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}")
             return
         self.fertig.emit(int(code), str(self._ausgabe))
 
@@ -142,8 +144,8 @@ class OriginalWerk(QtCore.QThread):
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             self.gescheitert.emit(
                 str(fehler)
-                if isinstance(fehler, ValueError)
-                else f"{type(fehler).__name__}: {fehler}"
+                if ist_erwartet(fehler)
+                else f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}"
             )
             return
         self.fertig.emit(feld)
@@ -182,6 +184,6 @@ class StepWerk(QtCore.QThread):
                 self._ordner, self._ziel, melde=self.meldung.emit, aufloesung_mm=self._aufloesung
             )
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
-            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
+            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}")
             return
         self.fertig.emit(str(datei))

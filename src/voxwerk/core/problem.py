@@ -109,11 +109,6 @@ class Gitter:
         """Volumen eines Elements."""
         return self.h_mm**3
 
-    @property
-    def gesamtvolumen_mm3(self) -> float:
-        """Volumen des gesamten Gitterquaders."""
-        return self.nel * self.elementvolumen_mm3
-
     def knotennummer(self, i: Indizes, j: Indizes, k: Indizes) -> np.ndarray:
         """Knotennummer aus den Gitterindizes. x am schnellsten, dann y, dann z."""
         i, j, k = np.asarray(i), np.asarray(j), np.asarray(k)

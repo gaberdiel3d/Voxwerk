@@ -7,6 +7,7 @@ Der Abruf bekommt eine Attrappe statt `urllib.request.urlopen`; kein Test geht i
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import sys
@@ -83,6 +84,20 @@ class TestReleaseAuswerten:
         assert fassung.setup_name == "Voxwerk-Setup-0.9.1.exe"
         assert "Update-Knopf" in fassung.notizen
 
+    @pytest.mark.parametrize(
+        ("digest", "erwartet"),
+        [
+            ("sha256:" + "aB" * 32, "ab" * 32),
+            (None, None),
+            ("sha512:abc", None),
+            ("sha256:1", None),
+        ],
+    )
+    def test_pruefsumme_aus_dem_release(self, digest, erwartet):
+        daten = _release()
+        daten["assets"][0]["digest"] = digest
+        assert akt.werte_release_aus(daten, plattform="win32").setup_sha256 == erwartet
+
     def test_unter_linux_das_linux_setup(self):
         fassung = akt.werte_release_aus(_release(), plattform="linux")
         assert fassung.setup_url == "https://example.invalid/v0.9.1/setup-linux.sh"
@@ -139,6 +154,7 @@ class TestHerunterladen:
             "https://example.invalid/s.exe",
             tmp_path / "s.exe",
             erwartet=len(inhalt),
+            sha256=hashlib.sha256(inhalt).hexdigest().upper(),
             fortschritt=lambda a, b: stand.append((a, b)),
             oeffne=lambda anfrage, timeout: _Antwort(inhalt),
         )
@@ -151,9 +167,24 @@ class TestHerunterladen:
                 "https://example.invalid/s.exe",
                 tmp_path / "s.exe",
                 erwartet=999,
+                sha256=hashlib.sha256(b"abc").hexdigest(),
                 oeffne=lambda anfrage, timeout: _Antwort(b"abc"),
             )
         assert not (tmp_path / "s.exe").exists()
+        assert not list(tmp_path.iterdir())
+
+    @pytest.mark.parametrize(
+        ("summe", "grund"), [("0" * 64, "Prüfsumme des Updates stimmt nicht"), (None, "keine Prüf")]
+    )
+    def test_falsche_oder_fehlende_pruefsumme_laesst_nichts_liegen(self, tmp_path, summe, grund):
+        with pytest.raises(OSError, match=grund):
+            akt.lade_herunter(
+                "https://example.invalid/s.exe",
+                tmp_path / "s.exe",
+                erwartet=3,
+                sha256=summe,
+                oeffne=lambda anfrage, timeout: _Antwort(b"abc"),
+            )
         assert not list(tmp_path.iterdir())
 
 

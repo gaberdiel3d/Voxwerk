@@ -204,7 +204,7 @@ class Aktualisierer(QtCore.QObject):
         bote.geladen.connect(self._installiere)
         bote.nicht_geladen.connect(self._download_gescheitert)
         abbrechen = self._abbrechen
-        url, groesse = fassung.setup_url, fassung.setup_groesse
+        url, groesse, summe = fassung.setup_url, fassung.setup_groesse, fassung.setup_sha256
 
         def arbeit() -> None:
             try:
@@ -212,6 +212,7 @@ class Aktualisierer(QtCore.QObject):
                     url,
                     ziel,
                     erwartet=groesse,
+                    sha256=summe,
                     fortschritt=lambda a, b: _sende(bote.stand, a, b),
                     abbrechen=abbrechen.is_set,
                 )

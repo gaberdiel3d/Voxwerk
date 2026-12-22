@@ -77,19 +77,9 @@ class OrthotropeKennwerte:
         return self.nu13
 
     @property
-    def nu21(self) -> float:
-        """Folgt aus E1 = E2 und der Symmetrie der Nachgiebigkeitsmatrix."""
-        return self.nu12
-
-    @property
     def nu31(self) -> float:
         """Kontraktion in x bei Zug in z; folgt aus der Symmetrie: nu31 = nu13 * E3 / E1."""
         return self.nu13 * self.E3_MPa / self.E1_MPa
-
-    @property
-    def nu32(self) -> float:
-        """Kontraktion in y bei Zug in z; gleich nu31."""
-        return self.nu31
 
     @property
     def G12_MPa(self) -> float:

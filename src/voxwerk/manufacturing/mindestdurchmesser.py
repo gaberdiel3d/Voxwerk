@@ -71,11 +71,6 @@ class Schichtmessung:
     """
 
     @property
-    def anzahl_schichten(self) -> int:
-        """Zahl der Schichten, in denen Material gefunden wurde."""
-        return len({m.schicht for m in self.merkmale})
-
-    @property
     def kruemel(self):
         """Merkmale unterhalb einer der beiden Grenzen -- loses Zeug.
 

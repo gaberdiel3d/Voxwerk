@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
 
+from voxwerk.fehlerprotokoll import ist_erwartet, protokoll_hinweis
 from voxwerk.manufacturing.orientation import HINWEIS_VOLLER_BAUMRAUM, NICHT_MOEGLICH, kurzrechnung
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
@@ -118,8 +119,8 @@ class AusrichtungsWerk(QtCore.QThread):
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             self.gescheitert.emit(
                 str(fehler)
-                if isinstance(fehler, ValueError)
-                else f"{type(fehler).__name__}: {fehler}"
+                if ist_erwartet(fehler)
+                else f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}"
             )
             return
         self.fertig.emit(vorschlag)

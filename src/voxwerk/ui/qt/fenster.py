@@ -4147,11 +4147,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             n += 1
         return f"{basis}{n}"
 
-    def _symmetrieebenen(self) -> list:
-        """Die Symmetrieebenen der Konfiguration und die neu angeklickten."""
-        vorhanden = list(self.konfiguration.symmetrie) if self.konfiguration is not None else []
-        return vorhanden + [e for e in self._neue if e[0] == "symmetrie"]
-
     def _markiere_mit_zone(self, art: str, ort, normale) -> None:
         """Ein Klick ohne Strg: Lager, Kraft oder geschützter Bereich -- samt Offset.
 
@@ -5222,7 +5217,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.statusBar().showMessage(
             uebersetze("Die Spannung am Original ließ sich nicht rechnen.")
         )
-        QtWidgets.QMessageBox.warning(self, uebersetze("Spannung am Original"), grund)
+        QtWidgets.QMessageBox.warning(self, uebersetze("Spannung am Original"), uebersetze(grund))
 
     def _zeige_pruefansicht(self) -> None:
         if self.aufbau is None:
@@ -5714,7 +5709,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._setze_bedienbar(False)
                 self._starte_laufwerk(speicher_ignorieren=True)
             return
-        QtWidgets.QMessageBox.critical(self, "Lauf", meldung)
+        QtWidgets.QMessageBox.critical(self, uebersetze("Lauf"), uebersetze(meldung))
 
     def _text_trotzdem_rechnen(self, meldung: str) -> str:
         """Die Meldung des Begrenzers und, was „Trotzdem rechnen" bedeutet."""
@@ -6047,7 +6042,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._step_anbieten()
         self.statusBar().showMessage(uebersetze("Der STEP-Export ist gescheitert."), 8000)
         self._protokolliere(f"FEHLER: {meldung}")
-        QtWidgets.QMessageBox.critical(self, uebersetze("STEP-Export"), meldung)
+        QtWidgets.QMessageBox.critical(self, uebersetze("STEP-Export"), uebersetze(meldung))
 
     def _exportname(self) -> Path:
         """Ein Vorschlag fuer den Dateinamen: Bauteil plus "_optimiert".
@@ -6523,7 +6518,7 @@ def _installiere_fehlerhaken() -> None:
     """
     import sys
 
-    from voxwerk.fehlerprotokoll import schreibe_fehlerprotokoll
+    from voxwerk.fehlerprotokoll import protokoll_hinweis
 
     ursprung = sys.excepthook
 
@@ -6531,17 +6526,13 @@ def _installiere_fehlerhaken() -> None:
         if issubclass(art, KeyboardInterrupt):
             ursprung(art, wert, spur)
             return
-        try:
-            datei = schreibe_fehlerprotokoll((art, wert, spur))
-            ort = f"\n\nProtokoll: {datei}"
-        except OSError:
-            ort = ""
+        ort = protokoll_hinweis(wert, immer=True)
         if sys.stderr is not None:
             ursprung(art, wert, spur)
         QtWidgets.QMessageBox.critical(
             None,
             uebersetze("Unerwarteter Fehler"),
-            f"{wert}{ort}",
+            uebersetze(f"{wert}{ort}"),
         )
 
     sys.excepthook = haken

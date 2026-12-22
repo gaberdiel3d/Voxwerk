@@ -9,6 +9,8 @@ dieser Grenze und dass sie nichts verfälscht.
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 import numpy as np
 import pytest
 from hilfen_ui import ZOLL
@@ -111,11 +113,11 @@ class TestAuswahl:
     def test_rundlauf_ueber_ein_woerterbuch(self):
         """So liegt die Wahl in der Qt-Ablage."""
         w = e.Einheitenwahl("in", "lbf", "psi", "lb")
-        assert e.Einheitenwahl.aus_woerterbuch(w.als_woerterbuch()) == w
+        assert e.Einheitenwahl.aus_woerterbuch(asdict(w)) == w
 
     def test_ein_unbekannter_gemerkter_wert_wird_gemeldet(self):
         with pytest.raises(ValueError, match="Unbekannte Einheit 'cm'"):
-            e.Einheitenwahl.aus_woerterbuch({**e.METRISCH.als_woerterbuch(), "laenge": "cm"})
+            e.Einheitenwahl.aus_woerterbuch({**asdict(e.METRISCH), "laenge": "cm"})
 
     def test_ein_fehlender_eintrag_wird_gemeldet(self):
         with pytest.raises(ValueError, match="fehlt"):

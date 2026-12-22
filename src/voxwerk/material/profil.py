@@ -180,10 +180,6 @@ class Werkstoffprofil:
         # Erzwingt zugleich die Pruefung auf positive Definitheit.
         nachgiebigkeit(self.steifigkeit)
 
-    def zulaessige_spannung_MPa(self, festigkeit_MPa: float) -> float:
-        """Festigkeit geteilt durch den Sicherheitsfaktor."""
-        return festigkeit_MPa / self.sicherheitsfaktor
-
     def masse_t(self, volumen_mm3: float) -> float:
         """Masse aus einem Volumen."""
         if not math.isfinite(volumen_mm3) or volumen_mm3 < 0.0:

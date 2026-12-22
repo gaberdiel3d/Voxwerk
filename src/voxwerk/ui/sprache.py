@@ -1905,6 +1905,13 @@ KATALOG: dict[str, str] = {
     "Du hast die neueste Fassung ({nummer}).": "You have the latest version ({nummer}).",
     "Lade Voxwerk {nummer} herunter ...": "Downloading Voxwerk {nummer} ...",
     "Download abgebrochen.": "Download cancelled.",
+    "Zu diesem Release gibt es keine Prüfsumme. Lade das Update von der Release-Seite.": (
+        "This release has no checksum. Download the update from the release page."
+    ),
+    (
+        "Die Prüfsumme des Updates stimmt nicht; die Datei wurde verworfen. "
+        "Versuche es noch einmal."
+    ): "The checksum of the update does not match; the file was discarded. Please try again.",
     "Die Antwort von GitHub enthält kein Feld tag_name.": (
         "The response from GitHub has no tag_name field."
     ),

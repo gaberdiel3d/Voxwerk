@@ -19,6 +19,7 @@ nimmt git (`installationsordner()` gibt dann `None`).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -61,6 +62,8 @@ class Fassung:
     """Das Setup für dieses System; `None`, wenn das Release keins hat."""
     setup_groesse: int | None
     setup_name: str | None
+    setup_sha256: str | None
+    """Die Prüfsumme (hexadezimal), die GitHub je Datei nennt; `None`, wenn sie fehlt."""
 
 
 def lies_fassung(text: str) -> tuple[int, ...]:
@@ -94,6 +97,7 @@ def werte_release_aus(daten: dict[str, Any], plattform: str = sys.platform) -> F
         setup = next(
             (a for a in daten.get("assets", []) if muster.match(str(a.get("name", "")))), None
         )
+    summe = re.fullmatch(r"sha256:([0-9a-f]{64})", str((setup or {}).get("digest")).lower())
     return Fassung(
         nummer=nummer,
         notizen=str(daten.get("body") or ""),
@@ -101,6 +105,7 @@ def werte_release_aus(daten: dict[str, Any], plattform: str = sys.platform) -> F
         setup_url=None if setup is None else str(setup["browser_download_url"]),
         setup_groesse=None if setup is None else int(setup.get("size") or 0) or None,
         setup_name=None if setup is None else str(setup["name"]),
+        setup_sha256=None if summe is None else summe.group(1),
     )
 
 
@@ -144,6 +149,7 @@ def lade_herunter(
     url: str,
     ziel: Path,
     erwartet: int | None,
+    sha256: str | None,
     fortschritt: Callable[[int, int], None] | None = None,
     oeffne: Oeffner = urllib.request.urlopen,
     abbrechen: Callable[[], bool] = lambda: False,
@@ -154,25 +160,40 @@ def lade_herunter(
     `fortschritt(geladen, gesamt)` mit `gesamt` aus `erwartet` oder dem Content-Length-Kopf
     (0, wenn beides fehlt).
 
+    `sha256` ist die Prüfsumme aus dem Release. Ohne sie wird nicht geladen: Die Datei wird danach
+    ausgeführt, und ungeprüft soll das nicht still geschehen.
+
     Raises:
-        OSError: ohne Netz, bei Abbruch oder wenn weniger ankam als angekündigt.
+        OSError: ohne Netz, bei Abbruch, wenn weniger ankam als angekündigt oder wenn die
+            Prüfsumme fehlt oder nicht stimmt.
     """
+    if sha256 is None:
+        raise OSError(
+            "Zu diesem Release gibt es keine Prüfsumme. Lade das Update von der Release-Seite."
+        )
     ziel = Path(ziel)
     teil = ziel.with_name(ziel.name + ".teil")
     try:
         with oeffne(_anfrage(url, "application/octet-stream"), timeout=ZEITLIMIT_S) as antwort:
             gesamt = erwartet or int(antwort.headers.get("Content-Length") or 0)
             geladen = 0
+            summe = hashlib.sha256()
             with teil.open("wb") as datei:
                 while block := antwort.read(BLOCK):
                     if abbrechen():
                         raise OSError("Download abgebrochen.")
                     datei.write(block)
+                    summe.update(block)
                     geladen += len(block)
                     if fortschritt is not None:
                         fortschritt(geladen, gesamt)
         if gesamt and geladen != gesamt:
             raise OSError(f"Download unvollständig: {geladen} von {gesamt} Bytes.")
+        if summe.hexdigest() != sha256.lower():
+            raise OSError(
+                "Die Prüfsumme des Updates stimmt nicht; die Datei wurde verworfen. "
+                "Versuche es noch einmal."
+            )
         teil.replace(ziel)
     finally:
         teil.unlink(missing_ok=True)

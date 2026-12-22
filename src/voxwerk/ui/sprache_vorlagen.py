@@ -130,7 +130,6 @@ VORLAGEN: dict[str, str] = {
     "{0}: {1} gesperrt": "{0}: {1} fixed",
     "  Kurzfassung des Berichts nicht geschrieben: {0}": "  Summary report not written: {0}",
     # Oberfläche (27.11.2026)
-    "Die Bauteillage heißt doppelt: {0}.": "The part orientation name appears twice: {0}.",
     "Die Stelle der Bauteillage muss ab 0 sein, angegeben ist {0}.": (
         "The part orientation index must be zero or greater (received {0})."
     ),

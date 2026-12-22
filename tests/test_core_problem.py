@@ -57,7 +57,6 @@ def test_gitter_kennzahlen() -> None:
     assert g.nknoten == 5 * 4 * 3
     assert g.ndof == 3 * 60
     assert g.elementvolumen_mm3 == pytest.approx(0.125)
-    assert g.gesamtvolumen_mm3 == pytest.approx(3.0)
 
 
 def test_gitter_nummerierung_stimmt_mit_pymoto() -> None:
@@ -349,9 +348,8 @@ def test_keine_warnung_bei_sauberen_eingaben() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_profil_rechnet_masse_und_zulaessige_spannung() -> None:
+def test_profil_rechnet_masse() -> None:
     assert PLA.masse_t(1000.0) == pytest.approx(1.24e-6)
-    assert PLA.zulaessige_spannung_MPa(PLA.festigkeit.Zt_MPa) == pytest.approx(12.5)
 
 
 def test_profil_mit_streuung() -> None:
