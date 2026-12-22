@@ -184,6 +184,7 @@ def packe_projekt(
     nachrechnung: bool,
     nachweis: bool,
     original_spannung: bool = False,
+    resonanzfrequenzen: int = 0,
     maschine_name: str | None = None,
     optimierung_name: str | None = None,
     vorschau: bytes | None = None,
@@ -202,6 +203,8 @@ def packe_projekt(
             (Voreinstellung `False` seit dem 24.11.2026: Die zweite Rechnung kostete am Wandwinkel
             13 von 21 Minuten nach der Optimierung und dient nur der Ansicht; der Knopf im Fenster
             rechnet sie auf Wunsch).
+        resonanzfrequenzen: so viele Resonanzfrequenzen rechnet der Lauf nach dem Nachweis (0:
+            keine).
         maschine_name, optimierung_name: Namen der Bibliothekseinträge, aus denen die Werte
             stammen, oder
             ``None`` (dann gibt es beim Öffnen nichts zu vergleichen).
@@ -274,6 +277,7 @@ def packe_projekt(
         konf.experte.get("glaettungsschritte"),
         original_spannung,
         konf.experte.get("feldglaettung_voxel"),
+        resonanzfrequenzen,
     )
     meta = {
         "format": FORMAT_VERSION,

@@ -869,6 +869,105 @@ KATALOG: dict[str, str] = {
         "How much the deformation is enlarged in the drawing. The colours and the scale always "
         "show the calculated millimetres."
     ),
+    "Anzahl": "Number",
+    "Anhalten": "Stop",
+    "Abspielen": "Play",
+    "Ausschlag": "Movement",
+    "Anzahl der Frequenzen, von der niedrigsten an. Mehr Frequenzen kosten mehr Zeit.": (
+        "Number of frequencies, starting with the lowest. More frequencies take more time."
+    ),
+    (
+        "Berechnet nach dem Nachweis, in welchen Frequenzen das fertige Bauteil von selbst "
+        "schwingt. Lager und Punktmassen zählen mit. Danach gibt es die Ansicht "
+        "„Resonanzfrequenzen“, in der du die Bewegung siehst. Braucht den Nachweis am "
+        "fertigen Netz und kostet zusätzliche Zeit."
+    ): (
+        "After the verification, calculates the frequencies at which the finished part "
+        "vibrates by itself. Fixtures and point masses are included. Afterwards there is a "
+        "view “Resonance frequencies” that shows the movement. Needs the verification on the "
+        "finished mesh and takes extra time."
+    ),
+    "Resonanzfrequenzen berechnen": "Calculate resonance frequencies",
+    "Resonanzfrequenzen": "Resonance frequencies",
+    "Blau bewegt sich kaum, Rot am stärksten.": "Blue hardly moves, red moves most.",
+    (
+        "Frequenzen, in denen das Bauteil mit seinen Lagern und Punktmassen von selbst "
+        "schwingt. Klicke eine Zeile an, um die Bewegung zu sehen."
+    ): (
+        "Frequencies at which the part vibrates by itself with its fixtures and point "
+        "masses. Click a row to see the movement."
+    ),
+    (
+        "Massenanteil: So viel der Masse schwingt in dieser Richtung mit. Drehende und "
+        "gegenläufige Bewegungen haben kleine Anteile."
+    ): (
+        "Mass share: how much of the mass moves in this direction. Twisting and opposing "
+        "movements have small shares."
+    ),
+    (
+        "Wie weit das Bauteil im Bild schwingt. Das ist nur die Darstellung: Wie weit es "
+        "wirklich ausschlägt, hängt von der Anregung und der Dämpfung ab."
+    ): (
+        "How far the part swings in the picture. This is only the display: how far it really "
+        "moves depends on the excitation and the damping."
+    ),
+    (
+        "so viele Resonanzfrequenzen des fertigen Bauteils berechnen (0 bis 20); braucht den "
+        "Nachweis am fertigen Netz"
+    ): (
+        "calculate this many resonance frequencies of the finished part (0 to 20); needs the "
+        "verification on the finished mesh"
+    ),
+    (
+        "Frequenzen, in denen das fertige Bauteil mit seinen Lagern und Punktmassen von "
+        "selbst schwingt. Regt etwas das Bauteil nahe einer dieser Frequenzen an, kann es "
+        "sich aufschaukeln; wie stark, sagt diese Rechnung nicht, dafür braucht es die "
+        "Dämpfung aus eigenen Tests. Die Lager sind starr angenommen: Geben Schrauben oder "
+        "Gegenstück nach, liegen die echten Frequenzen tiefer. Eine Punktmasse wiegt nur und "
+        "versteift nicht: Verbindet das angeschraubte Teil seine Auflageflächen starr, "
+        "liegen die echten Frequenzen höher. Der Massenanteil sagt, wie viel der Masse in "
+        "einer Richtung mitschwingt."
+    ): (
+        "Frequencies at which the finished part vibrates by itself with its fixtures and "
+        "point masses. If something excites the part close to one of these frequencies, the "
+        "vibration can build up; this calculation does not say how much, that needs the "
+        "damping from your own tests. The fixtures are assumed to be rigid: if screws or the "
+        "mating part give way, the real frequencies are lower. A point mass only adds weight "
+        "and does not stiffen: if the attached part connects its contact faces rigidly, the "
+        "real frequencies are higher. The mass share says how much of the mass moves in one "
+        "direction."
+    ),
+    (
+        "Für die Schwingungen hält der Bolzen auch auf Zug; mit Spiel liegen die echten "
+        "Frequenzen tiefer."
+    ): (
+        "For the vibrations the bolt also holds in tension; with clearance the real "
+        "frequencies are lower."
+    ),
+    "mit Lagern und Punktmassen; die weiteren stehen im ausführlichen Bericht": (
+        "with fixtures and point masses; the others are in the full report"
+    ),
+    "Die Schwingungen brauchen je Frequenz drei Massenanteile und je Knoten drei Werte.": (
+        "The vibrations need three mass shares per frequency and three values per node."
+    ),
+    "Der Arbeitsspeicher reicht dafür nicht.": "There is not enough memory for this.",
+    (
+        "Das Bauteil lässt sich mit diesen Lagern noch als Ganzes bewegen; dann gibt es "
+        "keine eindeutigen Resonanzfrequenzen. Sperre an den Lagern alle Richtungen oder "
+        "ergänze ein Lager."
+    ): (
+        "With these fixtures the part can still move as a whole; then there are no unique "
+        "resonance frequencies. Lock all directions at the fixtures or add a fixture."
+    ),
+    "Es sind keine Resonanzfrequenzen verlangt.": "No resonance frequencies were requested.",
+    "Für die Resonanzfrequenzen ist kein freier Punkt da.": (
+        "There is no free point for the resonance frequencies."
+    ),
+    "Schwingende Masse": "Vibrating mass",
+    "niedrigste Resonanzfrequenz": "lowest resonance frequency",
+    "liegt ringsum an": "in contact all round",
+    "Bolzenlager": "Bolt bearing",
+    "Nr.": "No.",
     "Verformung und Lagerkräfte": "Deformation and fixture forces",
     "Lagerkräfte": "Fixture forces",
     "größte Verformung": "largest deformation",

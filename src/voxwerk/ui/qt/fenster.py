@@ -68,6 +68,8 @@ from voxwerk.config.pruefung import (
     FELDGLAETTUNG_STANDARD,
     GLAETTUNG_MAX,
     GLAETTUNG_STANDARD,
+    RESONANZEN_MAX,
+    RESONANZEN_STANDARD,
     lies_feldglaettung,
     lies_glaettungsschritte,
 )
@@ -80,6 +82,7 @@ from voxwerk.projekt import SPUREN, original_schluessel
 from voxwerk.report import (
     ERGEBNIS_OPTIMIERT_STL,
     EXPORT_INFO_JSON,
+    RESONANZ_NPZ,
     SPANNUNG_NETZ_NPZ,
     SPANNUNGSBILD_NPZ,
     VERFORMUNG_NPZ,
@@ -88,6 +91,7 @@ from voxwerk.report.bericht import als_html
 from voxwerk.ressourcen import LINKS, NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
 from voxwerk.strength.netzspannung import lies_netzspannung
+from voxwerk.strength.resonanzbild import Schwingungsfeld, lies_schwingungen
 from voxwerk.strength.verformungsbild import Verformungsfeld, lies_verformung
 from voxwerk.ui import darstellung as darstellung_modul
 from voxwerk.ui import einheiten as eh
@@ -139,9 +143,11 @@ from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild
 from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.programmdialog import ProgrammDialog, programmlogo
+from voxwerk.ui.qt.resonanztafel import Resonanztafel, Schwinger
 from voxwerk.ui.qt.stil import festbreite
 from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
+    Schwingungsbild,
     glaette_linien,
     zeichne,
     zeichne_ergebnis,
@@ -196,6 +202,7 @@ auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 ANSICHT_SPANNUNG_ORIGINAL = "Spannung Original"
 ANSICHT_SPANNUNG_OPTIMIERT = "Spannung optimiert"
 ANSICHT_VERFORMUNG = "Verformung"
+ANSICHT_RESONANZ = "Resonanzfrequenzen"
 """Ansicht des optimierten Netzes **vor** dem Einsetzen der CAD-Geometrie."""
 
 SCHIEBER_JE_MM = 100
@@ -401,6 +408,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ergebnisnetz_optimiert: Path | None = None
         self._spannungsdatei: Path | None = None
         self._verformungsfeld: Verformungsfeld | None = None
+        self._schwingungsfeld: Schwingungsfeld | None = None
+        self._schwingungsbild: Schwingungsbild | None = None
+        self._schwinger = Schwinger(self._schwingung_weiter, self)
         self._seiten: set[QtWidgets.QDialog] = set()
         self._kalibrierung: Kalibrierung | None = None
         # Was der Planer gemessen hat. Leer heisst: noch nicht kalibriert.
@@ -821,6 +831,31 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._nachweis_an.setChecked(True)
         self._nachweis_an.toggled.connect(self._extras_geaendert)
         bereich.zeile("", self._nachweis_an)
+        # **Resonanzfrequenzen** (Nutzer, 22.12.2026): kosten zusätzliche Lösungen am Netz des
+        # Nachweises, deshalb aus, bis man sie will.
+        self._resonanz_an = QtWidgets.QCheckBox("Resonanzfrequenzen berechnen")
+        self._resonanz_an.setToolTip(
+            "Berechnet nach dem Nachweis, in welchen Frequenzen das fertige Bauteil von selbst "
+            "schwingt. Lager und Punktmassen zählen mit. Danach gibt es die Ansicht "
+            "„Resonanzfrequenzen“, in der du die Bewegung siehst. Braucht den Nachweis am "
+            "fertigen Netz und kostet zusätzliche Zeit."
+        )
+        self._resonanz_anzahl = QtWidgets.QSpinBox()
+        self._resonanz_anzahl.setRange(1, RESONANZEN_MAX)
+        self._resonanz_anzahl.setValue(RESONANZEN_STANDARD)
+        self._resonanz_anzahl.setToolTip(
+            "Anzahl der Frequenzen, von der niedrigsten an. Mehr Frequenzen kosten mehr Zeit."
+        )
+        self._resonanz_zeile = QtWidgets.QWidget()
+        reihe = QtWidgets.QHBoxLayout(self._resonanz_zeile)
+        reihe.setContentsMargins(0, 0, 0, 0)
+        reihe.addWidget(self._resonanz_an, 1)
+        reihe.addWidget(QtWidgets.QLabel("Anzahl"))
+        reihe.addWidget(self._resonanz_anzahl)
+        self._resonanz_an.toggled.connect(self._extras_geaendert)
+        self._resonanz_an.toggled.connect(self._zeige_original_schalter)
+        self._resonanz_anzahl.valueChanged.connect(self._extras_geaendert)
+        bereich.zeile("", self._resonanz_zeile)
         # **Spannung am Original** (16.11.2026): die zweite Netzrechnung, nur für die Ansicht
         # „Spannung Original“. Sie kostet etwa so viel wie der Nachweis am optimierten Teil.
         self._original_an = QtWidgets.QCheckBox("Originalspannung beim nächsten Lauf prüfen")
@@ -845,6 +880,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._knopf_original.clicked.connect(self._original_jetzt_rechnen)
         bereich.zeile("", self._knopf_original)
+        self._zeige_original_schalter()
 
         self._optimierung = bereich
         return bereich
@@ -1079,6 +1115,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         nebeneinander.addWidget(self.ansicht.interactor, 1)
         self._farbskala = Farbskala()
         nebeneinander.addWidget(self._farbskala, 0)
+        self._resonanztafel = Resonanztafel()
+        self._resonanztafel.gewaehlt.connect(self._schwingung_gewaehlt)
+        self._resonanztafel.abspielen.connect(self._schwingung_abspielen)
+        self._resonanztafel.ausschlag.connect(self._schwingung_ausschlag)
+        nebeneinander.addWidget(self._resonanztafel, 0)
         senkrecht.addWidget(flaeche)
 
         # **Das Protokoll gehoert ins Fenster, nicht auf eine Konsole.** Ein
@@ -1682,6 +1723,72 @@ class Hauptfenster(QtWidgets.QMainWindow):
             werte = self._verformungsfeld.groesste_mm
             self._verformung_lastfall.setCurrentIndex(werte.index(max(werte)))
 
+    def _lade_schwingungen(self, ziel: Path) -> None:
+        """Die Ansicht „Resonanzfrequenzen“ gibt es nur, wenn der Lauf sie gerechnet hat."""
+        self._schwingungen_weglegen()
+        try:
+            self._schwingungsfeld = lies_schwingungen(ziel / RESONANZ_NPZ)
+        except ValueError:
+            self._schwingungsfeld = None
+        vorhanden = self._ansichtswahl.findData(ANSICHT_RESONANZ)
+        with QtCore.QSignalBlocker(self._ansichtswahl):
+            if self._schwingungsfeld is not None and vorhanden < 0:
+                uebersetzter_eintrag(self._ansichtswahl, ANSICHT_RESONANZ, ANSICHT_RESONANZ)
+            elif self._schwingungsfeld is None and vorhanden >= 0:
+                self._ansichtswahl.removeItem(vorhanden)
+        if self._schwingungsfeld is not None:
+            self._resonanztafel.fuelle(
+                self._schwingungsfeld.frequenzen_Hz, self._schwingungsfeld.massenanteile
+            )
+
+    def _schwingungen_weglegen(self) -> None:
+        self._schwinger.halte()
+        self._schwingungsfeld = None
+        self._schwingungsbild = None
+        self._resonanztafel.hide()
+
+    def _zeichne_schwingung(self) -> None:
+        """Die Ansicht aufbauen; danach bewegt der `Schwinger` nur noch die Punkte."""
+        if self._schwingungsfeld is None or self._ergebnisnetz is None:
+            return
+        self._schwingungsbild = Schwingungsbild(
+            self.ansicht, self._schwingungsfeld, self._ergebnisnetz
+        )
+        self._schwingungsbild.anteil = self._resonanztafel.anteil
+        self._schwingungsbild.waehle(self._resonanztafel.nummer)
+        self.gezeigt = {"schwingungen": len(self._schwingungsfeld.frequenzen_Hz)}
+        if self._resonanztafel.laeuft:
+            self._schwinger.starte()
+
+    def _schwingung_weiter(self, faktor: float) -> bool:
+        """Ein Bild der Bewegung; False, sobald etwas anderes gezeichnet ist."""
+        bild = self._schwingungsbild
+        if bild is None or not bild.zu_sehen:
+            return False
+        if self.isVisible() and not self.isMinimized():
+            bild.zeige(faktor)
+        return True
+
+    def _schwingung_gewaehlt(self, nummer: int) -> None:
+        if self._schwingungsbild is not None and self._schwingungsbild.zu_sehen:
+            self._schwingungsbild.waehle(nummer)
+
+    def _schwingung_abspielen(self, laeuft: bool) -> None:
+        """Angehalten steht das Bauteil im größten Ausschlag."""
+        if self._schwingungsbild is None or not self._schwingungsbild.zu_sehen:
+            return
+        if laeuft:
+            self._schwinger.starte()
+        else:
+            self._schwinger.halte()
+            self._schwingungsbild.zeige(1.0)
+
+    def _schwingung_ausschlag(self, anteil: float) -> None:
+        if self._schwingungsbild is not None and self._schwingungsbild.zu_sehen:
+            self._schwingungsbild.anteil = anteil
+            if not self._schwinger.laeuft:
+                self._schwingungsbild.zeige(1.0)
+
     def _setze_farbskala(self, skala: float, quelle: str, spitze: float) -> None:
         """Die Skala neben der Spannungsansicht; `quelle` deutsch ("Tetraedernetz", "Voxelmodell").
 
@@ -1704,6 +1811,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         self._arbeitsoberflaeche.beschrifte_neu()
         self._baue_programmknoepfe()
+        self._resonanztafel.beschrifte_neu()
         for bereich in (self._drucker, self._material):
             bereich.aktualisiere()
         if self.aufbau is not None:
@@ -2802,8 +2910,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aenderung()
 
     def _zeige_original_schalter(self) -> None:
-        """Ohne den Nachweis am Netz gibt es kein Original; der Schalter steht dann still."""
-        self._original_an.setEnabled(self._nachweis_an.isChecked())
+        """Ohne den Nachweis am Netz gibt es weder Original noch Resonanzfrequenzen."""
+        nachweis = self._nachweis_an.isChecked()
+        self._original_an.setEnabled(nachweis)
+        self._resonanz_an.setEnabled(nachweis)
+        self._resonanz_anzahl.setEnabled(nachweis and self._resonanz_an.isChecked())
+
+    def _resonanzen_verlangt(self) -> int:
+        """Die Anzahl der Resonanzfrequenzen, 0 ohne den Haken."""
+        return self._resonanz_anzahl.value() if self._resonanz_an.isChecked() else 0
+
+    def _setze_resonanzen(self, anzahl: int) -> None:
+        self._resonanz_an.setChecked(anzahl > 0)
+        self._resonanz_anzahl.setValue(anzahl or RESONANZEN_STANDARD)
 
     def _glaettung_geaendert(self) -> None:
         """Über der Voreinstellung steht der Hinweis auf dünne Stege."""
@@ -2873,13 +2992,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _setze_extras_aus_projekt(self) -> None:
         """Beim Oeffnen: Iterationsgrenze, Nachrechnung, Nachweis aus der Datei (sonst Standard)."""
         o = self._projekt.daten.optimierung if self._projekt is not None else None
-        felder = (self._iterationen, self._nachrechnung_an, self._nachweis_an, self._original_an)
+        felder = (
+            self._iterationen,
+            self._nachrechnung_an,
+            self._nachweis_an,
+            self._original_an,
+            self._resonanz_an,
+            self._resonanz_anzahl,
+        )
         for feld in felder:
             feld.blockSignals(True)
         self._iterationen.setValue(o.iterationen or 0 if o is not None else 0)
         self._nachrechnung_an.setChecked(o.nachrechnung if o is not None else True)
         self._nachweis_an.setChecked(o.nachweis if o is not None else True)
         self._original_an.setChecked(o.original_spannung if o is not None else False)
+        self._setze_resonanzen(o.resonanzfrequenzen if o is not None else 0)
         for feld in felder:
             feld.blockSignals(False)
         self._zeige_original_schalter()
@@ -2896,6 +3023,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._glaettung.value(),
             self._original_an.isChecked(),
             self._feldglaettung_wert(),
+            self._resonanzen_verlangt(),
         )
 
     def _setze_optimierung(self, o: bib.Optimierungsvorgaben) -> None:
@@ -2919,13 +3047,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
         if prozent is not None:
             self._reduktion.setValue(int(round(prozent)))
-        felder = (self._iterationen, self._nachrechnung_an, self._nachweis_an, self._original_an)
+        felder = (
+            self._iterationen,
+            self._nachrechnung_an,
+            self._nachweis_an,
+            self._original_an,
+            self._resonanz_an,
+            self._resonanz_anzahl,
+        )
         for feld in felder:
             feld.blockSignals(True)
         self._iterationen.setValue(o.iterationen or 0)
         self._nachrechnung_an.setChecked(o.nachrechnung)
         self._nachweis_an.setChecked(o.nachweis)
         self._original_an.setChecked(o.original_spannung)
+        self._setze_resonanzen(o.resonanzfrequenzen)
         for feld in felder:
             feld.blockSignals(False)
         self._zeige_original_schalter()
@@ -3567,6 +3703,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._spannungsdatei = None
         self._verformungsfeld = None
         self._verformungswahl.hide()
+        self._schwingungen_weglegen()
         self._export_anbieten()
         # Ohne Signal: Fiel die gezeigte Ansicht weg, zeichnete das Umstellen schon einmal, und der
         # Aufrufer zeichnet ohnehin (Audit B25, 04.12.2026).
@@ -3576,6 +3713,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 ANSICHT_SPANNUNG_ORIGINAL,
                 ANSICHT_SPANNUNG_OPTIMIERT,
                 ANSICHT_VERFORMUNG,
+                ANSICHT_RESONANZ,
             ):
                 wahl = self._ansichtswahl.findData(name)
                 if wahl >= 0:
@@ -5115,9 +5253,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is None:
             return
         self._farbskala.hide()
+        self._schwinger.halte()
+        self._schwingungsbild = None
         self._verformungswahl.setVisible(name == ANSICHT_VERFORMUNG)
+        self._resonanztafel.setVisible(name == ANSICHT_RESONANZ)
         if name == ANSICHT_VERFORMUNG and self._verformungsfeld is not None:
             self._zeichne_verformung()
+        elif name == ANSICHT_RESONANZ and self._schwingungsfeld is not None:
+            self._zeichne_schwingung()
         elif name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
             # Das Original ohne Lauf (Knopf oder Zwischenspeicher), mit der Skala des gezeigten
             # Laufs, wenn es einen gibt.
@@ -5543,6 +5686,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             "iterationen": iterationen,
             "kein_nachweis": kein_nachweis or not nachweis,
             "kein_original": not self._original_an.isChecked(),
+            "resonanzen": self._resonanzen_verlangt(),
             "ueberschreiben": ueberschreiben,
             # Nur gesetzt aus der Rückfrage nach einem Lauf, dessen Festigkeit nicht hielt.
             "warmstart_aus": self._warmstart_aus,
@@ -5723,6 +5867,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             elif self._spannungsdatei is None and vorhanden >= 0:
                 self._ansichtswahl.removeItem(vorhanden)
             self._lade_verformung(Path(ziel))
+            self._lade_schwingungen(Path(ziel))
             # „Spannung Original“ gibt es nur mit der Netzrechnung des Originals (Lauf oder Knopf)
             self._aktualisiere_original_ansicht()
             # Ohne Signal umstellen und einmal zeichnen: `setCurrentIndex` zeichnete sonst schon,
@@ -5900,6 +6045,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             "iterationen": None,
             "kein_nachweis": not nachweis,
             "kein_original": not self._original_an.isChecked(),
+            "resonanzen": self._resonanzen_verlangt(),
             "ueberschreiben": False,
             "fertigstellen_aus": quelle,
         }
@@ -6359,6 +6505,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 nachrechnung=nachrechnung,
                 nachweis=nachweis,
                 original_spannung=self._original_an.isChecked(),
+                resonanzfrequenzen=self._resonanzen_verlangt(),
                 maschine_name=self._maschine_name,
                 optimierung_name=self._optimierung_name,
             )
@@ -6506,6 +6653,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ereignis.ignore()
             return
         self._arbeitsoberflaeche.timer.stop()
+        self._schwinger.halte()
         self._wache.bewache(None)  # das Projekt ist wieder frei
         _app = QtWidgets.QApplication.instance()
         if _app is not None:

@@ -30,6 +30,7 @@ from voxwerk.report.bericht import (
     Bericht,
     Zeile,
     als_html,
+    frequenz_text,
     laenge_text,
     lagerkraft_text,
     ort_text,
@@ -37,6 +38,7 @@ from voxwerk.report.bericht import (
 
 if TYPE_CHECKING:
     from voxwerk.validation.lagerkraefte import Lagerkraft, Verformung
+    from voxwerk.validation.resonanz import Resonanzbefund
 
 KURZBERICHT_HTML = "kurzbericht.html"
 
@@ -80,6 +82,8 @@ class Kurzangaben:
     """Die größte Verformung über alle Lastfälle; None ohne Nachweis am Netz."""
     lagerkraft: Lagerkraft | None = None
     """Die größte Lagerkraft über alle Stellen und Lastfälle."""
+    resonanz: Resonanzbefund | None = None
+    """None, wenn nicht verlangt oder ohne Nachweis am Netz."""
 
 
 def _z(wert: float, stellen: int) -> str:
@@ -192,6 +196,17 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                 "größte Lagerkraft",
                 lagerkraft_text(a.lagerkraft.betrag_N),
                 f"am Lager '{a.lagerkraft.stelle}' im Lastfall {a.lagerkraft.lastfall}",
+            )
+        )
+
+    if a.resonanz is not None:
+        steifigkeit.zeilen.append(
+            Zeile("niedrigste Resonanzfrequenz", "nicht gerechnet", a.resonanz.hinweis)
+            if a.resonanz.hinweis
+            else Zeile(
+                "niedrigste Resonanzfrequenz",
+                frequenz_text(a.resonanz.schwingungen[0].frequenz_Hz),
+                "mit Lagern und Punktmassen; die weiteren stehen im ausführlichen Bericht",
             )
         )
 

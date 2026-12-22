@@ -118,6 +118,31 @@ VORLAGEN: dict[str, str] = {
     "Fliehkraft (Lastfall {0}): {1} U/min": "Centrifugal force (load case {0}): {1} rpm",
     "{0} (Gegenrichtung)": "{0} (opposite direction)",
     "Auslastung im Lastfall {0}": "Utilisation in load case {0}",
+    (
+        "Die Anzahl der Resonanzfrequenzen ('resonanzfrequenzen') muss eine ganze Zahl von 0 "
+        "bis {0} sein, angegeben ist {1}."
+    ): (
+        "The number of resonance frequencies ('resonanzfrequenzen') must be a whole number "
+        "from 0 to {0} (received {1})."
+    ),
+    "Die Schwingungen ließen sich nicht ablegen: {0}": "The vibrations could not be saved: {0}",
+    "Die Datei der Resonanzfrequenzen '{0}' gibt es nicht.": (
+        "The resonance frequency file '{0}' does not exist."
+    ),
+    "Die Datei der Resonanzfrequenzen '{0}' ist nicht lesbar: {1}": (
+        "The resonance frequency file '{0}' cannot be read: {1}"
+    ),
+    "  Niedrigste Resonanzfrequenz {0} Hz ({1} Lösungen, {2} s)": (
+        "  Lowest resonance frequency {0} Hz ({1} solutions, {2} s)"
+    ),
+    "  Resonanzfrequenzen nicht gerechnet: {0}": "  Resonance frequencies not calculated: {0}",
+    "  Resonanzfrequenzen ({0}) ...": "  Resonance frequencies ({0}) ...",
+    "Die Resonanzfrequenzen standen nach {0} Lösungen noch nicht fest.": (
+        "The resonance frequencies had not settled after {0} solutions."
+    ),
+    "Schwingung {0}": "Vibration {0}",
+    "Massenanteil x {0} %, y {1} %, z {2} %": "Mass share x {0} %, y {1} %, z {2} %",
+    "Bauteil {0} g, Punktmassen {1} g": "Part {0} g, point masses {1} g",
     "Größte Verformung im Lastfall {0}": "Largest deformation in load case {0}",
     "Ort x {0}, y {1}, z {2} mm": "Position x {0}, y {1}, z {2} mm",
     "im Lastfall {0}; {1}": "in load case {0}; {1}",

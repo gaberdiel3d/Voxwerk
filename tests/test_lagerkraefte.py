@@ -56,9 +56,20 @@ def ordner(tmp_path_factory) -> Path:
 
 
 def _nachweis(
-    ordner, lager, kraefte, bett=(0, 0, 1), teilung=(32, 4, 4), voxel=2.5, feld=None, **weitere
+    ordner,
+    lager,
+    kraefte,
+    bett=(0, 0, 1),
+    teilung=(32, 4, 4),
+    voxel=2.5,
+    feld=None,
+    zusatz=None,
+    **weitere,
 ):
-    """Der ganze Nachweis am regelmäßigen Netz des Balkens (statt fTetWild)."""
+    """Der ganze Nachweis am regelmäßigen Netz des Balkens (statt fTetWild).
+
+    `zusatz` geht an `nachweis_am_netz`, `weitere` in die Konfiguration.
+    """
     from voxwerk.config.lesen import lies_konfiguration
     from voxwerk.geometry_in.aufbau import baue_aufgabe
     from voxwerk.validation.am_netz import nachweis_am_netz
@@ -101,6 +112,7 @@ def _nachweis(
         None,
         netz_vorab=netz,
         verformungsfeld=feld,
+        **(zusatz or {}),
     )
     assert ergebnis.gelaufen, ergebnis.grund
     return ergebnis
@@ -329,7 +341,9 @@ class TestBolzen:
         (o / "l.yaml").write_text(text, encoding="utf-8")
         k = replace(lies_konfiguration(o / "l.yaml"), voxelgroesse_mm=1.0)
         a = baue_aufgabe(k)
-        e = nachweis_am_netz(a.aufgabe, k, a.system, o / "platte.stl", None, None, None)
+        e = nachweis_am_netz(
+            a.aufgabe, k, a.system, o / "platte.stl", None, None, None, resonanzen=2
+        )
         assert e.gelaufen, e.grund
         return e
 
@@ -347,3 +361,9 @@ class TestBolzen:
         from test_aufbau import LOCH_LINKS
 
         assert ergebnis.lagerkraefte[0].mitte_mm[:2] == pytest.approx(LOCH_LINKS, abs=1e-6)
+
+    def test_fuer_die_schwingungen_liegt_der_bolzen_ringsum_an(self, ergebnis):
+        r = ergebnis.resonanz
+        assert r.hinweis == "" and r.bolzen_beidseitig
+        assert len(r.schwingungen) == 2
+        assert 0.0 < r.schwingungen[0].frequenz_Hz <= r.schwingungen[1].frequenz_Hz

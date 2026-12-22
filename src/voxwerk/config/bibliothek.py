@@ -41,6 +41,7 @@ from voxwerk.config.pruefung import (
     lies_yaml,
     ohne_mindestdicke,
     pruefe_felder,
+    pruefe_resonanzen,
     zahl,
 )
 from voxwerk.core import DruckerVorgaben
@@ -311,6 +312,11 @@ class Optimierungsvorgaben:
     """Breite der Feldglättung in Voxelkanten (0 bis `FELDGLAETTUNG_MAX`); ``None``:
     Voreinstellung (1,5). Seit 28.11.2026; im Projekt in `experte.feldglaettung_voxel`."""
 
+    resonanzfrequenzen: int = 0
+    """So viele Resonanzfrequenzen rechnet der Lauf nach dem Nachweis (`validation/resonanz.py`),
+    0: keine. Ohne den Nachweis am Netz ohne Wirkung. In der Datei steht die Angabe nur, wenn sie
+    nicht 0 ist; ältere Programme lesen Projekte ohne sie weiter."""
+
     def __post_init__(self) -> None:
         if not math.isfinite(self.voxelgroesse_mm) or self.voxelgroesse_mm <= 0.0:
             raise ValueError(
@@ -344,6 +350,7 @@ class Optimierungsvorgaben:
                 "'original_spannung' muss true oder false sein, angegeben ist "
                 f"{self.original_spannung!r}."
             )
+        pruefe_resonanzen(self.resonanzfrequenzen)
 
 
 _FELDER_OPTIMIERUNG = (
@@ -355,6 +362,7 @@ _FELDER_OPTIMIERUNG = (
     "glaettungsschritte",
     "original_spannung",
     "feldglaettung_voxel",
+    "resonanzfrequenzen",
 )
 
 
@@ -372,6 +380,8 @@ def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
     daten["original_spannung"] = bool(o.original_spannung)
     if o.feldglaettung_voxel is not None:
         daten["feldglaettung_voxel"] = float(o.feldglaettung_voxel)
+    if o.resonanzfrequenzen:
+        daten["resonanzfrequenzen"] = int(o.resonanzfrequenzen)
     return daten
 
 
@@ -410,6 +420,7 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
             daten.get("glaettungsschritte"),
             original,
             daten.get("feldglaettung_voxel"),
+            daten.get("resonanzfrequenzen", 0),
         )
     except ValueError as fehler:
         raise ValueError(f"{fehler} (in {wo})") from fehler
@@ -491,6 +502,7 @@ def vergleiche_optimierung(
             ("Nachrechnung", projekt.nachrechnung, bibliothek.nachrechnung),
             ("Nachweis", projekt.nachweis, bibliothek.nachweis),
             ("Spannung am Original", projekt.original_spannung, bibliothek.original_spannung),
+            ("Resonanzfrequenzen", projekt.resonanzfrequenzen, bibliothek.resonanzfrequenzen),
             # Fehlt die Angabe, gilt die Voreinstellung wie im Lauf; sonst meldete jede alte
             # Bibliothekszeile eine Abweichung zu einem Projekt mit den üblichen 10 Schritten.
             (

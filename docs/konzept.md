@@ -16,7 +16,7 @@ Ziel ist ein glattes, druckbares Bauteil, erzeugt aus Bauraum, Lasten, Lagern, g
 
 Nicht im Umfang:
 
-- Ermüdung und Schwingung; Kriechen erst in Version 2 (PLA kriecht unter Dauerlast \[A\], bis dahin Material und Sicherheitsfaktor entsprechend wählen)
+- Ermüdung und Ausschlag bei Schwingungen (nur die Resonanzfrequenzen werden berechnet, Abschnitt „Nachweis“); Kriechen erst in Version 2 (PLA kriecht unter Dauerlast \[A\], bis dahin Material und Sicherheitsfaktor entsprechend wählen)
 - Multi-Material, Fräsrestriktionen, Mehrachsen-Druck
 
 ## Architektur
@@ -428,6 +428,8 @@ Drei Ebenen:
 
 **Verformung und Lagerkräfte (Nutzer, 22.12.2026; `validation/lagerkraefte.py`).** Aus derselben Lösung gibt der Nachweis je Lastfall die größte Verschiebung |u| über alle Netzknoten in mm mit Ort an, und je **Lagerstelle** (jede Auswahl eines Lagers einzeln, also jede Schraube) die Kraft des Bauteils auf das Lager in N und das Moment um die Mitte der Stelle in N·mm, alles in CAD-Koordinaten. Die Mitte ist der Flächenschwerpunkt, bei einer Bohrung auf deren Achse gelegt; dort steht zusätzlich der Anteil längs und quer zur Achse. Gerechnet wird f − K u an den gesperrten Freiheitsgraden (Lager, Bolzenlager), beim Federlager Federmatrix mal Verschiebung. Eine gesperrte Richtung eines Knotens zählt bei der ersten Stelle, die sie sperrt; teilen sich zwei Stellen welche, steht das im Bericht. **Kontrolle:** Kraft- und Momentensumme aller Lager müssen die der Last auf 0,1 % ergeben (`SUMME_TOLERANZ`), sonst steht eine Meldung statt der Zahlen. Es gibt kein Urteil dazu: Wie viel Verformung erlaubt ist, weiß nur der Nutzer. Grenzen, im Bericht genannt: starre Lager, keine Schraubenvorspannung, kurze Belastung bei Raumtemperatur, lineare Rechnung.
 
+**Resonanzfrequenzen (Nutzer, 22.12.2026; `validation/resonanz.py`).** Nur auf Wunsch (`resonanzfrequenzen`, Anzahl 1 bis 20, Voreinstellung aus) und nur mit dem Nachweis: Am selben Tetraedernetz wird K φ = ω² M φ gelöst, f = ω / 2π, von der niedrigsten Frequenz an. K, Lager und Federn sind die des Nachweises; ein Bolzenlager gilt dabei als ringsum anliegend, weil Schwingungen eine lineare Rechnung sind \[A\]. M ist die konsistente Massenmatrix (Dichte des Materialprofils) plus je Punktmasse m Σ D\_d D\_d^T; D\_d ist die Lastverteilung einer Einheitskraft im Schwerpunkt der Masse, wie bei ihrer statischen Last. Verfahren: Block-Lanczos mit zwei Vektoren (symmetrische Bauteile haben je Frequenz zwei Schwingungen) und dem Mehrgitter des Nachweises. Interne Programmkonstanten: `LOESERTOLERANZ` = 1e-4 je Lösung, `FORMTOLERANZ` = 1e-3 (Residuum je Eigenwert; der Fehler der Frequenz ist etwa das Quadrat). Ausgegeben werden Frequenz und Massenanteil je CAD-Achse: (φ^T M r\_d)² / Gesamtmasse mit φ^T M φ = 1. **Kein Urteil und keine Drehzahl:** Die Frequenzen gehören zum Bauteil; ob eine stört, hängt davon ab, was es anregt. Scheitert die Rechnung oder lässt sich das Bauteil mit seinen Lagern noch als Ganzes bewegen, steht der Grund im Bericht, und der Nachweis gilt weiter. Grenzen: starre Lager (echte Frequenzen liegen tiefer), keine Dämpfung und kein Ausschlag, keine Versteifung durch Vorspannung, Punktmasse ohne Drehträgheit und ohne Versteifung (verbindet das angeschraubte Teil seine Auflageflächen starr, liegen die echten Frequenzen höher; am Motorhalter wackelt sonst eine der vier Hülsen allein); ein Halbmodell mit Symmetrielager findet nur die spiegelgleichen Schwingungen.
+
 **Woher die Werte einer Prüfung kommen (Nutzer, 22.12.2026).** Gebaut wird, was mit Werten aus dem Datenblatt auskommt (Verformung, Lagerkräfte, Resonanzfrequenzen, Knicken). Braucht eine Prüfung mehr (Ermüdung, Kriechen, Ausschlag bei Resonanz, meist auch Festigkeit bei Wärme), sagt das Programm, dass die Werte aus eigenen Versuchen kommen müssen, und rechnet ohne sie nicht. Geschätzte Werte setzt es dafür nicht ein. Die vorhandene, gekennzeichnete Schätzung fehlender elastischer Kennwerte im Materialprofil bleibt davon unberührt.
 
 Bei Grenzwertüberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE; das Ziel ändert es nicht. Lochleibung und Randabstand der gedruckten Bohrungen sind nicht Teil des Nachweises.
@@ -446,6 +448,7 @@ Pro Lauf entsteht ein Ordner mit Zeitstempel:
 - `status.json`: das Urteil des Laufs (Bedeutung in `urteil.py`)
 - `spannungsbild.npz` und `spannung_netz.npz`: von Mises in MPa am Original und am optimierten Teil (Voxelmodell) und die Spannung am Tetraedernetz des Nachweises, für die Ansichten „Spannung Original“ und „Spannung optimiert“
 - `verformung.npz`: die Verschiebung je Lastfall am Tetraedernetz des Nachweises, für die Ansicht „Verformung“
+- `resonanz.npz` (nur auf Wunsch): Frequenz, Massenanteile und Form je Schwingung am selben Netz, für die Ansicht „Resonanzfrequenzen“
 
 Der Bericht enthält:
 
@@ -456,6 +459,7 @@ Der Bericht enthält:
 - **Fertigung:** erreichter kleinster Durchmesser in XY, Brückenflächen mit Länge und Verankerung aus der Prüfung am Netz, Überhänge über dem Filterwinkel.
 - **Nachweis:** Abweichung des CalculiX-Ergebnisses vom eigenen Voxel-FE.
 - **Verformung und Lagerkräfte:** größte Verformung je Lastfall, Kraft und Moment je Lagerstelle; im Kurzbericht nur die jeweils größten Werte.
+- **Resonanzfrequenzen** (nur auf Wunsch): Frequenz und Massenanteil je Schwingung, schwingende Masse; im Kurzbericht nur die niedrigste.
 - **Warnungen** und Meldungen des Laufs.
 
 **Entschieden wird am fertigen Netz** (Nutzer, 02.12.2026): Die Festigkeit des Bauteils beurteilt der Nachweis am fertigen Netz, denn das wird gedruckt; die Prüfung am binarisierten Voxelmodell ist ein Zwischenwert und steht im Bericht als „Voxelmodell“. Ohne Nachweis am Netz entscheidet das Voxelmodell, und das wird gesagt.
@@ -498,6 +502,7 @@ Die GUI schreibt und liest nur die Konfigurationsdatei. Vorbild für die Eingabe
 - **Prüfansicht** vor dem Start (nur lesen) mit den abgeleiteten Größen, internen Konstanten und Warnungen; sie wird mit dem Ergebnis gespeichert.
 - **Ergebnis:** 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export.
 - **Ansicht „Verformung“:** das Ergebnis je Lastfall verformt gezeichnet und nach |u| in mm gefärbt, das unverformte Teil blass dahinter. Überhöhung automatisch (größte Verformung = 5 % der Bauteildiagonale \[A\]), echte Größe oder eigener Wert; sie steht an der Skala, die immer die berechneten mm zeigt.
+- **Ansicht „Resonanzfrequenzen“:** Liste der Schwingungen (Hz, Massenanteil je Achse) neben dem 3D-Bild; das Bauteil schwingt in der Form der gewählten Zeile, mit Anhalten und einstellbarem Ausschlag (Voreinstellung 5 % der Bauteildiagonale \[A\]). Farbe nur im Vergleich zum stärksten Punkt, keine Millimeter: Den wirklichen Ausschlag kennt die Rechnung nicht.
 - **Einheiten (Einstellung):** In den allgemeinen Einstellungen wählt der Nutzer je Größe die Einheit der Zahlenfelder: Länge mm oder in, Kraft N oder lbf, Spannung MPa oder psi, Masse g, kg oder lb (Voreinstellung mm, N, MPa, g). Die Einstellung wirkt nur auf Anzeige und Eingabe der Oberfläche, gilt global (Qt-Ablage, nicht Projektdatei) und berührt weder Konfigurationsdatei, Bericht noch Konsole; intern bleibt alles mm, t, s, N, MPa. Die Einheit der Markerdatei (`bauraum.einheit`) bleibt eine Eigenschaft des Projekts.
 
 Technik: PySide6 und pyvistaqt für die eingebettete 3D-Ansicht \[A\].

@@ -646,7 +646,9 @@ def _pruefe_lagerstellen(k, system, basis, c, gesperrt, bolzen, f, ccx, grenze) 
     kraefte = lagerkraefte_von("1", stellen, punkte, f, eigen, system)
     assert kraefte is not None
     last = system.richtung_zurueck(f.reshape(-1, 3))
-    massstab = max(kraft.betrag_N for kraft in kraefte)
+    # Bei reinem Moment ist die Lagerkraft null; dann misst das Moment, geteilt durch die Länge.
+    laenge = float(np.ptp(punkte, axis=0).max())
+    massstab = max(max(kraft.betrag_N, kraft.betrag_Nmm / laenge) for kraft in kraefte)
     for stelle, kraft in zip(stellen, kraefte, strict=True):
         soll = -(ccx.reaktion - last)[stelle.punkte].sum(axis=0)
         assert np.linalg.norm(np.asarray(kraft.kraft_N) - soll) < 10 * grenze * massstab

@@ -255,7 +255,13 @@ class Arbeitsoberflaeche(QtCore.QObject):
 
     def _gruppe(self, label: QtWidgets.QLabel | None, feld: QtWidgets.QWidget, letzte: str) -> str:
         f = self.f
-        if feld in (f._nachrechnung_an, f._nachweis_an, f._original_an, f._knopf_original):
+        if feld in (
+            f._nachrechnung_an,
+            f._nachweis_an,
+            f._resonanz_zeile,
+            f._original_an,
+            f._knopf_original,
+        ):
             return "Prüfungen"
         # Der zweite Rundungsschieber gehört zum Reiter Rechnen (05.12.2026), der Knopf
         # "Neu fertigstellen" bleibt bei der Nachbearbeitung im Reiter Ergebnis.

@@ -14518,3 +14518,32 @@ von 5 % der Diagonale. Bolzenkontakt je Lagerstelle ist über die Kräfte- und M
 **4. Richtigkeit.** Neue Tests `test_lagerkraefte.py`, `test_verformungsbild.py`, `test_verformung_bericht.py`, `test_ui_verformung.py`; betroffene
 Testdateien grün, ruff check und format sauber. Volle Suite nicht gelaufen. Ältere Läufe haben die Ansicht nicht; dafür ist neu zu rechnen.
 Handtest des Nutzers am Motorhalter bestanden (22.12.2026).
+
+### Resonanzfrequenzen (22.12.2026)
+
+Freigabe des Nutzers; Regel im Konzept, Abschnitt „Nachweis“. Die erste Fassung des Vorschlags (Motordrehzahl, Urteil mit 20 %
+Abstand) ist verworfen: Die Frequenz gehört zum Bauteil. Neu: `validation/resonanz.py` (Rechnung), `strength/resonanzbild.py` (Datei),
+`ui/qt/resonanztafel.py` (Liste und Bewegung), Berichtsabschnitt, Zeile im Kurzbericht, Haken mit Anzahl unter „Prüfungen“,
+`--resonanzfrequenzen N`. Optimierung, Nachweis und Urteil unverändert.
+
+**1. Analyse.** *Gemessen:* Kragbalken gegen Euler-Bernoulli innerhalb von 1 % (zweite Biegung 5 %, Schub), Drehschwingung 2,1 % mit zwei
+und 0,4 % mit vier Elementen in der Dicke; Massenanteil der ersten Biegung 61,3 % wie in der Literatur; Endmasse 60 g innerhalb von 1 %;
+Block auf Feder gegen √(k/m) 0,1 %. Orthotroper Balken gegen CalculiX (`*FREQUENCY`) sechs Frequenzen auf 3e-5. Motorhalter mit
+60-g-Motor: 51,4 / 118,7 / 171,7 / 1040,7 / 1305,4 / 1936,4 Hz.
+*Befund unterwegs:* In der tiefsten Schwingung des Motorhalters wackelt fast nur eine der vier Motorhülsen. Die Punktmasse verteilt ihr
+Gewicht, verbindet die Hülsen aber nicht; ein starr angeschraubter Motor täte es, die echte Frequenz läge höher. Bericht und Konzept
+nennen das. Offen und Entscheidung des Nutzers: eine Punktmasse, die ihre Flächen starr verbindet.
+*Angenommen:* starre Lager, Bolzenlager ringsum anliegend, kein Einfluss der Vorspannung, Punktmasse ohne Drehträgheit.
+*Frühere Befunde:* Der Eintrag „Verformung und Lagerkräfte“ nannte den Vergleich je Lagerstelle gegen CalculiX für vier Netzfälle.
+„moment“ und „fernkraft_torsion“ waren nicht gelaufen und schlugen fehl, weil der Test bei reinem Moment durch eine Lagerkraft
+von null teilte. Bezugswert im Test korrigiert, beide grün; am Programm war nichts falsch.
+**2. Aufräumen.** Facetten einer Last stehen einmal (`am_netz.lastfacetten`) für statische Last und Punktmasse; alte gegen neue Lastvektoren
+an elf Netzfällen bitgleich (27 Vektoren). Verfeinern des Ergebnisnetzes für beide Ansichten in `szene._feines_netz`.
+**3. Optimierung.** CG-Toleranz 1e-6 auf 1e-4: 89 auf 69 Schritte je Lösung, Frequenzen auf sieben Stellen gleich. Startnäherung aus
+früheren Lösungen: 5 bis 10 % weniger Schritte, nicht eingebaut. Aufbau des Lösers kommt aus dem Nachweis (spart 7 s). Sechs Frequenzen am Motorhalter:
+51 s -> 37 s. Knopfdruck bis Ergebnis mit Resonanz 212 s (nebenher lief eine CalculiX-Rechnung). Bewegung im Fenster: 30 Bilder je
+Sekunde bei 137.000 Dreiecken, 7 ms je Bild.
+**4. Richtigkeit.** Neue Tests `test_resonanz.py`, `test_resonanz_bericht.py`, `test_resonanz_nachweis.py`, `test_ui_resonanz.py`; betroffene
+Testdateien grün, ruff check und format sauber. Volle Suite nicht gelaufen; der CalculiX-Netzfall mit Bolzenkontakt wurde nach
+15 Minuten abgebrochen (dort sind nur die Lastvektoren betroffen, und die sind bitgleich).
+Handtest des Nutzers am Motorhalter bestanden (22.12.2026).

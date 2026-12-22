@@ -88,6 +88,27 @@ def lies_glaettungsschritte(experte: dict[str, Any]) -> tuple[int, bool]:
     return wert, False
 
 
+RESONANZEN_STANDARD = 6
+"""So viele Resonanzfrequenzen schlägt das Fenster vor (Nutzer, 22.12.2026)."""
+
+RESONANZEN_MAX = 20
+"""Obergrenze der Anzahl; je Frequenz kommen etwa vier Lösungen am Netz dazu."""
+
+
+def pruefe_resonanzen(anzahl: Any) -> int:
+    """Die Anzahl der Resonanzfrequenzen, 0 (keine) bis `RESONANZEN_MAX`.
+
+    Raises:
+        ValueError: bei etwas anderem als einer ganzen Zahl in diesem Bereich.
+    """
+    if isinstance(anzahl, bool) or not isinstance(anzahl, int) or not 0 <= anzahl <= RESONANZEN_MAX:
+        raise ValueError(
+            "Die Anzahl der Resonanzfrequenzen ('resonanzfrequenzen') muss eine ganze Zahl von 0 "
+            f"bis {RESONANZEN_MAX} sein, angegeben ist {anzahl!r}."
+        )
+    return anzahl
+
+
 FELDGLAETTUNG_STANDARD = 1.5
 """Voreinstellung der Feldglättung in Voxelkanten; dieselbe Zahl wie
 `postprocess.netz.FELDGLAETTUNG_VOXEL` (ein Test hält sie gleich). Entscheidung des Nutzers

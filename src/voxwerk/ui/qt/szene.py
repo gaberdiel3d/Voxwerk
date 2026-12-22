@@ -2045,6 +2045,87 @@ def zeichne_original_netz(ansicht, aufbau: Aufbau, feld, weiteres=None) -> dict[
     }
 
 
+def _feines_netz(netz, knoten: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Das Ergebnisnetz, so fein geteilt, dass sich auch ebene CAD-Flächen sichtbar biegen."""
+    import trimesh
+
+    geladen = trimesh.load(str(netz), force="mesh")
+    kante = float(np.linalg.norm(np.ptp(knoten, axis=0))) / VERFORMUNG_TEILUNG
+    return verfeinere(
+        np.asarray(geladen.vertices), np.asarray(geladen.faces), kante, MAX_DREIECKE_SPANNUNG
+    )
+
+
+class Schwingungsbild:
+    """Das Ergebnis, das in einer seiner Schwingungen ausschlägt.
+
+    Die Farbe zeigt, wie stark sich ein Punkt im Vergleich zum stärksten bewegt; Millimeter gibt es
+    nicht, die Rechnung kennt nur die Gestalt der Schwingung.
+    """
+
+    NAME = "schwingung"
+
+    def __init__(self, ansicht, feld, netz) -> None:
+        """`feld`: das `strength.resonanzbild.Schwingungsfeld`; `netz`: Pfad des Ergebnisnetzes."""
+        import pyvista as pv
+
+        from voxwerk.strength.verformungsbild import verschiebung_auf_punkte
+
+        self._ansicht = ansicht
+        self._ruhe, flaechen = _feines_netz(netz, feld.knoten)
+        anzahl = len(feld.frequenzen_Hz)
+        spalten = np.moveaxis(feld.formen, 0, 1).reshape(len(feld.knoten), 3 * anzahl)
+        # Alle Schwingungen auf einmal: Gesucht wird das Tetraeder je Punkt nur einmal.
+        werte = verschiebung_auf_punkte(self._ruhe, feld.knoten, feld.tetraeder, spalten)
+        self._formen = werte.reshape(len(self._ruhe), anzahl, 3)
+        self._diagonale = float(np.linalg.norm(np.ptp(feld.knoten, axis=0)))
+        self._nummer = 0
+        self._faktor = 1.0
+        self.anteil = 0.05
+        zellen = _flaechen(flaechen)
+        self._koerper = pv.PolyData(self._ruhe.copy(), zellen)
+        self._koerper.point_data["ausschlag"] = np.zeros(len(self._ruhe))
+        _leere(ansicht)
+        ansicht.add_mesh(
+            pv.PolyData(self._ruhe, zellen),
+            color=FARBE_UNVERFORMT,
+            opacity=0.18,
+            name="unverformt",
+            pickable=False,
+        )
+        self._darsteller = ansicht.add_mesh(
+            self._koerper,
+            scalars="ausschlag",
+            cmap="turbo",
+            clim=(0.0, 1.0),
+            show_scalar_bar=False,
+            name=self.NAME,
+            **{**SCHATTIERUNG, "smooth_shading": False},
+        )
+        ansicht.add_axes(color=FARBE_ACHSEN)
+        self.waehle(0)
+
+    @property
+    def zu_sehen(self) -> bool:
+        """Ob das Bild noch in der Ansicht steht (eine andere Zeichnung nimmt es heraus)."""
+        return self._ansicht.renderer.actors.get(self.NAME) is self._darsteller
+
+    def waehle(self, nummer: int) -> None:
+        """Eine andere Schwingung."""
+        self._nummer = nummer
+        staerke = np.linalg.norm(self._formen[:, nummer], axis=1)
+        groesste = float(staerke.max())
+        self._koerper.point_data["ausschlag"] = staerke / groesste if groesste > 0.0 else staerke
+        self.zeige(self._faktor)
+
+    def zeige(self, faktor: float) -> None:
+        """Der Stand der Bewegung: -1 und 1 sind die größten Ausschläge, 0 die Ruhelage."""
+        self._faktor = faktor
+        weg = faktor * self.anteil * self._diagonale
+        self._koerper.points = self._ruhe + weg * self._formen[:, self._nummer]
+        self._ansicht.render()
+
+
 def zeichne_verformung(
     ansicht, feld, netz, lastfall: int, ueberhoehung: float | None = None
 ) -> dict[str, float]:
@@ -2064,18 +2145,13 @@ def zeichne_verformung(
         `skala_max` (mm, der Wert aus dem Bericht), `ueberhoehung` und `dreiecke`.
     """
     import pyvista as pv
-    import trimesh
 
     from voxwerk.strength.verformungsbild import (
         automatische_ueberhoehung,
         verschiebung_auf_punkte,
     )
 
-    geladen = trimesh.load(str(netz), force="mesh")
-    kante = float(np.linalg.norm(np.ptp(feld.knoten, axis=0))) / VERFORMUNG_TEILUNG
-    knoten, flaechen = verfeinere(
-        np.asarray(geladen.vertices), np.asarray(geladen.faces), kante, MAX_DREIECKE_SPANNUNG
-    )
+    knoten, flaechen = _feines_netz(netz, feld.knoten)
     u = verschiebung_auf_punkte(knoten, feld.knoten, feld.tetraeder, feld.verschiebung[lastfall])
     groesste = feld.groesste_mm[lastfall]
     if ueberhoehung is None:

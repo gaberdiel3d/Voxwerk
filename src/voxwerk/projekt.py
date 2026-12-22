@@ -45,7 +45,13 @@ from voxwerk.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
-from voxwerk.config.pruefung import lies_feldglaettung, lies_glaettungsschritte, lies_yaml, zahl
+from voxwerk.config.pruefung import (
+    lies_feldglaettung,
+    lies_glaettungsschritte,
+    lies_yaml,
+    pruefe_resonanzen,
+    zahl,
+)
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.core.rechenkern import kern_info, waehle_kern
@@ -117,6 +123,7 @@ from voxwerk.report import (
     ERGEBNIS_STL,
     KONFIGURATION_YAML,
     PRUEFANSICHT_HTML,
+    RESONANZ_NPZ,
     SPANNUNG_NETZ_NPZ,
     SPANNUNGSBILD_NPZ,
     VERFORMUNG_NPZ,
@@ -132,6 +139,7 @@ from voxwerk.report import (
 from voxwerk.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
 from voxwerk.strength.netzspannung import schreibe_netzspannung
 from voxwerk.strength.pruefung import PRUEFTOLERANZ
+from voxwerk.strength.resonanzbild import schreibe_schwingungen
 from voxwerk.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from voxwerk.strength.urteil import festigkeitsurteil
 from voxwerk.strength.verformungsbild import schreibe_verformung
@@ -810,6 +818,7 @@ def _schreibe_kurzbericht(
         lagerkraft=max(
             nachweis.lagerkraefte if am_netz else (), key=lambda k: k.betrag_N, default=None
         ),
+        resonanz=nachweis.resonanz if am_netz else None,
     )
     (ziel / KURZBERICHT_HTML).write_text(
         als_kurz_html(baue_kurzbericht(angaben), BERICHT_HTML), encoding="utf-8"
@@ -1553,6 +1562,7 @@ def rechne_projekt(
     iterationen: int | None = None,
     kein_nachweis: bool = False,
     kein_original: bool = False,
+    resonanzen: int = 0,
     ueberschreiben: bool = False,
     speicher_ignorieren: bool = False,
     fortsetzung: Checkpoint | None = None,
@@ -1572,6 +1582,9 @@ def rechne_projekt(
     ändert keine Zahl des Nachweises; die Netzansicht „Spannung Original“ fehlt dann, die
     Ansicht „Spannung Original“ fehlt, bis `rechne_original_spannung` (Knopf im Fenster) das
     Feld liefert. Ohne Wirkung mit `kein_nachweis`.
+
+    `resonanzen`: so viele Resonanzfrequenzen rechnet der Nachweis dazu (0: keine); ohne Wirkung
+    mit `kein_nachweis`.
 
     `fertigstellen_aus`: der Ordner eines fertigen Laufs. Dann wird **nicht optimiert**: Der Lauf
     nimmt dessen Entwurf (`entwurf.npz`, sonst `checkpoint.npz`) und Verlauf, rechnet nur den
@@ -1643,6 +1656,7 @@ def rechne_projekt(
         if stuetzmodus is None and not kein_nachweis and not kein_original
         else None
     )
+    pruefe_resonanzen(resonanzen)
     kennung = _kennung(pfad, aufbau, konfiguration)
     # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze. Adaptive
     # beta-Fortsetzung nach der Umschaltung (10.12.2026, `Konstanten.beta_adaptiv`).
@@ -2220,6 +2234,7 @@ def rechne_projekt(
     nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
     feld_optimiert: dict = {}
     feld_verformung: dict = {}
+    feld_resonanz: dict = {}
     original_fertig = None
     if _original_zuerst(nachweis_vorab, original_vorab):
         original_fertig = _rechne_original(
@@ -2250,6 +2265,8 @@ def rechne_projekt(
             melde=melde,
             spannungsfeld=feld_optimiert,
             verformungsfeld=feld_verformung,
+            resonanzen=resonanzen,
+            resonanzfeld=feld_resonanz,
             netz_vorab=nachweis_vorab,
             kontakt_anfang=kontakt_anfang,
         )
@@ -2265,6 +2282,17 @@ def rechne_projekt(
                 )
             except (OSError, ValueError) as fehler:
                 warnungen.append(f"Die Verformung ließ sich nicht ablegen: {fehler}")
+        if nachweis.gelaufen and nachweis.resonanz is not None and feld_resonanz:
+            schwingungen = nachweis.resonanz.schwingungen
+            try:
+                schreibe_schwingungen(
+                    ziel / RESONANZ_NPZ,
+                    frequenzen_Hz=[s.frequenz_Hz for s in schwingungen],
+                    massenanteile=[s.massenanteil for s in schwingungen],
+                    **feld_resonanz,
+                )
+            except (OSError, ValueError) as fehler:
+                warnungen.append(f"Die Schwingungen ließen sich nicht ablegen: {fehler}")
         if nachweis.gelaufen and feld_optimiert:
             _schreibe_netzspannung(
                 aufgabe,

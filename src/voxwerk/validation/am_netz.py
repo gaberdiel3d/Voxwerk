@@ -58,6 +58,7 @@ from voxwerk.validation.lagerkraefte import (
     reaktionspunkte,
     verformung_von,
 )
+from voxwerk.validation.resonanz import Resonanzbefund
 
 ANTEIL_VOXELKANTE = 0.5
 """Ab welchem Abstand gewarnt wird, als Anteil der Voxelkante.
@@ -383,6 +384,8 @@ class Netznachweis:
     lagerkraft_hinweis: str = ""
     lagerkraft_geteilt: bool = False
     """Ob sich zwei Lagerstellen berühren; die Aufteilung zwischen ihnen ist dann willkürlich."""
+    resonanz: Resonanzbefund | None = None
+    """Die Resonanzfrequenzen (`validation/resonanz.py`); None: nicht verlangt."""
 
     @property
     def loeser_text(self) -> str:
@@ -431,6 +434,76 @@ class Netznachweis:
             f"{self.freiheitsgrade} Freiheitsgrade, {self.sekunden:.1f} s; "
             f"Löser {self.loeser_text}" + (f". {self.netzhinweis}" if self.netzhinweis else "")
         )
+
+
+def lastfacetten(
+    angabe: Any, system: Any, basis: Basis, toleranz_mm: float
+) -> tuple[np.ndarray, list[Any]]:
+    """Die Randfacetten einer Kraft oder Punktmasse und ihre Auswahlobjekte.
+
+    Mehrere Auswahlen: gleichmäßig über die Vereinigung der Randfacetten (statisch nach Fläche);
+    eine Facette in zwei Auswahlen zählt einmal.
+
+    Raises:
+        ValueError: wenn eine Auswahl das Netz oder keine Randfläche trifft.
+    """
+    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname
+    from voxwerk.validation.tetraeder_fe import doflagen, randfacetten_nahe
+
+    punkte = doflagen(basis)[::3]
+    facettenlisten = []
+    auswahlen = []
+    for i, roh in enumerate(auswahlen_von(angabe)):
+        name = auswahlname(angabe.name, i)
+        auswahl = _flaechenauswahl(roh, name, system, "Die Kraft")
+        auswahlen.append(auswahl)
+        treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
+        if treffer.size == 0:
+            raise ValueError(
+                f"Die Kraft '{name}' trifft das fertige Netz nicht: Kein Knoten "
+                f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+            )
+        facetten = randfacetten_nahe(
+            basis,
+            auswahl.abstand,
+            toleranz_mm,
+            normale=getattr(auswahl, "normale", None),
+            mit_vorzeichen=angabe.druck_MPa is not None,
+        )
+        if facetten.size == 0:
+            raise ValueError(
+                f"Die Kraft '{name}' trifft keine Randfläche des fertigen Netzes: "
+                f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
+                f"sie angreift. {ABHILFE}"
+            )
+        facettenlisten.append(facetten)
+    return np.unique(np.concatenate(facettenlisten)), auswahlen
+
+
+def punktmassen_am_netz(
+    konfiguration: Any, system: Any, basis: Basis, toleranz_mm: float
+) -> list[tuple[float, np.ndarray]]:
+    """Je Punktmasse ihre Masse in t und die Lastverteilung D, Form (N, 3), Druckkoordinaten.
+
+    Spalte d ist die Last einer Einheitskraft in Richtung d im Schwerpunkt der Masse, verteilt wie
+    ihre statische Last (`randbedingungen_am_netz`).
+    """
+    from voxwerk.validation.tetraeder_fe import flaechenlast_aus_auswahl
+
+    massen = []
+    for angabe in konfiguration.kraefte:
+        if getattr(angabe, "masse_g", None) is None:
+            continue
+        facetten, _ = lastfacetten(angabe, system, basis, toleranz_mm)
+        schwerpunkt = system.punkt_hin(angabe.angriffspunkt_mm)
+        spalten = [
+            flaechenlast_aus_auswahl(basis, facetten, kraft_N=tuple(e), angriffspunkt=schwerpunkt)
+            for e in np.eye(3)
+        ]
+        massen.append((1e-6 * float(angabe.masse_g), np.column_stack(spalten)))
+    return massen
 
 
 def randbedingungen_am_netz(
@@ -515,36 +588,7 @@ def randbedingungen_am_netz(
 
     lasten: dict[int, np.ndarray] = {}
     for angabe in wirkende_kraefte(konfiguration):
-        # Mehrere Auswahlen: gleichmaessig ueber die Vereinigung der Randfacetten (statisch nach
-        # Flaeche); eine Facette in zwei Auswahlen zaehlt einmal.
-        facettenlisten = []
-        auswahlen = []
-        for i, roh in enumerate(auswahlen_von(angabe)):
-            name = auswahlname(angabe.name, i)
-            auswahl = _flaechenauswahl(roh, name, system, "Die Kraft")
-            auswahlen.append(auswahl)
-            treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
-            if treffer.size == 0:
-                raise ValueError(
-                    f"Die Kraft '{name}' trifft das fertige Netz nicht: Kein Knoten "
-                    f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
-                )
-            facetten = randfacetten_nahe(
-                basis,
-                auswahl.abstand,
-                toleranz_mm,
-                normale=getattr(auswahl, "normale", None),
-                mit_vorzeichen=angabe.druck_MPa is not None,
-            )
-            if facetten.size == 0:
-                raise ValueError(
-                    f"Die Kraft '{name}' trifft keine Randfläche des fertigen Netzes: "
-                    f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
-                    "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
-                    f"sie angreift. {ABHILFE}"
-                )
-            facettenlisten.append(facetten)
-        facetten = np.unique(np.concatenate(facettenlisten))
+        facetten, auswahlen = lastfacetten(angabe, system, basis, toleranz_mm)
         achse = getattr(auswahlen[0], "achse", None) if len(auswahlen) == 1 else None
         if angabe.druck_MPa is not None:
             kraft = druck_resultierende_facetten(basis, facetten, angabe.druck_MPa)
@@ -1038,6 +1082,75 @@ def _vernetze_geprueft(
     )
 
 
+def _resonanz_am_netz(
+    konfiguration: Any,
+    system: Any,
+    basis: Any,
+    c: np.ndarray,
+    gesperrt: np.ndarray,
+    federn: Any | None,
+    bolzen: tuple[np.ndarray, np.ndarray, np.ndarray] | None,
+    kontakt: Any | None,
+    anzahl: int,
+    vorrat: dict[str, Any] | None,
+    feld: dict[str, Any] | None,
+    sag: Callable[[str], None],
+) -> Resonanzbefund:
+    """Die Resonanzfrequenzen mit Lagern, Federn und Punktmassen des Nachweises.
+
+    Ein Bolzen mit Kontakt gilt hier als ringsum anliegend: Schwingungen gibt es nur in einer
+    linearen Rechnung, und um die Ruhelage schwingt das Bauteil zu beiden Seiten [A].
+    """
+    import time
+
+    from voxwerk.validation.resonanz import Massenmatrix, rechne_resonanzen
+
+    beginn = time.perf_counter()
+    schraeg = None if bolzen is None else bolzen[:2]
+    if kontakt is not None:
+        schraeg = kontakt.sperren(np.ones(kontakt.knoten.shape, dtype=bool))
+    sag(f"  Resonanzfrequenzen ({anzahl}) ...")
+    try:
+        massen = punktmassen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        masse = Massenmatrix(basis, konfiguration.material.dichte_t_mm3, massen)
+        schwingungen, formen, loesungen = rechne_resonanzen(
+            basis,
+            c,
+            masse,
+            gesperrt,
+            anzahl,
+            system,
+            federn=federn,
+            schraeg=schraeg,
+            vorrat=vorrat,
+        )
+    except MemoryError:
+        return Resonanzbefund(hinweis="Der Arbeitsspeicher reicht dafür nicht.")
+    except (ValueError, RuntimeError) as fehler:
+        sag(f"  Resonanzfrequenzen nicht gerechnet: {fehler}")
+        return Resonanzbefund(hinweis=str(fehler))
+    if feld is not None:
+        ecken = basis.nodal_dofs
+        feld.update(
+            knoten=np.asarray(basis.mesh.p.T),
+            tetraeder=np.asarray(basis.mesh.t.T),
+            formen=np.stack([phi[ecken].T for phi in formen]),
+        )
+    befund = Resonanzbefund(
+        schwingungen=schwingungen,
+        bauteilmasse_g=1e6 * masse.bauteil_t,
+        punktmasse_g=1e6 * sum(m for m, _ in massen),
+        bolzen_beidseitig=kontakt is not None,
+        loesungen=loesungen,
+        sekunden=time.perf_counter() - beginn,
+    )
+    sag(
+        f"  Niedrigste Resonanzfrequenz {schwingungen[0].frequenz_Hz:.4g} Hz "
+        f"({loesungen} Lösungen, {befund.sekunden:.0f} s)"
+    )
+    return befund
+
+
 def nachweis_am_netz(
     aufgabe: Any,
     konfiguration: Any,
@@ -1054,6 +1167,8 @@ def nachweis_am_netz(
     netz_vorab: Future | None = None,
     kontakt_anfang: dict[int, tuple[np.ndarray, np.ndarray]] | None = None,
     verformungsfeld: dict[str, Any] | None = None,
+    resonanzen: int = 0,
+    resonanzfeld: dict[str, Any] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -1079,6 +1194,11 @@ def nachweis_am_netz(
     `verformungsfeld`: ebenso für die Ansicht „Verformung“ (`strength/verformungsbild.py`):
     `knoten`, `tetraeder`, `lastfaelle` (Namen) und `verschiebung` an den Ecken,
     ``(Lastfälle, Knoten, 3)`` in Druckkoordinaten.
+
+    `resonanzen`: so viele Resonanzfrequenzen werden danach mit demselben Aufbau gerechnet
+    (`validation/resonanz.py`), 0: keine. Scheitern sie, bleibt der Nachweis stehen und der Grund
+    steht in `Netznachweis.resonanz`. `resonanzfeld` bekommt dann `knoten`, `tetraeder` und
+    `formen` an den Ecken, ``(Schwingungen, Knoten, 3)`` in Druckkoordinaten.
 
     `netz_vorab`: ein Future aus `vernetze_fuer_nachweis` an derselben STL, schon im Hintergrund
     gestartet. Ohne Angabe wird hier vernetzt.
@@ -1191,6 +1311,8 @@ def nachweis_am_netz(
     try:
         nummern = sorted(lasten)
         kontakt = None
+        # Nur für die Resonanzfrequenzen bleibt der Aufbau des Lösers liegen.
+        vorrat: dict[str, Any] | None = {} if resonanzen else None
         if bolzen is not None and np.any(bolzen[2]):
             from voxwerk.fem.kontakt import Bolzenkontakt
 
@@ -1206,6 +1328,7 @@ def nachweis_am_netz(
                 federn=federn,
                 schraeg=None if bolzen is None else bolzen[:2],
                 reaktionspunkte=an_lagern,
+                vorrat=vorrat,
             )
         else:
             # Bolzenkontakt: je Lastfall die eigene Kontaktmenge (`loese_tetraeder_kontakt`).
@@ -1303,6 +1426,22 @@ def nachweis_am_netz(
             lastfaelle=tuple(v.lastfall for v in verformungen),
             verschiebung=np.stack([e.verschiebung[ecken_dofs].T for e in ergebnisse]),
         )
+    resonanz = None
+    if resonanzen:
+        resonanz = _resonanz_am_netz(
+            konfiguration,
+            system,
+            basis,
+            c,
+            gesperrt,
+            federn,
+            bolzen,
+            kontakt,
+            resonanzen,
+            vorrat,
+            resonanzfeld,
+            sag,
+        )
     return Netznachweis(
         nachgiebigkeit_entwurf=_oder_none(nachgiebigkeit_entwurf),
         nachgiebigkeit_voxel=_oder_none(nachgiebigkeit_voxel),
@@ -1323,4 +1462,5 @@ def nachweis_am_netz(
         lagerkraefte=() if lagerkraft_hinweis else tuple(lagerkraefte),
         lagerkraft_hinweis=lagerkraft_hinweis,
         lagerkraft_geteilt=geteilt,
+        resonanz=resonanz,
     )

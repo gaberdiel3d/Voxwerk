@@ -505,6 +505,59 @@ def _verformung_in_bericht(bericht: Bericht, nachweis) -> None:
         )
 
 
+GRENZEN_RESONANZ = (
+    "Frequenzen, in denen das fertige Bauteil mit seinen Lagern und Punktmassen von selbst "
+    "schwingt. Regt etwas das Bauteil nahe einer dieser Frequenzen an, kann es sich aufschaukeln; "
+    "wie stark, sagt diese Rechnung nicht, dafür braucht es die Dämpfung aus eigenen Tests. Die "
+    "Lager sind starr angenommen: Geben Schrauben oder Gegenstück nach, liegen die echten "
+    "Frequenzen tiefer. Eine Punktmasse wiegt nur und versteift nicht: Verbindet das angeschraubte "
+    "Teil seine Auflageflächen starr, liegen die echten Frequenzen höher. Der Massenanteil sagt, "
+    "wie viel der Masse in einer Richtung mitschwingt."
+)
+
+
+def frequenz_text(wert_Hz: float) -> str:
+    return f"{_zahl(wert_Hz, 1)} Hz"
+
+
+def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
+    """Die Resonanzfrequenzen (`validation/resonanz.py`), nur wenn sie verlangt waren.
+
+    Kein Urteil: Ob eine Frequenz stört, hängt davon ab, was das Bauteil anregt.
+    """
+    if nachweis is None or not nachweis.gelaufen or nachweis.resonanz is None:
+        return
+    r = nachweis.resonanz
+    abschnitt = bericht.abschnitt("Resonanzfrequenzen")
+    if r.hinweis:
+        abschnitt.zeilen.append(Zeile("Resonanzfrequenzen", "nicht gerechnet", r.hinweis))
+        return
+    abschnitt.hinweis = GRENZEN_RESONANZ
+    for nummer, s in enumerate(r.schwingungen, start=1):
+        anteile = ", ".join(
+            f"{a} {_zahl(100.0 * w, 0)} %" for a, w in zip("xyz", s.massenanteil, strict=True)
+        )
+        abschnitt.zeilen.append(
+            Zeile(f"Schwingung {nummer}", frequenz_text(s.frequenz_Hz), f"Massenanteil {anteile}")
+        )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Schwingende Masse",
+            f"{_zahl(r.bauteilmasse_g + r.punktmasse_g, 1)} g",
+            f"Bauteil {_zahl(r.bauteilmasse_g, 1)} g, Punktmassen {_zahl(r.punktmasse_g, 1)} g",
+        )
+    )
+    if r.bolzen_beidseitig:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Bolzenlager",
+                "liegt ringsum an",
+                "Für die Schwingungen hält der Bolzen auch auf Zug; mit Spiel liegen die echten "
+                "Frequenzen tiefer.",
+            )
+        )
+
+
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
     """Konzept, "Oberfläche": "Kennzahlen vorher und nachher".
 
@@ -979,6 +1032,7 @@ def baue_bericht(
     _abdeckung_in_bericht(bericht, abdeckung)
     _netznachweis_in_bericht(bericht, netznachweis)
     _verformung_in_bericht(bericht, netznachweis)
+    _resonanz_in_bericht(bericht, netznachweis)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:

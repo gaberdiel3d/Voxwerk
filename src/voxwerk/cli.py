@@ -97,6 +97,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         # Voreinstellung seit dem 24.11.2026: nicht rechnen (wie im Fenster); nur `--mit-original`
         # oder die Einstellung des Projekts schalten es ein.
         kein_original=not getattr(args, "mit_original", False),
+        resonanzen=getattr(args, "resonanzen", None) or 0,
         stuetzmodus=getattr(args, "stuetzmodus", None),
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
@@ -468,6 +469,15 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         help="Spannungsberechnung am Originalbauteil überspringen (Voreinstellung)",
     )
     pa.add_argument(
+        "--resonanzfrequenzen",
+        dest="resonanzen",
+        type=int,
+        default=None,
+        metavar="N",
+        help="so viele Resonanzfrequenzen des fertigen Bauteils berechnen (0 bis 20); braucht den "
+        "Nachweis am fertigen Netz",
+    )
+    pa.add_argument(
         "--keine-nachrechnung",
         action="store_true",
         help="im Fenster nach einem Lauf, dessen Festigkeit nicht hält, nicht nach einer "
@@ -612,6 +622,15 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "Schalter die Einstellung 'original_spannung')",
     )
     r.add_argument(
+        "--resonanzfrequenzen",
+        dest="resonanzen",
+        type=int,
+        default=None,
+        metavar="N",
+        help="so viele Resonanzfrequenzen des fertigen Bauteils berechnen (0 bis 20); braucht den "
+        "Nachweis am fertigen Netz",
+    )
+    r.add_argument(
         "--weiter-ab",
         dest="weiter_ab",
         metavar="LAUFORDNER",
@@ -699,6 +718,7 @@ def projekt_anlegen(args) -> int:
         nachrechnung=not args.keine_nachrechnung,
         nachweis=not args.kein_nachweis,
         original_spannung=bool(getattr(args, "mit_original", False)),
+        resonanzfrequenzen=args.resonanzen or 0,
         maschine_name=args.maschine,
         optimierung_name=args.optimierung,
     )
@@ -811,6 +831,8 @@ def _projekt_oeffnen(args) -> None:
         print(satz)
     args.konfiguration = str(offen.konfiguration)
     args.projektdatei = projekt
+    if args.fkt in (rechne, fortsetze) and getattr(args, "resonanzen", None) is None:
+        args.resonanzen = offen.daten.optimierung.resonanzfrequenzen
     if args.fkt is rechne:
         if args.ausgabe is None:
             args.ausgabe = str(naechster_lauf(projekt))

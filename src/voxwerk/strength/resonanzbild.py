@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
+"""Die Schwingungen des Nachweises für die Ansicht „Resonanzfrequenzen“.
+
+Abgelegt werden Frequenz, Massenanteile und Form je Schwingung am Tetraedernetz des Nachweises
+(`validation/resonanz.py`). Die Form hat keine Größe: Ihr größter Ausschlag ist 1.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Schwingungsfeld:
+    """Schwingungen an den Ecken des Tetraedernetzes (Druckkoordinaten)."""
+
+    knoten: np.ndarray
+    tetraeder: np.ndarray
+    frequenzen_Hz: tuple[float, ...]
+    massenanteile: np.ndarray
+    """``(Schwingungen, 3)``: Anteil der Gesamtmasse in x, y, z (CAD), 0 bis 1."""
+    formen: np.ndarray
+    """``(Schwingungen, Knoten, 3)``, größter Ausschlag 1."""
+
+
+def schreibe_schwingungen(
+    datei: Path | str,
+    knoten: np.ndarray,
+    tetraeder: np.ndarray,
+    frequenzen_Hz: Sequence[float],
+    massenanteile: np.ndarray,
+    formen: np.ndarray,
+) -> None:
+    """Legt das Feld ab.
+
+    Raises:
+        ValueError: wenn die Zahl der Schwingungen oder Knoten nicht zusammenpasst.
+    """
+    n = len(frequenzen_Hz)
+    form = np.asarray(formen)
+    anteile = np.asarray(massenanteile, dtype=np.float64)
+    if form.shape != (n, len(knoten), 3) or anteile.shape != (n, 3):
+        raise ValueError(
+            "Die Schwingungen brauchen je Frequenz drei Massenanteile und je Knoten drei Werte."
+        )
+    np.savez_compressed(
+        datei,
+        knoten=np.asarray(knoten, dtype=np.float32),
+        tetraeder=np.asarray(tetraeder, dtype=np.int32),
+        frequenzen_Hz=np.asarray(frequenzen_Hz, dtype=np.float64),
+        massenanteile=anteile,
+        formen=form.astype(np.float32),
+    )
+
+
+def lies_schwingungen(datei: Path | str) -> Schwingungsfeld:
+    """Liest `schreibe_schwingungen` zurück.
+
+    Raises:
+        ValueError: wenn die Datei fehlt oder nicht lesbar ist.
+    """
+    import zipfile
+
+    pfad = Path(datei)
+    if not pfad.is_file():
+        raise ValueError(f"Die Datei der Resonanzfrequenzen '{pfad}' gibt es nicht.")
+    try:
+        with np.load(pfad) as d:
+            return Schwingungsfeld(
+                knoten=np.asarray(d["knoten"], dtype=np.float64),
+                tetraeder=np.asarray(d["tetraeder"], dtype=np.int64),
+                frequenzen_Hz=tuple(float(f) for f in d["frequenzen_Hz"]),
+                massenanteile=np.asarray(d["massenanteile"], dtype=np.float64),
+                formen=np.asarray(d["formen"], dtype=np.float64),
+            )
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as fehler:
+        raise ValueError(
+            f"Die Datei der Resonanzfrequenzen '{pfad}' ist nicht lesbar: {fehler}"
+        ) from fehler

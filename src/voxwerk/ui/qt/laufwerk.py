@@ -53,6 +53,7 @@ class Laufwerk(QtCore.QThread):
         iterationen: int | None = None,
         kein_nachweis: bool = False,
         kein_original: bool = False,
+        resonanzen: int = 0,
         ueberschreiben: bool = False,
         speicher_ignorieren: bool = False,
         fertigstellen_aus: Path | None = None,
@@ -79,6 +80,7 @@ class Laufwerk(QtCore.QThread):
         # Die Spannung am Original (zweite Netzrechnung, nur für die Ansicht) lässt sich einzeln
         # abwählen; sie kostet etwa so viel wie der Nachweis am optimierten Teil.
         self._kein_original = kein_original
+        self._resonanzen = resonanzen
         self._ueberschreiben = ueberschreiben
 
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
@@ -100,6 +102,7 @@ class Laufwerk(QtCore.QThread):
                     iterationen=self._iterationen,
                     kein_nachweis=self._kein_nachweis,
                     kein_original=self._kein_original,
+                    resonanzen=self._resonanzen,
                     ueberschreiben=self._ueberschreiben,
                     speicher_ignorieren=self._speicher_ignorieren,
                     melde=self.meldung.emit,
