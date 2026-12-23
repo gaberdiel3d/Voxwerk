@@ -438,6 +438,15 @@ class Netznachweis:
             f"Löser {self.loeser_text}" + (f". {self.netzhinweis}" if self.netzhinweis else "")
         )
 
+    @property
+    def verformung_an_lasten(self) -> Verformung | None:
+        """Der Lastfall mit der größten Verschiebung an den Lastflächen; None ohne Grenze."""
+        return max(
+            (v for v in self.verformungen if v.an_lasten_mm is not None),
+            key=lambda v: v.an_lasten_mm or 0.0,
+            default=None,
+        )
+
 
 def lastfacetten(
     angabe: Any, system: Any, basis: Basis, toleranz_mm: float
@@ -518,6 +527,22 @@ def starre_flaechen_am_netz(
         for angabe in konfiguration.kraefte
         if getattr(angabe, "verbindet_starr", False)
     ]
+
+
+def lastknoten_am_netz(
+    konfiguration: Any, system: Any, basis: Basis, toleranz_mm: float
+) -> np.ndarray:
+    """Die Knoten aller Flächen, an denen Kräfte oder Punktmassen angreifen."""
+    from voxwerk.config.lesen import wirkende_kraefte
+
+    return np.unique(
+        np.concatenate(
+            [
+                basis.get_dofs(lastfacetten(angabe, system, basis, toleranz_mm)[0]).all() // 3
+                for angabe in wirkende_kraefte(konfiguration)
+            ]
+        )
+    )
 
 
 def randbedingungen_am_netz(
@@ -1400,6 +1425,11 @@ def nachweis_am_netz(
         federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         bolzen = bolzen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM, gesperrt)
         stellen, geteilt = lagerstellen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        lastknoten = (
+            None
+            if aufgabe.ziel.verformung_mm is None
+            else lastknoten_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        )
     except ValueError as fehler:
         return Netznachweis(grund=str(fehler))
 
@@ -1478,7 +1508,7 @@ def nachweis_am_netz(
             sag(f"  Lastfall {namen[nummer]}: Löser {ergebnis.loeser}{zusatz}")
             nachgiebigkeit += ergebnis.nachgiebigkeit  # alle Gewichte sind 1 (Konzept)
             verformungen.append(
-                verformung_von(namen[nummer], punkte, ergebnis.verschiebung, system)
+                verformung_von(namen[nummer], punkte, ergebnis.verschiebung, system, lastknoten)
             )
             kraefte = lagerkraefte_von(
                 namen[nummer], stellen, punkte, lasten[nummer], ergebnis, system

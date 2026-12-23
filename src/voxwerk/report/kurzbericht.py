@@ -36,6 +36,7 @@ from voxwerk.report.bericht import (
     laenge_text,
     lagerkraft_text,
     ort_text,
+    verformungsgrenze_text,
 )
 
 if TYPE_CHECKING:
@@ -83,6 +84,9 @@ class Kurzangaben:
     lager: tuple[str, ...]
     verformung: Verformung | None = None
     """Die größte Verformung über alle Lastfälle; None ohne Nachweis am Netz."""
+    verformungsgrenze_mm: float | None = None
+    verformung_an_lasten: Verformung | None = None
+    """Der Lastfall mit der größten Verformung an den Lastflächen, nur mit Verformungsgrenze."""
     lagerkraft: Lagerkraft | None = None
     """Die größte Lagerkraft über alle Stellen und Lastfälle."""
     resonanz: Resonanzbefund | None = None
@@ -192,6 +196,16 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                 "größte Verformung",
                 laenge_text(a.verformung.groesste_mm),
                 f"im Lastfall {a.verformung.lastfall}; {ort_text(a.verformung.ort_mm)}",
+            )
+        )
+    v = a.verformung_an_lasten
+    if a.verformungsgrenze_mm is not None and v is not None:
+        steifigkeit.zeilen.append(
+            Zeile(
+                "Verformung an den Lastflächen",
+                laenge_text(v.an_lasten_mm),
+                f"{verformungsgrenze_text(v, a.verformungsgrenze_mm)}; im Lastfall {v.lastfall}, "
+                f"{ort_text(v.ort_lasten_mm)}",
             )
         )
     if a.lagerkraft is not None:

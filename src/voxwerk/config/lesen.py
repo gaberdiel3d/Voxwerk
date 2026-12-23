@@ -49,6 +49,7 @@ from voxwerk.core.problem import (
     gegenname,
     knappheitshinweis,
     mindestdicke_aus_wand,
+    pruefe_verformungsgrenze,
     rechenhinweis,
     wirksamer_mindestdurchmesser,
 )
@@ -121,7 +122,7 @@ FELDER_DRUCK = (
 )
 FELDER_RICHTUNG = ("name", "ebene")
 FELDER_EBENE = ("punkt_mm", "normale")
-FELDER_ZIEL = ("gewichtsreduktion",)
+FELDER_ZIEL = ("gewichtsreduktion", "verformung_mm", "verformung_im_lauf_mm")
 FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
 FELDER_LAGER = ("name", "auswahl", "richtungen")
 FELDER_FEDER = ("name", "auswahl", "steifigkeit_N_mm")
@@ -826,13 +827,27 @@ class ZielAngabe:
 
     einheit: Literal["prozent", "gramm", "kilogramm"]
     wert: float
+    verformung_mm: float | None = None
+    verformung_im_lauf_mm: float | None = None
+    """Beide wie bei `core.problem.Zielvorgabe`."""
 
     def zu_zielvorgabe(self, entwurfsraum_masse_t: float) -> Zielvorgabe:
         """Rechnet in eine geprueft gueltige Zielvorgabe um."""
         if self.einheit == "prozent":
-            return Zielvorgabe(self.wert, herkunft="prozent")
+            return Zielvorgabe(
+                self.wert,
+                herkunft="prozent",
+                verformung_mm=self.verformung_mm,
+                verformung_im_lauf_mm=self.verformung_im_lauf_mm,
+            )
         faktor = 1e-6 if self.einheit == "gramm" else 1e-3  # g bzw. kg in Tonnen
-        return Zielvorgabe.aus_masse(self.wert * faktor, entwurfsraum_masse_t, self.einheit)
+        return Zielvorgabe.aus_masse(
+            self.wert * faktor,
+            entwurfsraum_masse_t,
+            self.einheit,
+            self.verformung_mm,
+            self.verformung_im_lauf_mm,
+        )
 
 
 @dataclass(frozen=True)
@@ -1109,7 +1124,12 @@ def _lies_ziel(daten: dict[str, Any], wo: str) -> ZielAngabe:
         )
     einheit = angegeben[0]
     wert = positive_zahl(reduktion, einheit, f"{wo}, 'gewichtsreduktion'")
-    angabe = ZielAngabe(einheit=einheit, wert=wert)  # type: ignore[arg-type]
+    grenze, im_lauf = (
+        positive_zahl(daten, feld, f"{wo}, Abschnitt 'ziel'") if feld in daten else None
+        for feld in ("verformung_mm", "verformung_im_lauf_mm")
+    )
+    pruefe_verformungsgrenze(grenze, im_lauf)
+    angabe = ZielAngabe(einheit, wert, grenze, im_lauf)  # type: ignore[arg-type]
     if einheit == "prozent":
         # Fruehe Probe: Grenzen 5 bis 95 Prozent.
         angabe.zu_zielvorgabe(1.0)

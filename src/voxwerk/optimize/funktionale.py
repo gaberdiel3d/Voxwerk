@@ -44,6 +44,7 @@ from voxwerk.fem.operator import (
     simp_skalierung,
 )
 from voxwerk.fem.schraeg import projiziere
+from voxwerk.optimize.verformung import Verformungsbedingung, verformung_und_ableitung
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.sensitivitaet import festigkeit_und_ableitung
 
@@ -152,6 +153,9 @@ class Iterationswerte:
     # (`Ueberhangfilter.zonenstuetze`), eine eigene Nebenbedingung für MMA.
     zonenstuetze: float | None = None
     d_zonenstuetze: np.ndarray | None = None
+    # Mit Verformungsgrenze: ein `verformung.Verformungswert` je Lastfall.
+    verformung: tuple = ()
+    d_verformung: tuple = ()
 
     def zielfunktion(self, bezug: float, stuetzgewicht: float) -> tuple[float, np.ndarray]:
         """Normierte Nachgiebigkeit und ggf. gewichteter Bedarf an Stützkontakt."""
@@ -187,6 +191,7 @@ class Funktionale:
         feinoperator: str = "automatisch",
         stuetzbewertung: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
         zonenstuetze: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
+        verformungen: Sequence[Verformungsbedingung] | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -267,6 +272,12 @@ class Funktionale:
                 "Festigkeitsbedingungen -- je Lastfall gehört genau eine dazu."
             )
         self.bedingungen = list(bedingungen) if bedingungen is not None else []
+        if verformungen is not None and len(verformungen) != len(self.lastfaelle):
+            raise ValueError(
+                f"Es gibt {len(self.lastfaelle)} Lastfälle, aber {len(verformungen)} "
+                "Verformungsbedingungen -- je Lastfall gehört genau eine dazu."
+            )
+        self.verformungen = list(verformungen) if verformungen is not None else []
         # Die Loesungen der laufenden Auswertung; `auswerten` legt je Aufruf
         # eine neue Liste an, `_mitschreiben` haengt daran an.
         self._mitschrift: list[Loesungsbericht] = []
@@ -478,6 +489,33 @@ class Funktionale:
             operatoren=operatoren,
         )
 
+    @property
+    def normierte(self) -> list:
+        """Alle Bedingungen mit nachgeführter Normierung `c_k`, Festigkeit vor Verformung."""
+        return [*self.bedingungen, *self.verformungen]
+
+    def _verformung(
+        self, dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen, ohne=None
+    ):
+        """Die Verformungsbedingungen; ohne Bolzenkontakt spart das Vielfache einer Last die
+        adjungierte Lösung."""
+        mit_kontakt = self._kontakt is not None
+        return verformung_und_ableitung(
+            self.operator,
+            dichte,
+            self.verformungen,
+            loeser,
+            loesungen,
+            vielfache=None if mit_kontakt else vielfache_lasten(kraefte),
+            e_min=self.e_min,
+            strafexponent=strafexponent,
+            nachfuehren=nachfuehren,
+            warmstart=self.warmstart,
+            volumen=self._volumenlasten(),
+            operatoren=self._operatoren_der_auswertung if mit_kontakt else None,
+            ohne=ohne,
+        )
+
     def auswerten(
         self,
         x: np.ndarray,
@@ -529,6 +567,14 @@ class Funktionale:
                 dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen
             )
             festigkeit = tuple(werte)
+        n_fest = len(ableitungen)
+        verformung: tuple = ()
+        if self.verformungen:
+            werte_u, d_u = self._verformung(
+                dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen
+            )
+            verformung = tuple(werte_u)
+            ableitungen = [*ableitungen, *d_u]
 
         # Schritte 6 und 7 in **einem** Gang durch die Kette.
         #
@@ -556,11 +602,12 @@ class Funktionale:
         else:
             zurueck = [None] * len(auftraege)
         d_nachgiebigkeit = zurueck[0]
-        n_fest = len(ableitungen)
+        n_alle = len(ableitungen)
         d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
-        d_volumenanteil = zurueck[1 + n_fest]
+        d_verformung = tuple(zurueck[1 + n_fest : 1 + n_alle])
+        d_volumenanteil = zurueck[1 + n_alle]
         (stuetzbedarf, d_stuetzbedarf), (zonenstuetze, d_zonenstuetze) = zuordnen(
-            stuetzen, zurueck[2 + n_fest :]
+            stuetzen, zurueck[2 + n_alle :]
         )
 
         return Iterationswerte(
@@ -572,6 +619,8 @@ class Funktionale:
             grauanteil=grauanteil(rho_quer),
             festigkeit=festigkeit,
             d_festigkeit=d_festigkeit,
+            verformung=verformung,
+            d_verformung=d_verformung,
             loesungen=tuple(mitschrift),
             stuetzbedarf=stuetzbedarf,
             d_stuetzbedarf=d_stuetzbedarf,

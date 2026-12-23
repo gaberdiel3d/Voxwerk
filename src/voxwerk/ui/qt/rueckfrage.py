@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Voxwerk contributors
-"""Die Rückfrage nach einem Lauf, dessen Festigkeit nicht hält (Nutzer, 18.12.2026).
+"""Die Rückfrage nach einem Lauf, dessen Festigkeit nicht hält (Nutzer, 18.12.2026) oder der
+seine Verformungsgrenze am fertigen Netz überschreitet (Nutzer, 23.12.2026).
 
 Ersetzt die automatische Nachrechnung: Der Nutzer erfährt, dass so viel Material nicht weg kann,
 sieht die empfohlene Reduktion (`nachrechnung.Empfehlung`) auf Schieber und Eingabefeld
@@ -9,6 +10,9 @@ voreingestellt, kann sie ändern und entscheidet:
 - „Abbrechen und Eingaben überarbeiten“: nichts wird gerechnet, das Ergebnis bleibt stehen.
 - „Weiter mit neuen Werten“: das Fenster übernimmt die Reduktion und rechnet ab dem
   Optimiererstand dieses Laufs weiter (`rechne_projekt(..., warmstart_aus=...)`).
+
+Bei der Verformungsgrenze kann die empfohlene Reduktion die bestellte sein: Dann rechnet der
+nächste Lauf nur mit einer strengeren Grenze (`nachrechnung.Verformungsempfehlung`).
 
 Hilft mehr Material nicht (der volle Entwurfsraum hält auch nicht) oder geht es nicht (die
 Reduktion steht an der Untergrenze), gibt es kein „Weiter“; der Text sagt, was sich ändern muss.
@@ -25,7 +29,7 @@ from dataclasses import dataclass
 from PySide6 import QtCore, QtWidgets
 
 from voxwerk.core.problem import REDUKTION_MAX_PROZENT, REDUKTION_MIN_PROZENT
-from voxwerk.optimize.nachrechnung import Empfehlung
+from voxwerk.optimize.nachrechnung import Empfehlung, Verformungsempfehlung
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui.eingabe import massenbild, reduktion_aus_zielmasse
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
@@ -35,6 +39,7 @@ MASSE_AUFLOESUNG_T = 0.01 * eh.GRAMM_IN_T
 """Die Eingabegenauigkeit der Zielmasse wie im Hauptfenster: 0,01 g, intern in t."""
 
 FRAGE = "Mit weniger Gewichtsreduktion ab diesem Ergebnis weiterrechnen?"
+FRAGE_VERFORMUNG = "Ab diesem Ergebnis weiterrechnen?"
 
 
 @dataclass(frozen=True)
@@ -52,19 +57,22 @@ class EmpfehlungDialog(QtWidgets.QDialog):
 
     def __init__(
         self,
-        empfehlung: Empfehlung,
+        empfehlung: Empfehlung | Verformungsempfehlung,
         parent: QtWidgets.QWidget | None = None,
         massen: Massen | None = None,
     ) -> None:
         super().__init__(parent)
         self._massen = massen
-        self.setWindowTitle(uebersetze("Festigkeit hält nicht"))
+        verformung = isinstance(empfehlung, Verformungsempfehlung)
+        self.setWindowTitle(
+            uebersetze("Verformungsgrenze überschritten" if verformung else "Festigkeit hält nicht")
+        )
         self.setModal(True)
         moeglich = empfehlung.reduktion_empfohlen is not None
 
         text = uebersetze(empfehlung.text())
         if moeglich:
-            text += "\n\n" + uebersetze(FRAGE)
+            text += "\n\n" + uebersetze(FRAGE_VERFORMUNG if verformung else FRAGE)
         self._text = QtWidgets.QLabel(text)
         self._text.setWordWrap(True)
         self._text.setMinimumWidth(460)

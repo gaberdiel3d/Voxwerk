@@ -54,6 +54,7 @@ PRUEFUNGEN = {
     "festigkeit": "Festigkeit am Voxelmodell",
     "netznachweis": "Festigkeit am fertigen Netz",
     "knicken": "Knicken",
+    "verformung": "Verformungsgrenze",
 }
 
 ZUSTAENDE = {"nicht_ausfuehrbar": "nicht ausführbar", "nicht_angefordert": "nicht angefordert"}
@@ -451,10 +452,16 @@ GRENZEN_VERFORMUNG = (
 )
 
 
-def _verformung_in_bericht(bericht: Bericht, nachweis) -> None:
+def verformungsgrenze_text(v, grenze_mm: float) -> str:
+    """Ob die größte Verschiebung an den Lastflächen die Grenze des Nutzers einhält."""
+    urteil = "eingehalten" if v.an_lasten_mm <= grenze_mm else "nicht eingehalten"
+    return f"Grenze {laenge_text(grenze_mm)}: {urteil}"
+
+
+def _verformung_in_bericht(bericht: Bericht, nachweis, grenze_mm: float | None = None) -> None:
     """Größte Verformung je Lastfall und Kraft je Lagerstelle (`validation/lagerkraefte.py`).
 
-    Kein Urteil: Wie viel Verformung erlaubt ist, weiß nur der Nutzer. Ohne Nachweis fehlt der
+    Ein Urteil gibt es nur mit der Verformungsgrenze des Nutzers. Ohne Nachweis fehlt der
     Abschnitt; warum es keinen gibt, steht schon beim Nachweis.
     """
     if nachweis is None or not nachweis.gelaufen or not nachweis.verformungen:
@@ -467,6 +474,15 @@ def _verformung_in_bericht(bericht: Bericht, nachweis) -> None:
                 f"Größte Verformung im Lastfall {v.lastfall}",
                 laenge_text(v.groesste_mm),
                 ort_text(v.ort_mm),
+            )
+        )
+    v = nachweis.verformung_an_lasten
+    if grenze_mm is not None and v is not None:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Größte Verformung an den Lastflächen",
+                laenge_text(v.an_lasten_mm),
+                f"{verformungsgrenze_text(v, grenze_mm)}; {ort_text(v.ort_lasten_mm)}",
             )
         )
     if nachweis.lagerkraft_hinweis:
@@ -1032,6 +1048,7 @@ def baue_bericht(
     festigkeit_gescheitert: str = "",
     werkstoff=None,
     empfehlung=None,
+    verformungsgrenze_mm: float | None = None,
     verworfenes_g: float | None = None,
     warnungen=(),
     urteil=None,
@@ -1108,7 +1125,7 @@ def baue_bericht(
     _erreichbarkeit_in_bericht(bericht, erreichbarkeit)
     _abdeckung_in_bericht(bericht, abdeckung)
     _netznachweis_in_bericht(bericht, netznachweis)
-    _verformung_in_bericht(bericht, netznachweis)
+    _verformung_in_bericht(bericht, netznachweis, verformungsgrenze_mm)
     _resonanz_in_bericht(bericht, netznachweis)
     _knicken_in_bericht(bericht, netznachweis)
 

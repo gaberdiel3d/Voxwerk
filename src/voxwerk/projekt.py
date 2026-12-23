@@ -82,8 +82,10 @@ from voxwerk.optimize import (
 )
 from voxwerk.optimize.ablauf import Ablaufergebnis, fuehre_festigkeitslauf_aus
 from voxwerk.optimize.nachrechnung import (
+    empfehle_bei_verformung,
     empfehle_reduktion,
     nachgiebigkeit_vollstaendig_gefuellt,
+    pruefe_verformungsziel,
     pruefe_vollen_entwurfsraum,
 )
 from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
@@ -138,6 +140,7 @@ from voxwerk.report import (
     schreibe_export_info,
     schreibe_stl,
 )
+from voxwerk.report.bericht import laenge_text
 from voxwerk.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
 from voxwerk.strength.knickbild import schreibe_knickformen
 from voxwerk.strength.netzspannung import schreibe_netzspannung
@@ -823,6 +826,8 @@ def _schreibe_kurzbericht(
         verformung=max(
             nachweis.verformungen if am_netz else (), key=lambda v: v.groesste_mm, default=None
         ),
+        verformungsgrenze_mm=aufgabe.ziel.verformung_mm,
+        verformung_an_lasten=nachweis.verformung_an_lasten if am_netz else None,
         lagerkraft=max(
             nachweis.lagerkraefte if am_netz else (), key=lambda k: k.betrag_N, default=None
         ),
@@ -1328,6 +1333,7 @@ def _gesamturteil(
     stuetzen_erlaubt: bool = False,
     mindestdicke_aktiv: bool = True,
     isotrop: bool = False,
+    verformungsgrenze_mm: float | None = None,
 ) -> Gesamturteil:
     """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
 
@@ -1463,7 +1469,30 @@ def _gesamturteil(
 
     if not kein_nachweis and nachweis.gelaufen and nachweis.knicken is not None:
         schritte.append(_knickschritt(nachweis.knicken))
+    if verformungsgrenze_mm is not None:
+        schritte.append(_verformungsschritt(nachweis, verformungsgrenze_mm))
     return Gesamturteil(schritte=tuple(schritte))
+
+
+def _verformungsschritt(nachweis, grenze_mm: float) -> Schritt:
+    """Die Verformungsgrenze im Urteil: Es zählt das fertige Netz, nicht der Lauf."""
+    v = nachweis.verformung_an_lasten if nachweis.gelaufen else None
+    if v is None:
+        return Schritt(
+            "verformung",
+            NICHT_AUSFUEHRBAR,
+            grund="Die Verformungsgrenze lässt sich nur mit dem Nachweis am fertigen Netz prüfen.",
+        )
+    if v.an_lasten_mm <= grenze_mm:
+        return Schritt("verformung", BESTANDEN)
+    return Schritt(
+        "verformung",
+        BEANSTANDET,
+        grund=(
+            f"{laenge_text(v.an_lasten_mm)} im Lastfall {v.lastfall}, erlaubt sind "
+            f"{laenge_text(grenze_mm)}"
+        ),
+    )
 
 
 def _knickschritt(befund) -> Schritt:
@@ -1690,6 +1719,13 @@ def rechne_projekt(
         else None
     )
     pruefe_resonanz_bis(resonanz_bis_Hz, pruefe_resonanzen(resonanzen))
+    if aufgabe.ziel.verformung_mm is not None:
+        melde(f"  Verformung:     höchstens {aufgabe.ziel.verformung_mm:g} mm an den Lastflächen")
+        if aufgabe.ziel.verformung_im_lauf_mm is not None:
+            melde(f"                  im Lauf {aufgabe.ziel.verformung_im_lauf_mm:.3g} mm")
+    verformungshinweis = pruefe_verformungsziel(aufgabe) if quelle is None else ""
+    if verformungshinweis:
+        melde(f"  ACHTUNG: {verformungshinweis}")
     kennung = _kennung(pfad, aufbau, konfiguration)
     # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze. Adaptive
     # beta-Fortsetzung nach der Umschaltung (10.12.2026, `Konstanten.beta_adaptiv`).
@@ -1824,6 +1860,16 @@ def rechne_projekt(
     # Checkpoint -- ohne ihn waere die Rechenzeit verloren. Wird ein Lauf
     # verworfen, ueberschreibt der zweite diese Dateien; sie beschreiben also
     # immer den **abgelieferten** Lauf.
+    n_faelle = len(aufgabe.lastfaelle)
+
+    def _normierungen(mit_festigkeit: bool):
+        # Nur die Normierungen genau dieser Bedingungen: Ein Stand ohne Verformungsgrenze passt
+        # nicht zu einem Lauf mit ihr; der beginnt sie dann neu.
+        if fortsetzung is None or fortsetzung.normierungen is None:
+            return None
+        zahl = n_faelle * (mit_festigkeit + (aufgabe.ziel.verformung_mm is not None))
+        return fortsetzung.normierungen if len(fortsetzung.normierungen) == zahl else None
+
     def _laufe(mit_festigkeit: bool):
         if not mit_festigkeit and FESTIGKEIT_IN_SCHLEIFE:
             melde("  Lauf verworfen, rechne ohne Festigkeitsbedingung neu ...")
@@ -1850,11 +1896,7 @@ def rechne_projekt(
             # Ob und wann auf b1n umgeschaltet war, samt Schranke und Takt.
             umschaltung=None if fortsetzung is None else fortsetzung.umschaltung,
             abschluss_verlauf=verlauf_alt,
-            # Nur mit Bedingung: Ein unbeschraenkter Lauf hat keine, und die
-            # Normierungen eines Checkpoints wuerden dann nicht passen.
-            normierungen=(
-                fortsetzung.normierungen if mit_festigkeit and fortsetzung is not None else None
-            ),
+            normierungen=_normierungen(mit_festigkeit),
             mit_festigkeit=mit_festigkeit,
             # Konzept, "Mindestgroesse": reduziert robuste Formulierung b1n.
             # Im isotropen Modus gibt es keine Mindestdicke, die b1n sichern müsste.
@@ -1956,6 +1998,8 @@ def rechne_projekt(
     melde("\nNachbearbeitung ...")
     warnungen = list(lauf.warnungen)
     warnungen.extend(zulaessig.warnungen)
+    if verformungshinweis:
+        warnungen.append(verformungshinweis)
     if umschaltung is not None and not umschaltung.umgeschaltet and umschalttext is not None:
         warnungen.append(umschalttext)
     zonen_exakt, zonenwarnungen = _exakte_zonen(konfiguration, aufbau, melde)
@@ -2370,6 +2414,23 @@ def rechne_projekt(
                 f"geliefert hat. {VORSCHRIFT_UNGEEICHT}"
             )
 
+    # **Die Verformungsgrenze gilt am fertigen Netz** (Nutzer, 23.12.2026). Reicht es nicht, steht
+    # eine Empfehlung im Status; neu gerechnet wird nur auf Wunsch.
+    verformungsempfehlung = None
+    an_lasten = nachweis.verformung_an_lasten if nachweis.gelaufen else None
+    # Beim neu Fertigstellen kann der Entwurf ohne diese Grenze entstanden sein; dann sagt er
+    # nichts darüber, was ein Lauf mit ihr erreicht.
+    if an_lasten is not None and fertigstellen_aus is None:
+        verformungsempfehlung = empfehle_bei_verformung(
+            aufgabe,
+            an_lasten.an_lasten_mm,
+            zulaessig.verformung_mm or 0.0,
+            zulaessig.verformung_eingehalten is not False,
+        )
+        if verformungsempfehlung is not None:
+            melde(f"\n{verformungsempfehlung.text()}")
+            warnungen.append(verformungsempfehlung.text())
+
     urteil = _gesamturteil(
         fertig,
         netzbefund,
@@ -2384,6 +2445,7 @@ def rechne_projekt(
         stuetzen_erlaubt=stuetzen_erlaubt,
         mindestdicke_aktiv=aufgabe.drucker.mindestdicke_aktiv,
         isotrop=aufgabe.drucker.isotrop,
+        verformungsgrenze_mm=aufgabe.ziel.verformung_mm,
     )
 
     bericht = baue_bericht(
@@ -2491,6 +2553,7 @@ def rechne_projekt(
         erreichbarkeit=erreichbarkeit,
         abdeckung=abdeckung,
         netznachweis=nachweis,
+        verformungsgrenze_mm=aufgabe.ziel.verformung_mm,
         mindestmessung=mindestmessung,
         duennebefund=duennebefund,
         mindestdurchmesser_mm=gefordert,
@@ -2534,7 +2597,10 @@ def rechne_projekt(
         melde(f"  Kurzfassung des Berichts nicht geschrieben: {fehler}")
 
     schreibe_status(
-        ziel / STATUS_JSON, urteil, None if empfehlung is None else empfehlung.als_json()
+        ziel / STATUS_JSON,
+        urteil,
+        None if empfehlung is None else empfehlung.als_json(),
+        None if verformungsempfehlung is None else verformungsempfehlung.als_json(),
     )
 
     melde(f"\nGeschrieben nach '{ziel}':")

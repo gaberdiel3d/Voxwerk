@@ -2400,11 +2400,11 @@ VORLAGEN: dict[str, str] = {
     "Der Checkpoint {0} ist nicht vorhanden.": "The checkpoint {0} does not exist.",
     (
         "Der Checkpoint trägt {0} Normierungen, die Aufgabe hat aber {1} "
-        "Festigkeitsbedingungen. Der Checkpoint gehört zu einer anderen Aufgabe "
+        "Bedingungen. Der Checkpoint gehört zu einer anderen Aufgabe "
         "-- oder die Bedingung war damals abgeschaltet."
     ): (
         "The checkpoint carries {0} normalisations, but the task has {1} "
-        "strength constraints. The checkpoint belongs to a different task -- or "
+        "constraints. The checkpoint belongs to a different task -- or "
         "the constraint was switched off at the time."
     ),
     "Die Normierungen im Checkpoint sind unbrauchbar: {0}. Jede muss eine positive Zahl sein.": (
@@ -4964,4 +4964,55 @@ VORLAGEN: dict[str, str] = {
     "Die Empfehlung des Laufs ließ sich nicht lesen: {0}": (
         "The recommendation of the run could not be read: {0}"
     ),
+    "Die Verformungsgrenze muss eine positive Zahl in mm sein, angegeben ist {0}.": (
+        "The deformation limit must be a positive number in mm (received {0})."
+    ),
+    "Es gibt {0} Lastfälle, aber {1} Verformungsbedingungen.": (
+        "There are {0} load cases but {1} deformation constraints."
+    ),
+    (
+        "Es gibt {0} Lastfälle, aber {1} Verformungsbedingungen -- je Lastfall gehört genau eine "
+        "dazu."
+    ): (
+        "There are {0} load cases but {1} deformation constraints -- each load case needs exactly "
+        "one."
+    ),
+    "  Verformung:     höchstens {0} mm an den Lastflächen": (
+        "  Deformation:    at most {0} mm at the loaded faces"
+    ),
+    "                  im Lauf {0} mm": "                  in the run {0} mm",
+    "Schon das voll gefüllte Bauteil verformt sich um {0} mm, erlaubt sind {1} mm.": (
+        "Even the completely filled part deforms by {0} mm; {1} mm are allowed."
+    ),
+    "{0} Die Verformungsgrenze ist wahrscheinlich nicht erreichbar.": (
+        "{0} The deformation limit can probably not be reached."
+    ),
+    (
+        "{0} Die Verformungsgrenze ist damit nicht erreichbar: Erhöhe sie, oder ändere Last, "
+        "Werkstoff, Lager oder Entwurfsraum."
+    ): (
+        "{0} The deformation limit can therefore not be reached: increase it, or change the load, "
+        "material, fixtures or design space."
+    ),
+    "Das fertige Bauteil verformt sich um {0} mm, erlaubt sind {1} mm.": (
+        "The finished part deforms by {0} mm; {1} mm are allowed."
+    ),
+    (
+        "{0} In der Optimierung war die Grenze eingehalten, das fertige Bauteil ist "
+        "nachgiebiger. Ein weiterer Lauf rechnet deshalb strenger, mit {1} mm."
+    ): (
+        "{0} The limit was met in the optimization, but the finished part is more "
+        "flexible. Another run therefore uses a stricter limit of {1} mm."
+    ),
+    (
+        "{0} Mit so wenig Material war die Grenze nicht zu erreichen. Empfohlen sind {1} % "
+        "Gewichtsreduktion, das ist eine Schätzung. Ein weiterer Lauf rechnet mit {2} mm."
+    ): (
+        "{0} The limit could not be reached with so little material. A weight reduction of {1} % "
+        "is recommended; this is an estimate. Another run uses a limit of {2} mm."
+    ),
+    "{0} im Lastfall {1}, erlaubt sind {2}": "{0} in load case {1}, {2} allowed",
+    "Grenze {0}: {1}": "Limit {0}: {1}",
+    "{0}; im Lastfall {1}, {2}": "{0}; in load case {1}, {2}",
+    "Verformung im Lauf {0} mm (Grenze {1} mm)": "Deformation in the run {0} mm (limit {1} mm)",
 }

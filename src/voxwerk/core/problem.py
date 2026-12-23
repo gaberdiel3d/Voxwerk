@@ -693,6 +693,24 @@ class DruckerVorgaben:
             )
 
 
+def pruefe_verformungsgrenze(grenze_mm: float | None, im_lauf_mm: float | None) -> None:
+    """Die Verformungsgrenze und ihre strengere Fassung für den Lauf.
+
+    Raises:
+        ValueError: wenn eine Angabe keine positive Zahl ist oder nicht zur anderen passt.
+    """
+    for wert in (grenze_mm, im_lauf_mm):
+        if wert is not None and (not math.isfinite(wert) or wert <= 0.0):
+            raise ValueError(
+                f"Die Verformungsgrenze muss eine positive Zahl in mm sein, angegeben ist {wert}."
+            )
+    if im_lauf_mm is not None and (grenze_mm is None or im_lauf_mm > grenze_mm):
+        raise ValueError(
+            "Die Verformungsgrenze für den Lauf ('verformung_im_lauf_mm') braucht eine Grenze "
+            "('verformung_mm') und darf nicht größer sein als sie."
+        )
+
+
 @dataclass(frozen=True)
 class Zielvorgabe:
     """Die Gewichtsreduktion, bezogen auf den Entwurfsraum ohne geschuetzte Bereiche.
@@ -703,8 +721,15 @@ class Zielvorgabe:
 
     gewichtsreduktion_prozent: float
     herkunft: Literal["prozent", "gramm", "kilogramm"] = "prozent"
+    verformung_mm: float | None = None
+    """So weit darf sich das fertige Bauteil an den Lastflächen höchstens verschieben; None: keine
+    Verformungsgrenze."""
+    verformung_im_lauf_mm: float | None = None
+    """Die strengere Grenze, mit der der Lauf rechnet, wenn das fertige Netz beim vorigen Lauf
+    nachgiebiger war als das Voxelmodell; None: dieselbe wie `verformung_mm`."""
 
     def __post_init__(self) -> None:
+        pruefe_verformungsgrenze(self.verformung_mm, self.verformung_im_lauf_mm)
         wert = self.gewichtsreduktion_prozent
         if not math.isfinite(wert):
             raise ValueError(f"Die Gewichtsreduktion ist keine Zahl, angegeben ist {wert}.")
@@ -725,12 +750,19 @@ class Zielvorgabe:
         """Anteil der Masse des Entwurfsraums, der stehen bleiben soll."""
         return 1.0 - self.gewichtsreduktion_prozent / 100.0
 
+    @property
+    def verformung_rechenwert_mm(self) -> float | None:
+        """Womit die Optimierung rechnet: die strengere Grenze, sonst die des Nutzers."""
+        return self.verformung_im_lauf_mm or self.verformung_mm
+
     @classmethod
     def aus_masse(
         cls,
         zu_entfernen_t: float,
         entwurfsraum_masse_t: float,
         herkunft: Literal["gramm", "kilogramm"],
+        verformung_mm: float | None = None,
+        verformung_im_lauf_mm: float | None = None,
     ) -> Zielvorgabe:
         """Rechnet eine absolute Massenangabe in Prozent um.
 
@@ -746,7 +778,12 @@ class Zielvorgabe:
             raise ValueError(
                 f"Die zu entfernende Masse muss positiv sein, angegeben ist {zu_entfernen_t} t."
             )
-        return cls(100.0 * zu_entfernen_t / entwurfsraum_masse_t, herkunft=herkunft)
+        return cls(
+            100.0 * zu_entfernen_t / entwurfsraum_masse_t,
+            herkunft=herkunft,
+            verformung_mm=verformung_mm,
+            verformung_im_lauf_mm=verformung_im_lauf_mm,
+        )
 
 
 @dataclass(frozen=True)

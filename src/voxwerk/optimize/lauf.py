@@ -54,6 +54,7 @@ from voxwerk.material import steifigkeit
 from voxwerk.optimize.funktionale import Funktionale
 from voxwerk.optimize.robust import RobusteFormulierung, Umschaltzustand
 from voxwerk.optimize.schleife import Ergebnis, Konstanten, Protokollzeile, optimiere
+from voxwerk.optimize.verformung import Verformungsbedingung, lastknoten
 from voxwerk.strength.auswertung import (
     lasteinleitungszone,
     lasteinleitungszone_der_aufgabe,
@@ -209,6 +210,15 @@ def baue_festigkeitsbedingungen(aufgabe: Aufgabe) -> list[Festigkeitsbedingung]:
     ]
 
 
+def baue_verformungsbedingungen(aufgabe: Aufgabe) -> list[Verformungsbedingung] | None:
+    """Je Lastfall eine Verformungsbedingung, oder None ohne Verformungsgrenze."""
+    grenze = aufgabe.ziel.verformung_rechenwert_mm
+    if grenze is None:
+        return None
+    knoten = lastknoten(aufgabe.lastfaelle)
+    return [Verformungsbedingung(knoten, grenze) for _ in aufgabe.lastfaelle]
+
+
 def _ohne_winkelgrenze(rho: np.ndarray) -> tuple[float, np.ndarray]:
     """Am Grenzfall 90° lässt das Winkelkriterium jede Unterseite zu."""
     return 0.0, np.zeros_like(rho)
@@ -293,6 +303,7 @@ def baue_funktionale(
         feinoperator=feinoperator,
         stuetzbewertung=stuetzbewertung,
         zonenstuetze=zonenstuetze,
+        verformungen=baue_verformungsbedingungen(aufgabe),
     )
 
 

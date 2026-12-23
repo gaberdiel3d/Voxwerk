@@ -795,7 +795,7 @@ def aufgabe_mit_streben(aufgabe, kern: np.ndarray):
     """
     from dataclasses import replace
 
-    from voxwerk.core import Zielvorgabe, Zonen
+    from voxwerk.core import Zonen
 
     m = np.asarray(kern, dtype=bool).ravel()
     zonen = aufgabe.zonen
@@ -810,7 +810,9 @@ def aufgabe_mit_streben(aufgabe, kern: np.ndarray):
     )
     anteil = ziel_t / vorher.entwurfsraum_masse_t()
     try:
-        ziel = Zielvorgabe(100.0 * (1.0 - anteil))
+        ziel = replace(
+            aufgabe.ziel, gewichtsreduktion_prozent=100.0 * (1.0 - anteil), herkunft="prozent"
+        )
     except ValueError as fehler:
         raise ValueError(
             f"Die Streben ({int(neu_fest.sum())} Zellen) brauchen zu viel Material: Für die "

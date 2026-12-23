@@ -193,7 +193,15 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         "bauraum": bauraum,
         "material": konfiguration.material_name,
         "voxelgroesse_mm": _zahl(konfiguration.voxelgroesse_mm),
-        "ziel": {"gewichtsreduktion": {konfiguration.ziel.einheit: _zahl(konfiguration.ziel.wert)}},
+        "ziel": {
+            "gewichtsreduktion": {konfiguration.ziel.einheit: _zahl(konfiguration.ziel.wert)},
+            # Nur wenn gesetzt: Ohne Grenze bleibt die Datei wie vorher.
+            **{
+                feld: float(wert)
+                for feld in ("verformung_mm", "verformung_im_lauf_mm")
+                if (wert := getattr(konfiguration.ziel, feld)) is not None
+            },
+        },
         "lager": [_lager(g) for g in konfiguration.lager],
         "kraefte": kraefte,
         "geschuetzt": [

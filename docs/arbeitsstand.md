@@ -14587,3 +14587,52 @@ Rechner), 12 und 14 Lösungen.
 **4. Richtigkeit.** Betroffene Tests: 826 bestanden (Konfiguration, Projekt, Nachweis, Bericht, Fenster), dazu die
 Kerntests zu Knicken, Resonanz und Lagerkräften mit 57 bestanden (einzelne können doppelt gezählt sein). Volle Suite
 nicht gelaufen. ruff check und format sauber. Handtest des Nutzers am 23.12.2026 bestanden.
+
+### Verformungsgrenze als Bedingung der Optimierung (23.12.2026)
+
+Freigabe des Nutzers (Weg B aus `docs/vorschlag_verformungsgrenze.md`); Regeln im Konzept, Abschnitte „Eingaben und Zielvorgabe“, „Optimierer“,
+„Verformung und Lagerkräfte“. Neu: `optimize/verformung.py`, `ziel.verformung_mm` und `ziel.verformung_im_lauf_mm`, Vorabprüfung am vollen
+Entwurfsraum, Schritt `verformung` im Urteil, Zeilen in Bericht und Kurzbericht, Verformungsempfehlung im `status.json`, Haken „Verformung
+begrenzen“ und Rückfrage im Fenster. Ohne Haken bleibt die Rechnung unverändert.
+
+**1. Analyse.** *Gemessen am Programm* (größte Verschiebung an den Lastflächen, 40 % Reduktion beim Motorhalter):
+
+| Lauf | Grenze | im Lauf | fertiges Netz | Zeit je Iteration |
+|---|---|---|---|---|
+| Motorhalter 1 mm, ohne Grenze | – | – | 0,409 mm (ganzes Bauteil) | 0,47 s |
+| Motorhalter 1 mm, erster Durchgang | 0,20 mm | 0,133 mm | 0,635 mm, beanstandet | 0,86 s |
+| derselbe, weitergerechnet mit 0,041 mm | 0,20 mm | 0,131 mm | 0,186 mm (ganzes Bauteil), eingehalten | |
+| Motorhalter 0,75 mm | 0,15 mm | 0,126 mm | 0,139 mm (ganzes Bauteil), eingehalten | 2,46 s |
+| X-Achse 1,33 mm mit Fliehkraft | 0,045 mm | 0,032 mm | 0,043 mm (ganzes Bauteil), eingehalten | 0,78 s |
+| X-Achse mit zwei Bolzenlagern, 35 %, b1n ab Iteration 50 | 0,067 mm | 0,077 mm | 0,089 mm, beanstandet | 0,86 s |
+
+Die Zeiten von X-Achse, Motorhalter 0,75 mm und Bolzenlager sind nicht gegen Läufe ohne Grenze gemessen, beim Bolzenlager liefen Tests nebenher.
+Beim Bolzenlager lag die Grenze absichtlich nur 12 % über dem vollen Entwurfsraum: Die Masse blieb auf 0,01 % beim Ziel, empfohlen wurden 24 % Reduktion.
+
+Gradient gegen Differenzenquotienten auf 1e-5, vor und nach der Umschaltung auf b1n. **Unerreichbare Grenze:** Am Kragarm nahm MMA bis zu 41 %
+mehr Masse als bestellt. Mit `VERFORMUNG_GEWICHT` = 0,05 bleibt die Masse auf 0,3 % beim Ziel; erreichbare Grenzen werden gleich gut getroffen.
+
+*Befund unterwegs, wichtiger als die Grenze selbst:* **Die Rundung schwächt dünne Streben stark.** Am Motorhalter (1 mm) hängt die vordere Hülse
+an einer Strebe, die 2 bis 3 Voxel dick ist: im Voxelmodell 18 bis 22 mm² Querschnitt, am fertigen Netz 2,5 bis 5 mm². Derselbe Entwurf, nur neu
+fertiggestellt, größte Verformung am Netz:
+
+| Rundung (Voxelkanten) | ohne Grenze | mit Grenze 0,20 mm |
+|---|---|---|
+| 1,5 (Voreinstellung) | 0,409 mm | 0,690 mm |
+| 1,0 | 0,525 mm | 0,820 mm |
+| 0,5 | 0,147 mm | 0,148 mm |
+| 0 | 0,146 mm | 0,148 mm |
+
+Die höchste Auslastung am Netz fällt im Lauf mit Grenze von 0,98 auf 0,14. b1n, das dünne Streben verhindern soll, schaltete in keinem Lauf am Motorhalter
+und an der X-Achse ein (die Last hing im erodierten Entwurf an keinem Lager).
+Die Rundung ist eine Entscheidung des Nutzers vom 28.11.2026; geändert ist nichts, der Vorschlag steht aus. Bis dahin nennt die Rückfrage bei
+großem Unterschied die Rundung als wahrscheinliche Ursache (`RUNDUNG_VERDACHT` = 1,5).
+*Angenommen:* `P_VERFORMUNG` = 12, `VERFORMUNG_TOLERANZ`, `RUNDUNG_VERDACHT`. b1n mit loser Lastkante ist nur im Test geprüft, nicht an einem Bauteil.
+*Frühere Befunde, die nicht mehr unbesehen gelten:* Die Zahlen zu Weg B im Vorschlag (0,412 auf 0,257 und 0,430 auf 0,201 mm) sind kein Beleg für
+die Bedingung; im Voxelmodell verformten sich die nachgerechneten Entwürfe mit 40 % (ohne Grenze und mit 0,20 mm) gleich weit (0,133 mm). Dasselbe
+gilt für die „nachgiebige vordere Hülse“ bei Resonanz (51,4 Hz) und Knicken (Faktor 68): Auch dort bestimmt die gerundete Strebe das Ergebnis.
+**2. Aufräumen.** Lösung am vollen Entwurfsraum steht einmal (`nachrechnung._loese_vollen_entwurfsraum`).
+**3. Optimierung.** Eine Gegenrichtung braucht keine eigene adjungierte Lösung (genaues Vielfaches). Weitere Zeitmessung steht aus.
+**4. Richtigkeit.** Neu `test_verformungsbedingung.py` und `test_verformungsgrenze.py`. Betroffene Testdateien (208): 4774 bestanden, 6 übersprungen, 6 zuerst
+fehlgeschlagen, weil dem nachgebauten Aufgabenobjekt der Tests das Ziel fehlte; ergänzt, beide Dateien danach grün. CalculiX-Tests nicht gelaufen (der Nachweis
+rechnet unverändert). ruff check und format sauber. Handtest des Nutzers am Motorhalter bestanden (23.12.2026).

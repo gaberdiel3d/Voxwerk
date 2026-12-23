@@ -357,11 +357,20 @@ class Protokollzeile:
     stuetzbedarf: float | None = None
     zonenstuetze: float | None = None
     """Stützdefizit der Zonen-Unterseiten (Modus „Ohne Stützen“); `None` ohne diese Bedingung."""
+    verformung_mm: tuple[float, ...] | None = None
+    """Größte Verschiebung an den Lastflächen je Lastfall; `None` ohne Verformungsgrenze."""
 
     def als_json(self) -> str:
         """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
         daten = asdict(self)
-        for name in ("phase", "v_dil", "schranke_dil", "stuetzbedarf", "zonenstuetze"):
+        for name in (
+            "phase",
+            "v_dil",
+            "schranke_dil",
+            "stuetzbedarf",
+            "zonenstuetze",
+            "verformung_mm",
+        ):
             if daten[name] is None:
                 del daten[name]
         return json.dumps(daten, ensure_ascii=False, sort_keys=True)
@@ -478,6 +487,9 @@ class Ergebnis:
     stuetzgewicht: float | None = None
     zonenstuetze: float | None = None
     """Mittleres Stuetzdefizit² der Zonen-Unterseiten am Ende, `None` ohne diese Bedingung."""
+    verformung_mm: tuple[float, ...] | None = None
+    """Größte Verschiebung an den Lastflächen je Lastfall am Entwurf, an dem die Bedingung gehalten
+    wurde (nach der Umschaltung der erodierte); `None` ohne Verformungsgrenze."""
 
     erste_iteration: int = 0
     """Die Nummer der ersten Iteration dieses Laufs (`optimiere(erste_iteration=...)`)."""
@@ -717,10 +729,10 @@ def _setze_normierungen(funktionale: Funktionale, normierungen: np.ndarray) -> N
     Rechnen.
     """
     werte = np.asarray(normierungen, dtype=np.float64).ravel()
-    if werte.size != len(funktionale.bedingungen):
+    if werte.size != len(funktionale.normierte):
         raise ValueError(
             f"Der Checkpoint trägt {werte.size} Normierungen, die Aufgabe hat aber "
-            f"{len(funktionale.bedingungen)} Festigkeitsbedingungen. Der Checkpoint "
+            f"{len(funktionale.normierte)} Bedingungen. Der Checkpoint "
             "gehört zu einer anderen Aufgabe -- oder die Bedingung war damals "
             "abgeschaltet."
         )
@@ -729,15 +741,15 @@ def _setze_normierungen(funktionale: Funktionale, normierungen: np.ndarray) -> N
             f"Die Normierungen im Checkpoint sind unbrauchbar: {werte}. Jede muss eine "
             "positive Zahl sein."
         )
-    for bedingung, wert in zip(funktionale.bedingungen, werte, strict=True):
+    for bedingung, wert in zip(funktionale.normierte, werte, strict=True):
         bedingung.normierung = float(wert)
 
 
 def _normierungen_von(funktionale: Funktionale) -> np.ndarray | None:
-    """Die aktuellen `c_k`, oder `None` ohne Festigkeitsbedingung."""
-    if not funktionale.bedingungen:
+    """Die aktuellen `c_k`, oder `None` ohne Festigkeits- und Verformungsbedingung."""
+    if not funktionale.normierte:
         return None
-    return np.array([b.normierung for b in funktionale.bedingungen], dtype=np.float64)
+    return np.array([b.normierung for b in funktionale.normierte], dtype=np.float64)
 
 
 def _finde_projektion(funktionale: Funktionale) -> HeavisideProjektion | None:
@@ -795,6 +807,9 @@ def nebenbedingungen(
     for bedingung, ableitung in zip(werte.festigkeit, werte.d_festigkeit, strict=True):
         g.append(bedingung.wert - 1.0)
         dg.append(ableitung)
+    for bedingung, ableitung in zip(werte.verformung, werte.d_verformung, strict=True):
+        g.append(VERFORMUNG_GEWICHT * (bedingung.wert - 1.0))
+        dg.append(VERFORMUNG_GEWICHT * ableitung)
     if werte.zonenstuetze is not None:
         # Zuletzt: Stützdefizit der Zonen-Unterseiten (Modus „Ohne Stützen“), auf die Toleranz
         # normiert wie das Volumen auf seine Schranke.
@@ -810,7 +825,8 @@ def _baue_optimierer(
     kurz = name.strip().lower()
     # Eine Bedingung fuer das Volumen, dazu eine je Lastfall fuer die
     # Festigkeit -- dieselbe Reihenfolge wie in `nebenbedingungen`.
-    anzahl = 1 + len(funktionale.bedingungen) + (funktionale.zonenstuetze is not None)
+    # Dazu eine je Lastfall fuer die Verformungsgrenze.
+    anzahl = 1 + len(funktionale.normierte) + (funktionale.zonenstuetze is not None)
     if kurz == "mma":
         return MmaOptimierer(
             anzahl_variablen=funktionale.n_aktiv,
@@ -820,6 +836,8 @@ def _baue_optimierer(
             x_max=konstanten.x_max,
         )
     if kurz == "oc":
+        if funktionale.verformungen:
+            raise ValueError("Die Verformungsgrenze ist eine eigene Bedingung und braucht MMA.")
         if funktionale.zonenstuetze is not None:
             raise ValueError(
                 "Die Stütze unter geschützten Zonen ist eine eigene Bedingung und braucht MMA."
@@ -975,6 +993,17 @@ trennt damit sicher zwischen "getroffen" und "nicht eingehalten", ohne
 bei jedem Rundungsrest zu melden.
 """
 
+VERFORMUNG_GEWICHT = 0.05
+"""Faktor vor der Verformungsbedingung in MMA. Erfüllbar ändert er nichts (`g <= 0` bleibt
+dasselbe). Lassen sich Volumen und Verformung nicht zugleich einhalten, verletzt MMA beide nach
+ihrer Strafe (für alle Bedingungen gleich); der Faktor lässt die bestellte Reduktion vorgehen.
+Gemessen am Kragarm (100 Iterationen, unerreichbare Grenze): mit 1 bis +41 % Masse, mit 0,2 bis
++19 %, mit 0,05 und 0,02 höchstens 0,3 % daneben."""
+
+VERFORMUNG_TOLERANZ = 0.02
+"""So weit darf die Verformung im Lauf über ihrer Grenze liegen: MMA hält eine aktive Bedingung
+knapp an oder über ihrer Grenze (gemessen am Motorhalter 0,2002 bei 0,2 mm)."""
+
 GRENZE_BEDINGUNG = 1.0
 """Die Festigkeitsbedingung haelt bei `G_k <= 1`; siehe `Bedingungswert.haelt`."""
 
@@ -993,6 +1022,17 @@ class Zulaessigkeit:
     abbruchgrund: str
     zonenstuetze: float | None = None
     """Mittleres Stuetzdefizit² der Zonen-Unterseiten am Ende; `None` ohne diese Bedingung."""
+    verformung_mm: float | None = None
+    """Größte Verschiebung an den Lastflächen im Lauf; `None` ohne Verformungsgrenze."""
+    verformung_grenze_mm: float | None = None
+    """Die Grenze, mit der der Lauf gerechnet hat."""
+
+    @property
+    def verformung_eingehalten(self) -> bool | None:
+        """`None` ohne Verformungsgrenze."""
+        if self.verformung_mm is None or self.verformung_grenze_mm is None:
+            return None
+        return self.verformung_mm <= (1.0 + VERFORMUNG_TOLERANZ) * self.verformung_grenze_mm
 
     @property
     def zonenstuetze_eingehalten(self) -> bool | None:
@@ -1014,6 +1054,7 @@ class Zulaessigkeit:
             self.masse_eingehalten
             and self.festigkeit_eingehalten is not False
             and self.zonenstuetze_eingehalten is not False
+            and self.verformung_eingehalten is not False
         )
 
     def als_text(self) -> str:
@@ -1033,6 +1074,12 @@ class Zulaessigkeit:
                 f"{ZONENSTUETZE_TOLERANZ:g})"
                 + ("" if self.zonenstuetze_eingehalten else " -- nicht eingehalten")
             )
+        if self.verformung_mm is not None and self.verformung_grenze_mm is not None:
+            teile.append(
+                f"Verformung im Lauf {self.verformung_mm:.3g} mm (Grenze "
+                f"{self.verformung_grenze_mm:.3g} mm)"
+                + ("" if self.verformung_eingehalten else " -- nicht eingehalten")
+            )
         vorne = "Beim Abbruch eingehalten: " if self.zulaessig else "Beim Abbruch: "
         return vorne + "; ".join(teile)
 
@@ -1041,9 +1088,10 @@ class Zulaessigkeit:
         """Gewarnt wird nur im eigentlich gemeinten Fall.
 
         An der Iterationsgrenze sagt `pruefe_konvergenz` schon, was los
-        ist; zwei Warnungen zu derselben Sache sind eine zu viel.
+        ist; zwei Warnungen zu derselben Sache sind eine zu viel. Die Verformungsgrenze warnt
+        hier nicht: Für sie zählt das fertige Netz, und dort steht sie im Urteil.
         """
-        if self.zulaessig or self.abbruchgrund == "iterationsgrenze":
+        if replace(self, verformung_mm=None).zulaessig or self.abbruchgrund == "iterationsgrenze":
             return ()
         return (
             "Der Lauf hat als konvergiert abgebrochen, obwohl eine Nebenbedingung "
@@ -1061,12 +1109,15 @@ def zulaessigkeit(lauf: Any) -> Zulaessigkeit:
             und `ergebnis` mit `festigkeit` und `abbruchgrund`.
     """
     werte = [float(w.wert) for w in lauf.ergebnis.festigkeit]
+    aufgabe = getattr(lauf, "aufgabe", None)
     return Zulaessigkeit(
         massenabweichung=float(lauf.massenabweichung),
         masse_eingehalten=abs(float(lauf.massenabweichung)) <= MASSE_TOLERANZ,
         hoechste_bedingung=max(werte) if werte else None,
         abbruchgrund=str(lauf.ergebnis.abbruchgrund),
         zonenstuetze=getattr(lauf.ergebnis, "zonenstuetze", None),
+        verformung_mm=max(getattr(lauf.ergebnis, "verformung_mm", None) or (), default=None),
+        verformung_grenze_mm=None if aufgabe is None else aufgabe.ziel.verformung_rechenwert_mm,
     )
 
 
@@ -1260,6 +1311,7 @@ def optimiere(
                 nachgiebigkeit=werte.nachgiebigkeit,
                 stuetzbedarf=werte.stuetzbedarf,
                 zonenstuetze=werte.zonenstuetze,
+                verformung_mm=_verformung_mm(werte),
                 volumenanteil=werte.gedrucktes_volumen,
                 grauanteil=werte.grauanteil,
                 aenderung=aenderung,
@@ -1385,8 +1437,13 @@ def optimiere(
         stuetzbedarf=werte.stuetzbedarf,
         stuetzgewicht=k.stuetzgewicht if werte.stuetzbedarf is not None else None,
         zonenstuetze=werte.zonenstuetze,
+        verformung_mm=_verformung_mm(werte),
         erste_iteration=erste_iteration,
     )
+
+
+def _verformung_mm(werte: Iterationswerte) -> tuple[float, ...] | None:
+    return tuple(v.hoechste_mm for v in werte.verformung) or None
 
 
 def _vorlauf(umschaltung: RobusteFormulierung | None) -> int:

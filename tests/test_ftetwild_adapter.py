@@ -530,7 +530,11 @@ class TestKeinGmshImNachweis:
             festigkeit=Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0),
             dichte_t_mm3=1.24e-9,
         )
-        aufgabe = SimpleNamespace(gitter=SimpleNamespace(h_mm=4.0), material=profil)
+        aufgabe = SimpleNamespace(
+            gitter=SimpleNamespace(h_mm=4.0),
+            material=profil,
+            ziel=SimpleNamespace(verformung_mm=None),
+        )
         system = Druckkoordinatensystem.aus_bettflaeche(
             np.zeros(3), np.array([0.0, 0.0, 1.0]), "flach"
         )

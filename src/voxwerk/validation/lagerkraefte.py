@@ -42,6 +42,9 @@ class Verformung:
     groesste_mm: float
     ort_mm: Dreier
     """Wo sie auftritt, am unverformten Bauteil (CAD)."""
+    an_lasten_mm: float | None = None
+    """Die größte an den Lastflächen; nur mit Verformungsgrenze, sonst None."""
+    ort_lasten_mm: Dreier | None = None
 
 
 @dataclass(frozen=True)
@@ -165,11 +168,26 @@ def reaktionspunkte(stellen: Sequence[Lagerstelle]) -> np.ndarray:
     return np.unique(np.concatenate(feste)) if feste else np.empty(0, dtype=np.int64)
 
 
-def verformung_von(lastfall: str, punkte: np.ndarray, u: np.ndarray, system: Any) -> Verformung:
-    """Die größte Verschiebung über alle Knoten (Ecken und Kantenmitten)."""
+def verformung_von(
+    lastfall: str,
+    punkte: np.ndarray,
+    u: np.ndarray,
+    system: Any,
+    lastknoten: np.ndarray | None = None,
+) -> Verformung:
+    """Die größte Verschiebung über alle Knoten (Ecken und Kantenmitten).
+
+    `lastknoten`: die Knoten der Lastflächen, wenn auch die größte Verschiebung dort gefragt ist.
+    """
     betrag = np.linalg.norm(np.asarray(u).reshape(-1, 3), axis=1)
-    stelle = int(np.argmax(betrag))
-    return Verformung(lastfall, float(betrag[stelle]), _tupel(system.punkt_zurueck(punkte[stelle])))
+
+    def groesste(knoten: np.ndarray) -> tuple[float, Dreier]:
+        stelle = int(knoten[np.argmax(betrag[knoten])])
+        return float(betrag[stelle]), _tupel(system.punkt_zurueck(punkte[stelle]))
+
+    ueberall = groesste(np.arange(betrag.size))
+    an_lasten = (None, None) if lastknoten is None else groesste(lastknoten)
+    return Verformung(lastfall, *ueberall, *an_lasten)
 
 
 def lagerkraefte_von(

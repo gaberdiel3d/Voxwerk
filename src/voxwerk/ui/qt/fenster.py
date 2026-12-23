@@ -211,6 +211,8 @@ ANSICHT_KNICKEN = "Knicken"
 """Ansicht des optimierten Netzes **vor** dem Einsetzen der CAD-Geometrie."""
 
 SCHIEBER_JE_MM = 100
+VERFORMUNG_STANDARD_MM = 0.5
+"""Womit das Feld der Verformungsgrenze beginnt; sie gilt erst mit dem Haken."""
 
 MASSE_AUFLOESUNG_T = 0.01 * eh.GRAMM_IN_T
 """Die Eingabegenauigkeit der Zielmasse: 0,01 g, intern in t."""
@@ -404,6 +406,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._letzter_lauf: dict | None = None
         # Der Lauf, ab dessen Optimiererstand der nächste Start rechnet („Weiter mit neuen Werten“).
         self._warmstart_aus: Path | None = None
+        # Die strengere Verformungsgrenze dieses einen Starts (`Zielvorgabe.verformung_im_lauf_mm`).
+        self._verformung_im_lauf: float | None = None
         # **Spannung am Original ohne Lauf** (Knopf, 16.11.2026): das Feld und der Schlüssel der
         # Aufgabe, für die es gerechnet ist. Passt der Schlüssel nicht mehr (anderes Bauteil, andere
         # Last), gilt es nicht; der Zwischenspeicher kann es trotzdem noch haben.
@@ -757,6 +761,35 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bauteilmasse = QtWidgets.QLabel("—")
         bereich.zeile("erwartetes Bauteil", self._bauteilmasse)
 
+        # **Verformungsgrenze** (Nutzer, 23.12.2026): eine Bedingung der Optimierung, geprüft wird
+        # sie am fertigen Netz. Deshalb nur mit dem Nachweis.
+        self._verformung_an = QtWidgets.QCheckBox("Verformung begrenzen")
+        self._verformung_an.setToolTip(
+            "Die Optimierung verteilt das Material so, dass sich die Flächen mit Kräften oder "
+            "Punktmassen höchstens so weit verschieben. Das gilt für jeden Lastfall. Geprüft wird "
+            "am fertigen Bauteil, das braucht den Nachweis am fertigen Netz. Die Gewichtsreduktion "
+            "bleibt, wie du sie einstellst."
+        )
+        self._verformung_mm = EinheitenFeld(
+            "laenge", self._einheiten.einheit("laenge"), 0.001, 0.001, 1000.0
+        )
+        self._verformung_mm.setze_intern(VERFORMUNG_STANDARD_MM)
+        self._verformung_mm.setToolTip(
+            "So weit dürfen sich die belasteten Flächen verschieben. Der Bericht eines Laufs nennt "
+            "die Verformung deines Bauteils ohne Grenze."
+        )
+        self._verformung_mm.setEnabled(False)
+        self._verformung_an.toggled.connect(self._zeige_original_schalter)
+        self._verformung_an.toggled.connect(self._extras_geaendert)
+        self._verformung_mm.valueChanged.connect(self._extras_geaendert)
+        reihe = QtWidgets.QHBoxLayout()
+        reihe.setContentsMargins(0, 0, 0, 0)
+        reihe.addWidget(self._verformung_an)
+        reihe.addWidget(self._verformung_mm, 1)
+        huelle = QtWidgets.QWidget()
+        huelle.setLayout(reihe)
+        bereich.zeile("", huelle)
+
         # **Was der Lauf ausserdem braucht** (gehoert zur Optimierungseinstellung, nicht
         # zum Bauteil):
         # die Iterationsgrenze (0: Voreinstellung des Programms), ob bei ueberschrittener Festigkeit
@@ -824,11 +857,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_neu_fertig.setEnabled(False)
         self._knopf_neu_fertig.clicked.connect(self._neu_fertigstellen)
         bereich.zeile("", self._knopf_neu_fertig)
-        self._nachrechnung_an = QtWidgets.QCheckBox("Bei überschrittener Festigkeit nachfragen")
+        self._nachrechnung_an = QtWidgets.QCheckBox("Bei überschrittenen Grenzen nachfragen")
         self._nachrechnung_an.setToolTip(
-            "Hält die Festigkeit nicht, fragt das Programm nach dem Lauf, ob mit einer geringeren "
-            "Gewichtsreduktion ab diesem Ergebnis weitergerechnet werden soll. Die empfohlene "
-            "Reduktion ist eine Schätzung; du kannst sie ändern."
+            "Hält die Festigkeit oder deine Verformungsgrenze nicht, fragt das Programm nach dem "
+            "Lauf, ob ab diesem Ergebnis weitergerechnet werden soll, wenn nötig mit einer "
+            "geringeren Gewichtsreduktion. Die empfohlene Reduktion ist eine Schätzung; du kannst "
+            "sie ändern."
         )
         self._nachrechnung_an.setChecked(True)
         self._nachrechnung_an.toggled.connect(self._extras_geaendert)
@@ -2161,6 +2195,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._wandzahl,
             self._wandbreite,
             self._zielmasse,
+            self._verformung_an,
+            self._verformung_mm,
         ):
             feld.blockSignals(True)
 
@@ -2184,6 +2220,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._reduktion.setValue(int(round(k.ziel.wert)))
         self._ziel_offen = None if k.ziel.einheit == "prozent" else k.ziel
         self._reduktionstext.setText(f"{self._reduktion.value()} %")  # Audit B13
+        self._verformung_an.setChecked(k.ziel.verformung_mm is not None)
+        self._verformung_mm.setze_intern(k.ziel.verformung_mm or VERFORMUNG_STANDARD_MM)
+        self._zeige_original_schalter()
         self._sicherheit.blockSignals(True)
         self._sicherheit.setValue(k.material.sicherheitsfaktor)
         self._sicherheit.blockSignals(False)
@@ -2237,6 +2276,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._wandzahl,
             self._wandbreite,
             self._zielmasse,
+            self._verformung_an,
+            self._verformung_mm,
         ):
             feld.blockSignals(False)
         # Die Signale waren gesperrt; die Freigaben folgen sonst erst der nächsten Änderung
@@ -2962,16 +3003,25 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aenderung()
 
     def _zeige_original_schalter(self) -> None:
-        """Ohne den Nachweis am Netz gibt es weder Original noch Resonanzfrequenzen noch Knicken."""
+        """Ohne den Nachweis am Netz gibt es weder Original noch Resonanzfrequenzen noch Knicken
+        noch eine Verformungsgrenze."""
         nachweis = self._nachweis_an.isChecked()
         self._original_an.setEnabled(nachweis)
         self._resonanz_an.setEnabled(nachweis)
         self._knicken_an.setEnabled(nachweis)
+        self._verformung_an.setEnabled(nachweis)
+        self._verformung_mm.setEnabled(nachweis and self._verformung_an.isChecked())
         for feld in (self._resonanz_art, self._resonanz_anzahl, self._resonanz_bis):
             feld.setEnabled(nachweis and self._resonanz_an.isChecked())
         bis = self._resonanz_art.currentIndex() == 1
         self._resonanz_anzahl.setVisible(not bis)
         self._resonanz_bis.setVisible(bis)
+
+    def _verformungsgrenze_mm(self) -> float | None:
+        """Die Verformungsgrenze, wie sie gilt: nur mit Haken und Nachweis."""
+        if self._verformung_an.isChecked() and self._nachweis_an.isChecked():
+            return self._verformung_mm.intern()
+        return None
 
     def _resonanzen_verlangt(self) -> tuple[int, float]:
         """Anzahl und Frequenzgrenze der Resonanzfrequenzen, eins davon 0; ohne den Haken beide."""
@@ -3528,8 +3578,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             geschuetzt=geschuetzt,
             drucker=DruckerVorgaben.ohne_druck(voxel) if iso else self._drucker_vorgaben(),
             voxelgroesse_mm=voxel,
-            ziel=self._ziel_offen
-            or ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
+            ziel=replace(
+                self._ziel_offen
+                or ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
+                verformung_mm=self._verformungsgrenze_mm(),
+                verformung_im_lauf_mm=None,
+            ),
             richtung_wahl=MODELLLAGE if iso else (self._gewaehlte_lage() or k.richtung_wahl),
             experte={
                 **k.experte,
@@ -5756,7 +5810,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ueberschreiben = True
 
         gerechnete_datei = self.pfad.parent / ".oberflaeche.yaml"
-        schreibe_konfiguration(gerechnete_datei, self.aktuelle_konfiguration())
+        konfiguration = self.aktuelle_konfiguration()
+        grenze = konfiguration.ziel.verformung_mm
+        if self._verformung_im_lauf is not None and grenze is not None:
+            # Nur für diesen Lauf; das Projekt behält die Grenze des Nutzers.
+            streng = min(self._verformung_im_lauf, grenze)
+            konfiguration = replace(
+                konfiguration, ziel=replace(konfiguration.ziel, verformung_im_lauf_mm=streng)
+            )
+        schreibe_konfiguration(gerechnete_datei, konfiguration)
 
         self._protokoll.clear()
         self._balken.setVisible(True)
@@ -5895,7 +5957,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._frage_nach_empfehlung(Path(ziel))
 
     def _frage_nach_empfehlung(self, ziel: Path) -> None:
-        """Hält die Festigkeit nicht: fragen, ob mit weniger Reduktion weitergerechnet wird.
+        """Hält die Festigkeit oder die Verformungsgrenze nicht: fragen, ob weitergerechnet wird.
+
+        Hält beides nicht, geht es um die Festigkeit (sie braucht mehr Material); die strengere
+        Verformungsgrenze gilt beim Weiterrechnen trotzdem.
 
         Nutzerentscheidung 18.12.2026, ersetzt die automatische Nachrechnung. Die Empfehlung
         steht im `status.json` des Laufs; „Weiter“ übernimmt die Reduktion in den Schieber und
@@ -5903,15 +5968,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         if not self._nachrechnung_an.isChecked():
             return
-        from voxwerk.optimize.nachrechnung import lies_empfehlung
+        from voxwerk.optimize.nachrechnung import lies_empfehlung, lies_verformungsempfehlung
         from voxwerk.ui.qt.rueckfrage import EmpfehlungDialog, Massen
 
         try:
             empfehlung = lies_empfehlung(ziel)
+            verformung = lies_verformungsempfehlung(ziel)
         except (OSError, ValueError, KeyError) as fehler:
             self._protokolliere(f"Die Empfehlung des Laufs ließ sich nicht lesen: {fehler}")
             return
-        if empfehlung is None:
+        if empfehlung is None and verformung is None:
             return
         massen = None
         if self.aufbau is not None:
@@ -5921,15 +5987,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 aufgabe.geschuetzte_masse_t(),
                 self._masseneinheit.currentText(),
             )
-        dialog = EmpfehlungDialog(empfehlung, self, massen)
+        dialog = EmpfehlungDialog(empfehlung or verformung, self, massen)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted.value:
             return
         self._reduktion.setValue(dialog.reduktion())
         self._warmstart_aus = Path(ziel)
+        self._verformung_im_lauf = None if verformung is None else verformung.im_lauf_mm
         try:
             self._generieren()
         finally:
             self._warmstart_aus = None
+            self._verformung_im_lauf = None
 
     def _zeige_ergebnis(self, ziel: Path) -> None:
         """Zeigt das Ergebnis eines Laufs (frisch gerechnet oder aus der Liste der Laeufe)."""

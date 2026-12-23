@@ -209,7 +209,12 @@ class Gesamturteil:
         }
 
 
-def schreibe_status(pfad: Path | str, urteil: Gesamturteil, empfehlung: dict | None = None) -> Path:
+def schreibe_status(
+    pfad: Path | str,
+    urteil: Gesamturteil,
+    empfehlung: dict | None = None,
+    verformungsempfehlung: dict | None = None,
+) -> Path:
     """Legt `status.json` ab und gibt den Pfad zurueck.
 
     Mit Umlauten statt `\\u00f6`-Folgen: Die Datei soll sich auch von
@@ -217,11 +222,14 @@ def schreibe_status(pfad: Path | str, urteil: Gesamturteil, empfehlung: dict | N
 
     `empfehlung`: die geringere Gewichtsreduktion, wenn die Festigkeit nicht hält
     (`nachrechnung.Empfehlung.als_json`); das Fenster liest sie nach dem Lauf für die Rückfrage.
+    `verformungsempfehlung`: dasselbe für die Verformungsgrenze (`Verformungsempfehlung`).
     """
     ziel = Path(pfad)
     ziel.parent.mkdir(parents=True, exist_ok=True)
     daten = urteil.als_json()
     if empfehlung is not None:
         daten["empfehlung"] = empfehlung
+    if verformungsempfehlung is not None:
+        daten["verformungsempfehlung"] = verformungsempfehlung
     ziel.write_text(json.dumps(daten, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return ziel

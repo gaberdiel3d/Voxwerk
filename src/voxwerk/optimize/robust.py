@@ -550,6 +550,8 @@ class RobusteFormulierung:
         self.zustand = zustand if zustand is not None else Umschaltzustand()
         self.lose_lastknoten = 0
         """Wie viele Lastknoten in der letzten Auswertung lose hingen (ihre Last wurde verteilt)."""
+        self._entlastet: np.ndarray | None = None
+        """Lose Lastknoten, die ihre Last abgegeben haben; für die Verformung zählen sie nicht."""
 
         kette = funktionale.kette
         stelle = _projektion_in(kette)
@@ -671,10 +673,12 @@ class RobusteFormulierung:
             self.konstanten.umschalt_zusammenhang,
         )
         self.lose_lastknoten = int(lose.size)
+        self._entlastet = None
         # Nur wenige: Die Last wandert auf die uebrigen. Viele: unveraendert lassen, der Loeser
         # scheitert dann mit der Ursache (`_fehler_mit_ursache`), und die Umschaltung wird
         # zurueckgenommen.
         if lose.size and lose.size <= self.konstanten.umschalt_lose_anteil * belastet:
+            self._entlastet = lose
             return entlaste_lose_knoten(kraefte, lose)
         return kraefte
 
@@ -772,6 +776,20 @@ class RobusteFormulierung:
                 d_ero, kraefte, strafexponent, nachfuehren, loeser, loesungen
             )
             festigkeit = tuple(werte_g)
+        n_fest = len(ableitungen)
+        verformung: tuple = ()
+        if f.verformungen:
+            werte_u, d_u = f._verformung(
+                d_ero,
+                kraefte,
+                strafexponent,
+                nachfuehren,
+                loeser,
+                loesungen,
+                ohne=self._entlastet,
+            )
+            verformung = tuple(werte_u)
+            ableitungen = [*ableitungen, *d_u]
         auftraege: list[tuple[np.ndarray, int | None]] = [(d_dichte, None)]
         auftraege += [(a, None) for a in ableitungen]
         # **Stuetzbedarf und Zonenstuetze im selben Gang** (Durchsicht 29.11.2026): Mit "erst
@@ -784,9 +802,10 @@ class RobusteFormulierung:
             stuetzen = f.stuetzwerte(self.ero.zwischenwert(self._stufe_gedruckt_ero))
             auftraege += [(s[1], self._stufe_gedruckt_ero) for s in stuetzen if s is not None]
         zurueck = self.ero.backward_many(auftraege) if mit_ableitung else [None] * len(auftraege)
-        n_fest = len(ableitungen)
+        n_alle = len(ableitungen)
         d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
-        stuetz_paare = zuordnen(stuetzen, zurueck[1 + n_fest :])
+        d_verformung = tuple(zurueck[1 + n_fest : 1 + n_alle])
+        stuetz_paare = zuordnen(stuetzen, zurueck[1 + n_alle :])
 
         n = f.n_aktiv
         self.dil.forward(werte)
@@ -819,6 +838,8 @@ class RobusteFormulierung:
             grauanteil=grauanteil(rho),
             festigkeit=festigkeit,
             d_festigkeit=d_festigkeit,
+            verformung=verformung,
+            d_verformung=d_verformung,
             loesungen=tuple(mitschrift),
             volumenschranke=schranke,
             volumen_gedruckt=v_int,

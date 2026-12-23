@@ -1183,15 +1183,73 @@ KATALOG: dict[str, str] = {
     "Einstellung gespeichert": "Setting saved",
     "Iterationsgrenze": "Iteration limit",
     "Voreinstellung": "Default",
-    "Bei überschrittener Festigkeit nachfragen": "Ask when the strength is exceeded",
+    "Bei überschrittenen Grenzen nachfragen": "Ask when limits are exceeded",
     (
-        "Hält die Festigkeit nicht, fragt das Programm nach dem Lauf, ob mit einer geringeren "
-        "Gewichtsreduktion ab diesem Ergebnis weitergerechnet werden soll. Die empfohlene "
-        "Reduktion ist eine Schätzung; du kannst sie ändern."
+        "Hält die Festigkeit oder deine Verformungsgrenze nicht, fragt das Programm nach dem "
+        "Lauf, ob ab diesem Ergebnis weitergerechnet werden soll, wenn nötig mit einer "
+        "geringeren Gewichtsreduktion. Die empfohlene Reduktion ist eine Schätzung; du kannst "
+        "sie ändern."
     ): (
-        "If the strength is not sufficient, the program asks after the run whether to continue "
-        "from this result with a lower weight reduction. The recommended reduction is an "
-        "estimate; you can change it."
+        "If the strength or your deformation limit is not met, the program asks after the run "
+        "whether to continue from this result, with a lower weight reduction if necessary. The "
+        "recommended reduction is an estimate; you can change it."
+    ),
+    "Verformung begrenzen": "Limit deformation",
+    (
+        "Die Optimierung verteilt das Material so, dass sich die Flächen mit Kräften oder "
+        "Punktmassen höchstens so weit verschieben. Das gilt für jeden Lastfall. Geprüft wird "
+        "am fertigen Bauteil, das braucht den Nachweis am fertigen Netz. Die Gewichtsreduktion "
+        "bleibt, wie du sie einstellst."
+    ): (
+        "The optimization distributes the material so that the faces with forces or point masses "
+        "move at most this far. This applies to every load case. It is checked on the finished "
+        "part, which needs the verification on the finished mesh. The weight reduction stays as "
+        "you set it."
+    ),
+    (
+        "So weit dürfen sich die belasteten Flächen verschieben. Der Bericht eines Laufs nennt "
+        "die Verformung deines Bauteils ohne Grenze."
+    ): (
+        "How far the loaded faces may move. The report of a run states the deformation of your "
+        "part without a limit."
+    ),
+    "Verformungsgrenze überschritten": "Deformation limit exceeded",
+    "Ab diesem Ergebnis weiterrechnen?": "Continue from this result?",
+    "Verformungsgrenze": "Deformation limit",
+    (
+        " Der Unterschied ist groß, wahrscheinlich hat die Rundung dünne Streben geschwächt. "
+        "Dann hilft auch eine kleinere Rundung mit „Neu fertigstellen“."
+    ): (
+        " The difference is large; rounding has probably weakened thin struts. In that case a "
+        "smaller rounding with “Finish again” also helps."
+    ),
+    "eingehalten": "met",
+    "nicht eingehalten": "not met",
+    "Verformung an den Lastflächen": "Deformation at the loaded faces",
+    "Größte Verformung an den Lastflächen": "Largest deformation at the loaded faces",
+    "Die Verformungsgrenze lässt sich nur mit dem Nachweis am fertigen Netz prüfen.": (
+        "The deformation limit can only be checked with the verification on the finished mesh."
+    ),
+    "Die Verformungsgrenze braucht mindestens einen Knoten.": (
+        "The deformation limit needs at least one node."
+    ),
+    "Die Verformungsgrenze ist eine eigene Bedingung und braucht MMA.": (
+        "The deformation limit is a separate constraint and needs MMA."
+    ),
+    (
+        "Die Verformungsgrenze gilt an den Flächen, an denen Kräfte oder Punktmassen angreifen; "
+        "dieses Projekt hat keine. Lege eine Kraft oder Punktmasse fest oder schalte die "
+        "Verformungsgrenze aus."
+    ): (
+        "The deformation limit applies to the faces with forces or point masses; this project has "
+        "none. Define a force or point mass, or switch the deformation limit off."
+    ),
+    (
+        "Die Verformungsgrenze für den Lauf ('verformung_im_lauf_mm') braucht eine Grenze "
+        "('verformung_mm') und darf nicht größer sein als sie."
+    ): (
+        "The deformation limit for the run ('verformung_im_lauf_mm') needs a limit "
+        "('verformung_mm') and must not be larger than it."
     ),
     "Festigkeit hält nicht": "Strength not sufficient",
     "Abbrechen und Eingaben überarbeiten": "Cancel and revise inputs",
