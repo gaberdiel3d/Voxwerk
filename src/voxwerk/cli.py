@@ -98,6 +98,8 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         # oder die Einstellung des Projekts schalten es ein.
         kein_original=not getattr(args, "mit_original", False),
         resonanzen=getattr(args, "resonanzen", None) or 0,
+        resonanz_bis_Hz=getattr(args, "resonanz_bis_Hz", None) or 0.0,
+        knicken=bool(getattr(args, "knicken", False)),
         stuetzmodus=getattr(args, "stuetzmodus", None),
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
@@ -478,6 +480,21 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "Nachweis am fertigen Netz",
     )
     pa.add_argument(
+        "--resonanz-bis",
+        dest="resonanz_bis_Hz",
+        type=float,
+        default=None,
+        metavar="HZ",
+        help="statt einer Anzahl alle Resonanzfrequenzen bis zu dieser Frequenz in Hz berechnen, "
+        "höchstens 20",
+    )
+    pa.add_argument(
+        "--knicken",
+        action="store_true",
+        help="je Lastfall berechnen, beim Wievielfachen der Last das fertige Bauteil knickt; "
+        "braucht den Nachweis am fertigen Netz",
+    )
+    pa.add_argument(
         "--keine-nachrechnung",
         action="store_true",
         help="im Fenster nach einem Lauf, dessen Festigkeit nicht hält, nicht nach einer "
@@ -631,6 +648,21 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "Nachweis am fertigen Netz",
     )
     r.add_argument(
+        "--resonanz-bis",
+        dest="resonanz_bis_Hz",
+        type=float,
+        default=None,
+        metavar="HZ",
+        help="statt einer Anzahl alle Resonanzfrequenzen bis zu dieser Frequenz in Hz berechnen, "
+        "höchstens 20",
+    )
+    r.add_argument(
+        "--knicken",
+        action="store_true",
+        help="je Lastfall berechnen, beim Wievielfachen der Last das fertige Bauteil knickt; "
+        "braucht den Nachweis am fertigen Netz",
+    )
+    r.add_argument(
         "--weiter-ab",
         dest="weiter_ab",
         metavar="LAUFORDNER",
@@ -719,6 +751,8 @@ def projekt_anlegen(args) -> int:
         nachweis=not args.kein_nachweis,
         original_spannung=bool(getattr(args, "mit_original", False)),
         resonanzfrequenzen=args.resonanzen or 0,
+        resonanz_bis_Hz=args.resonanz_bis_Hz or 0.0,
+        knicken=args.knicken,
         maschine_name=args.maschine,
         optimierung_name=args.optimierung,
     )
@@ -831,8 +865,14 @@ def _projekt_oeffnen(args) -> None:
         print(satz)
     args.konfiguration = str(offen.konfiguration)
     args.projektdatei = projekt
-    if args.fkt in (rechne, fortsetze) and getattr(args, "resonanzen", None) is None:
-        args.resonanzen = offen.daten.optimierung.resonanzfrequenzen
+    if args.fkt in (rechne, fortsetze):
+        o = offen.daten.optimierung
+        # Ein Schalter der Kommandozeile ersetzt beide Angaben des Projekts.
+        if getattr(args, "resonanzen", None) is None and not getattr(args, "resonanz_bis_Hz", None):
+            args.resonanzen = o.resonanzfrequenzen
+            if getattr(args, "resonanz_bis_Hz", None) is None:
+                args.resonanz_bis_Hz = o.resonanz_bis_Hz
+        args.knicken = bool(getattr(args, "knicken", False)) or o.knicken
     if args.fkt is rechne:
         if args.ausgabe is None:
             args.ausgabe = str(naechster_lauf(projekt))

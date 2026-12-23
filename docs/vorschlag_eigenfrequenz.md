@@ -27,5 +27,5 @@ eine zweite Untersuchung mit eigenen Messwerten.
 ## Nicht enthalten
 
 Höhe des Ausschlags und Dämpfung (Werte aus eigenen Tests nötig), Optimierung auf eine Frequenz, frei fliegendes Bauteil
-ohne Lager, Versteifung durch Vorspannung oder Fliehkraft, Drehträgheit der Punktmasse, starre Verbindung der
-Flächen durch das angeschraubte Teil.
+ohne Lager, Versteifung durch Vorspannung oder Fliehkraft, Drehträgheit der Punktmasse. Später dazugekommen (Konzept):
+starre Verbindung der Flächen durch das angeschraubte Teil und „alle bis zu einer Frequenz“.

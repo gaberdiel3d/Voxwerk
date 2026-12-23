@@ -933,6 +933,122 @@ KATALOG: dict[str, str] = {
         "mating part give way, the real frequencies are lower. The mass share says how much of "
         "the mass moves in one direction."
     ),
+    "500 Hz entsprechen einem Motor mit 30.000 U/min.": (
+        "500 Hz correspond to a motor at 30,000 rpm."
+    ),
+    (
+        "Berechnet nach dem Nachweis je Lastfall, beim Wievielfachen der Last das fertige "
+        "Bauteil seitlich wegknickt. Das kann bei dünnen Streben unter Druck passieren, "
+        "obwohl die Festigkeit reicht. Danach gibt es die Ansicht „Knicken“. Braucht den "
+        "Nachweis am fertigen Netz und kostet zusätzliche Zeit je Lastfall."
+    ): (
+        "After the verification, calculates for each load case at how many times the load "
+        "the finished part buckles sideways. This can happen to thin struts under "
+        "compression although the strength is sufficient. Afterwards there is the view "
+        "“Buckling”. Needs the verification on the finished mesh and takes extra time per "
+        "load case."
+    ),
+    "Knicken prüfen": "Check buckling",
+    "Knicken": "Buckling",
+    "alle bis": "all up to",
+    "Faktor": "Factor",
+    (
+        "„Anzahl“: so viele, von der niedrigsten an. „alle bis“: alle bis zu dieser "
+        "Frequenz, höchstens 20. Für einen Motor ist die Frequenz die Drehzahl geteilt "
+        "durch 60."
+    ): (
+        "“Number”: this many, starting with the lowest. “all up to”: all up to this "
+        "frequency, 20 at most. For a motor the frequency is the speed in rpm divided by "
+        "60."
+    ),
+    (
+        "Beim Wievielfachen der Last das Bauteil seitlich wegknickt. Klicke eine Zeile an, "
+        "um zu sehen, welche Stelle dabei ausweicht."
+    ): (
+        "At how many times the load the part buckles sideways. Click a row to see which "
+        "spot gives way."
+    ),
+    (
+        "Das Bauteil knickt erst bei mehr als dem 100-Fachen der Last. Eine Bewegung gibt "
+        "es dafür nicht."
+    ): (
+        "The part only buckles at more than 100 times the load. There is no movement to "
+        "show for this."
+    ),
+    (
+        "Unter 1 knickt das Bauteil schon unter der angegebenen Last. Unter 3 ist der "
+        "Abstand klein, weil gedruckte Teile nie ganz gerade sind."
+    ): (
+        "Below 1 the part already buckles under the given load. Below 3 the margin is "
+        "small, because printed parts are never perfectly straight."
+    ),
+    (
+        "Wie weit das Bauteil im Bild ausweicht. Das ist nur die Darstellung: Die Rechnung "
+        "sagt, wo und bei welcher Last es knickt, aber nicht, wie weit."
+    ): (
+        "How far the part moves in the picture. This is display only: the calculation says "
+        "where and at which load it buckles, but not how far."
+    ),
+    "über 100": "over 100",
+    (
+        "je Lastfall berechnen, beim Wievielfachen der Last das fertige Bauteil knickt; "
+        "braucht den Nachweis am fertigen Netz"
+    ): (
+        "calculate for each load case at how many times the load the finished part buckles;"
+        " needs the verification on the finished mesh"
+    ),
+    (
+        "statt einer Anzahl alle Resonanzfrequenzen bis zu dieser Frequenz in Hz berechnen,"
+        " höchstens 20"
+    ): (
+        "instead of a count, calculate all resonance frequencies up to this frequency in "
+        "Hz, 20 at most"
+    ),
+    (
+        "Für die Resonanzfrequenzen gilt entweder eine Anzahl ('resonanzfrequenzen') oder "
+        "eine Grenze ('resonanz_bis_Hz'), nicht beides."
+    ): (
+        "For the resonance frequencies use either a count ('resonanzfrequenzen') or a limit"
+        " ('resonanz_bis_Hz'), not both."
+    ),
+    "Bis zur gewählten Grenze gibt es keine weiteren.": (
+        "There are no others up to the chosen limit."
+    ),
+    "Bis zur gewählten Grenze gibt es keine; gezeigt ist die nächste.": (
+        "There are none up to the chosen limit; the next one is shown."
+    ),
+    "alle gezeigt": "all shown",
+    "nicht alle gezeigt": "not all shown",
+    "Das Bauteil knickt schon unter der angegebenen Last.": (
+        "The part already buckles under the given load."
+    ),
+    "Wenig Abstand: Ein nicht ganz gerades Bauteil kann schon früher knicken.": (
+        "Small margin: a part that is not perfectly straight can buckle earlier."
+    ),
+    (
+        "Der Knickfaktor sagt, beim Wievielfachen aller Lasten eines Lastfalls das fertige "
+        "Bauteil seitlich wegknickt. Die Rechnung gilt für ein perfekt gerades Bauteil und "
+        "kurze Belastung; gedruckte Teile sind nie ganz gerade und knicken früher, unter "
+        "Dauerlast oder Wärme noch früher. Die Lager sind starr angenommen."
+    ): (
+        "The buckling factor says at how many times all loads of a load case the finished "
+        "part buckles sideways. The calculation applies to a perfectly straight part and "
+        "short loading; printed parts are never perfectly straight and buckle earlier, "
+        "under permanent load or heat even earlier. The fixtures are assumed to be rigid."
+    ),
+    "Weicht am stärksten aus": "Moves sideways the most",
+    "siehe Ansicht „Knicken“": "see the view “Buckling”",
+    "kleinster Knickfaktor": "lowest buckling factor",
+    "Die Knickformen brauchen je Lastfall einen Faktor und je Knoten drei Werte.": (
+        "The buckling shapes need one factor per load case and three values per node."
+    ),
+    "Für das Knicken ist kein freier Punkt da.": (
+        "There is no free point for the buckling calculation."
+    ),
+    "Resonanzfrequenzen bis": "Resonance frequencies up to",
+    "Gezeigt sind die 20 niedrigsten; darüber gibt es bis zur Grenze noch weitere.": (
+        "The 20 lowest are shown; there are more above them up to the limit."
+    ),
     "Verbindet die Flächen starr": "Connects the faces rigidly",
     (
         "Für ein steifes Teil wie einen Motor, das an allen gewählten Flächen festgeschraubt "

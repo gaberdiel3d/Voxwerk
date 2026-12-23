@@ -1078,6 +1078,41 @@ VORLAGEN: dict[str, str] = {
     "Der Zielwert in {0} muss eine Zahl sein, angegeben ist {1}.": (
         "The target value in {0} must be a number (received {1})."
     ),
+    "'knicken' muss true oder false sein, angegeben ist {0}.": (
+        "'knicken' must be true or false (received {0})."
+    ),
+    (
+        "Die Frequenzgrenze der Resonanzfrequenzen ('resonanz_bis_Hz') muss eine Zahl von 0"
+        " bis {0} sein, angegeben ist {1}."
+    ): (
+        "The frequency limit of the resonance frequencies ('resonanz_bis_Hz') must be a "
+        "number from 0 to {0} (received {1})."
+    ),
+    "Die Knickformen ließen sich nicht ablegen: {0}": "The buckling shapes could not be saved: {0}",
+    "Knickfaktor {0} im Lastfall {1}: Das Bauteil knickt schon unter der angegebenen Last.": (
+        "Buckling factor {0} in load case {1}: the part already buckles under the given load."
+    ),
+    "Knickfaktor im Lastfall {0}": "Buckling factor in load case {0}",
+    "im Lastfall {0}; so viel Mal die Last bis zum Knicken": (
+        "in load case {0}; this many times the load until buckling"
+    ),
+    "Die Datei der Knickformen '{0}' gibt es nicht.": (
+        "The file of the buckling shapes '{0}' does not exist."
+    ),
+    "Die Datei der Knickformen '{0}' ist nicht lesbar: {1}": (
+        "The file of the buckling shapes '{0}' cannot be read: {1}"
+    ),
+    "Das Bauteil knickt beim {0}-Fachen der Last.": "The part buckles at {0} times the load.",
+    "  Knicken im Lastfall {0} ...": "  Buckling in load case {0} ...",
+    "  Knicken nicht gerechnet: {0}": "  Buckling not calculated: {0}",
+    "  Lastfall {0}: Knickfaktor {1} ({2} Lösungen)": (
+        "  Load case {0}: buckling factor {1} ({2} solutions)"
+    ),
+    "Der Knickfaktor stand nach {0} Lösungen noch nicht fest.": (
+        "The buckling factor was still not settled after {0} solutions."
+    ),
+    "Frequenzen bis {0}": "Frequencies up to {0}",
+    "  Resonanzfrequenzen bis {0} Hz ...": "  Resonance frequencies up to {0} Hz ...",
     "Das Feld 'verbindet_starr' in {0} muss true oder false sein, angegeben ist {1}.": (
         "The field 'verbindet_starr' in {0} must be true or false (received {1})."
     ),

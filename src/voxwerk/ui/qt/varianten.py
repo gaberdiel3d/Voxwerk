@@ -263,6 +263,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             f._nachrechnung_an,
             f._nachweis_an,
             f._resonanz_zeile,
+            f._knicken_an,
             f._original_an,
             f._knopf_original,
         ):

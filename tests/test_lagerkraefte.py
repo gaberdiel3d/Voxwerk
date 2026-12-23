@@ -342,7 +342,7 @@ class TestBolzen:
         k = replace(lies_konfiguration(o / "l.yaml"), voxelgroesse_mm=1.0)
         a = baue_aufgabe(k)
         e = nachweis_am_netz(
-            a.aufgabe, k, a.system, o / "platte.stl", None, None, None, resonanzen=2
+            a.aufgabe, k, a.system, o / "platte.stl", None, None, None, resonanzen=2, knicken=True
         )
         assert e.gelaufen, e.grund
         return e
@@ -367,3 +367,8 @@ class TestBolzen:
         assert r.hinweis == "" and r.bolzen_beidseitig
         assert len(r.schwingungen) == 2
         assert 0.0 < r.schwingungen[0].frequenz_Hz <= r.schwingungen[1].frequenz_Hz
+
+    def test_das_knicken_rechnet_mit_der_kontaktmenge(self, ergebnis):
+        k = ergebnis.knicken
+        assert k.hinweis == "" and len(k.faelle) == 1
+        assert k.faelle[0].faktor is None or k.faelle[0].faktor > 1.0

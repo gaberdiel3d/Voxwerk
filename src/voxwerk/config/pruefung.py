@@ -95,6 +95,35 @@ RESONANZEN_MAX = 20
 """Obergrenze der Anzahl; je Frequenz kommen etwa vier Lösungen am Netz dazu."""
 
 
+RESONANZ_BIS_STANDARD_HZ = 500.0
+"""So weit sucht das Fenster, wenn statt der Anzahl eine Frequenz gilt (30.000 U/min)."""
+
+RESONANZ_BIS_MAX_HZ = 100_000.0
+
+
+def pruefe_resonanz_bis(bis_Hz: Any, anzahl: int = 0) -> float:
+    """Die Frequenz, bis zu der alle Resonanzfrequenzen gesucht werden; 0: keine solche Grenze.
+
+    Raises:
+        ValueError: außerhalb von 0 bis `RESONANZ_BIS_MAX_HZ` oder zusammen mit einer Anzahl.
+    """
+    if (
+        isinstance(bis_Hz, bool)
+        or not isinstance(bis_Hz, int | float)
+        or not 0.0 <= bis_Hz <= RESONANZ_BIS_MAX_HZ
+    ):
+        raise ValueError(
+            "Die Frequenzgrenze der Resonanzfrequenzen ('resonanz_bis_Hz') muss eine Zahl von 0 "
+            f"bis {RESONANZ_BIS_MAX_HZ:g} sein, angegeben ist {bis_Hz!r}."
+        )
+    if bis_Hz and anzahl:
+        raise ValueError(
+            "Für die Resonanzfrequenzen gilt entweder eine Anzahl ('resonanzfrequenzen') oder eine "
+            "Grenze ('resonanz_bis_Hz'), nicht beides."
+        )
+    return float(bis_Hz)
+
+
 def pruefe_resonanzen(anzahl: Any) -> int:
     """Die Anzahl der Resonanzfrequenzen, 0 (keine) bis `RESONANZEN_MAX`.
 

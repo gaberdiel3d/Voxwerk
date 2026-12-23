@@ -66,6 +66,8 @@ class TetErgebnis:
     reaktion: np.ndarray | None = None
     """K u - f an den Punkten `reaktionspunkte` (Form (m, 3), in xyz, N), wenn angefragt: die
     Kraft der Lager auf das Bauteil (Bolzenkontakt, `fem/kontakt.py`)."""
+    anliegend: np.ndarray | None = None
+    """Nur beim Bolzenkontakt: welche Punkte der Bolzenwand am Ende anliegen."""
 
 
 LOESER = ("automatisch", "pardiso", "iterativ", "superlu")
@@ -2149,6 +2151,10 @@ def loese_tetraeder_kontakt(
             vorrat.clear()
         fertig = zuletzt["ergebnis"]
         assert fertig.reaktion is not None
-        fertig = replace(fertig, reaktion=fertig.reaktion[np.searchsorted(gefragt, weitere)])
+        fertig = replace(
+            fertig,
+            reaktion=fertig.reaktion[np.searchsorted(gefragt, weitere)],
+            anliegend=np.array(ausgleich.anliegend, dtype=bool),
+        )
         ergebnisse.append((fertig, ausgleich.loesungen, ausgleich.zug_rest))
     return ergebnisse

@@ -41,6 +41,7 @@ from voxwerk.config.pruefung import (
     lies_yaml,
     ohne_mindestdicke,
     pruefe_felder,
+    pruefe_resonanz_bis,
     pruefe_resonanzen,
     zahl,
 )
@@ -317,6 +318,14 @@ class Optimierungsvorgaben:
     0: keine. Ohne den Nachweis am Netz ohne Wirkung. In der Datei steht die Angabe nur, wenn sie
     nicht 0 ist; ältere Programme lesen Projekte ohne sie weiter."""
 
+    resonanz_bis_Hz: float = 0.0
+    """Statt der Anzahl: alle Resonanzfrequenzen bis hier, 0: keine Grenze. In der Datei wie
+    `resonanzfrequenzen` nur, wenn gesetzt."""
+
+    knicken: bool = False
+    """Ob der Lauf nach dem Nachweis je Lastfall den Knickfaktor rechnet (`validation/knicken.py`);
+    in der Datei nur, wenn ja."""
+
     def __post_init__(self) -> None:
         if not math.isfinite(self.voxelgroesse_mm) or self.voxelgroesse_mm <= 0.0:
             raise ValueError(
@@ -350,7 +359,11 @@ class Optimierungsvorgaben:
                 "'original_spannung' muss true oder false sein, angegeben ist "
                 f"{self.original_spannung!r}."
             )
-        pruefe_resonanzen(self.resonanzfrequenzen)
+        pruefe_resonanz_bis(self.resonanz_bis_Hz, pruefe_resonanzen(self.resonanzfrequenzen))
+        if not isinstance(self.knicken, bool):
+            raise ValueError(
+                f"'knicken' muss true oder false sein, angegeben ist {self.knicken!r}."
+            )
 
 
 _FELDER_OPTIMIERUNG = (
@@ -363,6 +376,8 @@ _FELDER_OPTIMIERUNG = (
     "original_spannung",
     "feldglaettung_voxel",
     "resonanzfrequenzen",
+    "resonanz_bis_Hz",
+    "knicken",
 )
 
 
@@ -382,6 +397,10 @@ def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
         daten["feldglaettung_voxel"] = float(o.feldglaettung_voxel)
     if o.resonanzfrequenzen:
         daten["resonanzfrequenzen"] = int(o.resonanzfrequenzen)
+    if o.resonanz_bis_Hz:
+        daten["resonanz_bis_Hz"] = float(o.resonanz_bis_Hz)
+    if o.knicken:
+        daten["knicken"] = True
     return daten
 
 
@@ -421,6 +440,8 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
             original,
             daten.get("feldglaettung_voxel"),
             daten.get("resonanzfrequenzen", 0),
+            daten.get("resonanz_bis_Hz", 0.0),
+            daten.get("knicken", False),
         )
     except ValueError as fehler:
         raise ValueError(f"{fehler} (in {wo})") from fehler
@@ -503,6 +524,8 @@ def vergleiche_optimierung(
             ("Nachweis", projekt.nachweis, bibliothek.nachweis),
             ("Spannung am Original", projekt.original_spannung, bibliothek.original_spannung),
             ("Resonanzfrequenzen", projekt.resonanzfrequenzen, bibliothek.resonanzfrequenzen),
+            ("Resonanzfrequenzen bis", projekt.resonanz_bis_Hz, bibliothek.resonanz_bis_Hz),
+            ("Knicken", projekt.knicken, bibliothek.knicken),
             # Fehlt die Angabe, gilt die Voreinstellung wie im Lauf; sonst meldete jede alte
             # Bibliothekszeile eine Abweichung zu einem Projekt mit den üblichen 10 Schritten.
             (

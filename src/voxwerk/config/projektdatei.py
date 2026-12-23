@@ -185,6 +185,8 @@ def packe_projekt(
     nachweis: bool,
     original_spannung: bool = False,
     resonanzfrequenzen: int = 0,
+    resonanz_bis_Hz: float = 0.0,
+    knicken: bool = False,
     maschine_name: str | None = None,
     optimierung_name: str | None = None,
     vorschau: bytes | None = None,
@@ -205,6 +207,8 @@ def packe_projekt(
             rechnet sie auf Wunsch).
         resonanzfrequenzen: so viele Resonanzfrequenzen rechnet der Lauf nach dem Nachweis (0:
             keine).
+        resonanz_bis_Hz: statt der Anzahl alle bis zu dieser Frequenz.
+        knicken: ob der Lauf je Lastfall den Knickfaktor rechnet.
         maschine_name, optimierung_name: Namen der Bibliothekseinträge, aus denen die Werte
             stammen, oder
             ``None`` (dann gibt es beim Öffnen nichts zu vergleichen).
@@ -278,6 +282,8 @@ def packe_projekt(
         original_spannung,
         konf.experte.get("feldglaettung_voxel"),
         resonanzfrequenzen,
+        resonanz_bis_Hz,
+        knicken,
     )
     meta = {
         "format": FORMAT_VERSION,

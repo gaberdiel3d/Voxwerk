@@ -49,6 +49,7 @@ from voxwerk.config.pruefung import (
     lies_feldglaettung,
     lies_glaettungsschritte,
     lies_yaml,
+    pruefe_resonanz_bis,
     pruefe_resonanzen,
     zahl,
 )
@@ -121,6 +122,7 @@ from voxwerk.report import (
     DICHTEFELD_NPZ,
     ERGEBNIS_OPTIMIERT_STL,
     ERGEBNIS_STL,
+    KNICKEN_NPZ,
     KONFIGURATION_YAML,
     PRUEFANSICHT_HTML,
     RESONANZ_NPZ,
@@ -137,6 +139,7 @@ from voxwerk.report import (
     schreibe_stl,
 )
 from voxwerk.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
+from voxwerk.strength.knickbild import schreibe_knickformen
 from voxwerk.strength.netzspannung import schreibe_netzspannung
 from voxwerk.strength.pruefung import PRUEFTOLERANZ
 from voxwerk.strength.resonanzbild import schreibe_schwingungen
@@ -824,6 +827,7 @@ def _schreibe_kurzbericht(
             nachweis.lagerkraefte if am_netz else (), key=lambda k: k.betrag_N, default=None
         ),
         resonanz=nachweis.resonanz if am_netz else None,
+        knicken=nachweis.knicken if am_netz else None,
     )
     (ziel / KURZBERICHT_HTML).write_text(
         als_kurz_html(baue_kurzbericht(angaben), BERICHT_HTML), encoding="utf-8"
@@ -1457,7 +1461,28 @@ def _gesamturteil(
             )
         )
 
+    if not kein_nachweis and nachweis.gelaufen and nachweis.knicken is not None:
+        schritte.append(_knickschritt(nachweis.knicken))
     return Gesamturteil(schritte=tuple(schritte))
+
+
+def _knickschritt(befund) -> Schritt:
+    """Das Knicken im Urteil, nur wenn verlangt: unter 1 beanstandet, ein Hinweis zählt nicht."""
+    from voxwerk.validation.knicken import FAKTOR_GRENZE
+
+    if befund.hinweis:
+        return Schritt("knicken", NICHT_AUSFUEHRBAR, grund=befund.hinweis)
+    fall = befund.kleinster
+    if fall is None or fall.faktor is None or fall.faktor >= FAKTOR_GRENZE:
+        return Schritt("knicken", BESTANDEN)
+    return Schritt(
+        "knicken",
+        BEANSTANDET,
+        grund=(
+            f"Knickfaktor {fall.faktor:.2f} im Lastfall {fall.lastfall}: Das Bauteil knickt schon "
+            "unter der angegebenen Last."
+        ),
+    )
 
 
 class _Freigegeben:
@@ -1568,6 +1593,8 @@ def rechne_projekt(
     kein_nachweis: bool = False,
     kein_original: bool = False,
     resonanzen: int = 0,
+    resonanz_bis_Hz: float = 0.0,
+    knicken: bool = False,
     ueberschreiben: bool = False,
     speicher_ignorieren: bool = False,
     fortsetzung: Checkpoint | None = None,
@@ -1588,8 +1615,9 @@ def rechne_projekt(
     Ansicht „Spannung Original“ fehlt, bis `rechne_original_spannung` (Knopf im Fenster) das
     Feld liefert. Ohne Wirkung mit `kein_nachweis`.
 
-    `resonanzen`: so viele Resonanzfrequenzen rechnet der Nachweis dazu (0: keine); ohne Wirkung
-    mit `kein_nachweis`.
+    `resonanzen`: so viele Resonanzfrequenzen rechnet der Nachweis dazu (0: keine);
+    `resonanz_bis_Hz`: stattdessen alle bis dahin. `knicken`: je Lastfall der Knickfaktor. Alle drei
+    ohne Wirkung mit `kein_nachweis`.
 
     `fertigstellen_aus`: der Ordner eines fertigen Laufs. Dann wird **nicht optimiert**: Der Lauf
     nimmt dessen Entwurf (`entwurf.npz`, sonst `checkpoint.npz`) und Verlauf, rechnet nur den
@@ -1661,7 +1689,7 @@ def rechne_projekt(
         if stuetzmodus is None and not kein_nachweis and not kein_original
         else None
     )
-    pruefe_resonanzen(resonanzen)
+    pruefe_resonanz_bis(resonanz_bis_Hz, pruefe_resonanzen(resonanzen))
     kennung = _kennung(pfad, aufbau, konfiguration)
     # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze. Adaptive
     # beta-Fortsetzung nach der Umschaltung (10.12.2026, `Konstanten.beta_adaptiv`).
@@ -2240,6 +2268,7 @@ def rechne_projekt(
     feld_optimiert: dict = {}
     feld_verformung: dict = {}
     feld_resonanz: dict = {}
+    feld_knicken: dict = {}
     original_fertig = None
     if _original_zuerst(nachweis_vorab, original_vorab):
         original_fertig = _rechne_original(
@@ -2272,6 +2301,9 @@ def rechne_projekt(
             verformungsfeld=feld_verformung,
             resonanzen=resonanzen,
             resonanzfeld=feld_resonanz,
+            resonanz_bis_Hz=resonanz_bis_Hz,
+            knicken=knicken,
+            knickfeld=feld_knicken,
             netz_vorab=nachweis_vorab,
             kontakt_anfang=kontakt_anfang,
         )
@@ -2298,6 +2330,16 @@ def rechne_projekt(
                 )
             except (OSError, ValueError) as fehler:
                 warnungen.append(f"Die Schwingungen ließen sich nicht ablegen: {fehler}")
+        if nachweis.gelaufen and nachweis.knicken is not None and feld_knicken:
+            try:
+                schreibe_knickformen(
+                    ziel / KNICKEN_NPZ,
+                    lastfaelle=[f.lastfall for f in nachweis.knicken.faelle],
+                    faktoren=[f.faktor for f in nachweis.knicken.faelle],
+                    **feld_knicken,
+                )
+            except (OSError, ValueError) as fehler:
+                warnungen.append(f"Die Knickformen ließen sich nicht ablegen: {fehler}")
         if nachweis.gelaufen and feld_optimiert:
             _schreibe_netzspannung(
                 aufgabe,

@@ -12,6 +12,7 @@ import pytest
 from test_ui_verformung import _eintraege, _lauf, _waehle, anwendung, fenster  # noqa: F401
 
 from voxwerk.config.bibliothek import Optimierungsvorgaben
+from voxwerk.strength.knickbild import schreibe_knickformen
 from voxwerk.strength.resonanzbild import schreibe_schwingungen
 from voxwerk.ui import sprache
 from voxwerk.validation.tetraeder_fe import quadernetz
@@ -144,3 +145,74 @@ def test_sprachwechsel(geladen):
     finally:
         sprache.setze_sprache("de")
         geladen._uebersetzer.anwenden()
+
+
+# --- Alle bis zu einer Frequenz --------------------------------------------------------------
+
+
+def test_die_auswahl_wechselt_zwischen_anzahl_und_grenze(fenster):  # noqa: F811
+    fenster._resonanz_an.setChecked(True)
+    assert fenster._resonanz_bis.isHidden() and not fenster._resonanz_anzahl.isHidden()
+    fenster._resonanz_art.setCurrentIndex(1)
+    assert not fenster._resonanz_bis.isHidden() and fenster._resonanz_anzahl.isHidden()
+    fenster._resonanz_bis.setValue(300)
+    o = fenster._optimierung_aus_fenster()
+    assert (o.resonanzfrequenzen, o.resonanz_bis_Hz) == (0, 300.0)
+    fenster._setze_optimierung(Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True))
+    assert not fenster._resonanz_an.isChecked() and fenster._resonanz_art.currentIndex() == 0
+    fenster._setze_optimierung(o)
+    assert fenster._resonanz_an.isChecked() and fenster._resonanz_bis.value() == 300.0
+
+
+# --- Knicken ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def geknickt(fenster, tmp_path):  # noqa: F811
+    ordner = _lauf(tmp_path / "lauf")
+    knoten, tets = quadernetz((40, 10, 10), (8, 2, 2))
+    formen = np.zeros((3, len(knoten), 3))
+    formen[0, :, 1] = formen[1, :, 2] = (knoten[:, 0] / 40) ** 2
+    schreibe_knickformen(
+        ordner / "knicken.npz", knoten, tets, ["1", "2", "3"], [66.2, 2.5, None], formen
+    )
+    fenster._zeige_ergebnis(ordner)
+    fenster.aufbau = SimpleNamespace(system=None, geometrie=None)
+    _waehle(fenster, "Knicken")
+    return fenster
+
+
+def test_die_knickliste_beginnt_mit_dem_kleinsten_faktor(geknickt):
+    tafel = geknickt._knicktafel
+    texte = [[tafel.liste.item(z, s).text() for s in range(2)] for z in range(3)]
+    assert texte == [["1", "66,2"], ["2", "2,50"], ["3", "über 100"]]
+    assert tafel.nummer == 1 and not tafel.isHidden() and geknickt._resonanztafel.isHidden()
+    assert "2,50-Fachen" in tafel.aussage.text() and "Wenig Abstand" in tafel.aussage.text()
+    assert geknickt._schwinger.laeuft
+    geknickt._schwingungsbild.zeige(1.0)
+    assert _hoehe(geknickt) > 12.0
+
+
+def test_ohne_knickform_steht_das_bauteil_still(geknickt):
+    geknickt._knicktafel.liste.setCurrentCell(2, 0)
+    geknickt._schwingungsbild.zeige(1.0)
+    assert _hoehe(geknickt) == pytest.approx(10.0, abs=1e-6)
+    assert "mehr als dem 100-Fachen" in geknickt._knicktafel.aussage.text()
+
+
+def test_die_ansicht_knicken_verschwindet_mit_dem_ergebnis(geknickt):
+    geknickt._ergebnis_vergessen()
+    assert "Knicken" not in _eintraege(geknickt) and geknickt._knicktafel.isHidden()
+    assert not geknickt._schwinger.laeuft
+
+
+def test_der_haken_knicken(fenster):  # noqa: F811
+    assert not fenster._optimierung_aus_fenster().knicken
+    fenster._knicken_an.setChecked(True)
+    o = fenster._optimierung_aus_fenster()
+    assert o.knicken
+    fenster._nachweis_an.setChecked(False)
+    assert not fenster._knicken_an.isEnabled()
+    fenster._setze_optimierung(Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True))
+    assert not fenster._knicken_an.isChecked()
+    assert fenster._arbeitsoberflaeche._gruppe(None, fenster._knicken_an, "") == "Prüfungen"

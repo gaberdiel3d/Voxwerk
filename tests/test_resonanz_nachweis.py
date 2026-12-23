@@ -98,3 +98,19 @@ def test_die_starre_punktmasse_haelt_ihre_flaechen_zusammen(ordner):  # noqa: F8
     # Verformung und Festigkeit bleiben gleich.
     assert starr.verformungen == lose.verformungen
     assert starr.auslastung_netz == lose.auslastung_netz
+
+
+def test_alle_bis_zu_einer_frequenz(ordner):  # noqa: F811
+    vier = [s.frequenz_Hz for s in _rechne(ordner, anzahl=4).resonanz.schwingungen]
+    feld: dict = {}
+
+    def bis(hz):
+        zusatz = {"resonanz_bis_Hz": hz, "resonanzfeld": feld}
+        return _nachweis(ordner, FEST, ZUG, zusatz=zusatz).resonanz
+
+    r = bis(1.001 * vier[2])
+    assert [s.frequenz_Hz for s in r.schwingungen] == pytest.approx(vier[:3], rel=1e-5)
+    assert len(feld["formen"]) == 3 and r.bis_Hz and not r.weitere
+    # Darunter keine: Die niedrigste steht trotzdem da.
+    r = bis(0.5 * vier[0])
+    assert [s.frequenz_Hz for s in r.schwingungen] == pytest.approx(vier[:1], rel=1e-5)

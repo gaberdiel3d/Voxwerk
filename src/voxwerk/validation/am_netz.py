@@ -49,6 +49,7 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     from skfem import Basis
 
 from voxwerk.strength.auswertung import NACHBARLAGEN
+from voxwerk.validation.knicken import Knickbefund, Knickfall
 from voxwerk.validation.lagerkraefte import (
     SUMME_STIMMT_NICHT,
     Lagerkraft,
@@ -386,6 +387,8 @@ class Netznachweis:
     """Ob sich zwei Lagerstellen berühren; die Aufteilung zwischen ihnen ist dann willkürlich."""
     resonanz: Resonanzbefund | None = None
     """Die Resonanzfrequenzen (`validation/resonanz.py`); None: nicht verlangt."""
+    knicken: Knickbefund | None = None
+    """Die Knickfaktoren (`validation/knicken.py`); None: nicht verlangt."""
 
     @property
     def loeser_text(self) -> str:
@@ -1093,6 +1096,72 @@ def _vernetze_geprueft(
     )
 
 
+def _knicken_am_netz(
+    system: Any,
+    basis: Any,
+    c: np.ndarray,
+    gesperrt: np.ndarray,
+    federn: Any | None,
+    bolzen: tuple[np.ndarray, np.ndarray, np.ndarray] | None,
+    kontakt: Any | None,
+    geloest: list[tuple[str, Any]],
+    vorrat: dict[str, Any] | None,
+    feld: dict[str, Any] | None,
+    sag: Callable[[str], None],
+) -> Knickbefund:
+    """Der Knickfaktor je Lastfall; `geloest`: Name und Lösung (`TetErgebnis`) des Nachweises.
+
+    Ein Bolzen mit Kontakt bleibt so anliegend, wie ihn der Lastfall gefunden hat [A].
+    """
+    import time
+
+    from voxwerk.validation.knicken import OFFEN_TEXT, rechne_knicken
+    from voxwerk.validation.tetraeder_fe import doflagen
+
+    beginn = time.perf_counter()
+    punkte = doflagen(basis)[::3]
+    aufbau: dict[str, Any] = {} if vorrat is None else vorrat
+    schraeg = None if bolzen is None else bolzen[:2]
+    faelle, formen, loesungen = [], [], 0
+    try:
+        for name, ergebnis in geloest:
+            sag(f"  Knicken im Lastfall {name} ...")
+            if kontakt is not None:
+                aufbau.clear()  # andere Kontaktmenge, andere Sperren
+                schraeg = kontakt.sperren(ergebnis.anliegend)
+            faktor, form, zahl = rechne_knicken(
+                basis,
+                c,
+                ergebnis.verschiebung,
+                gesperrt,
+                federn=federn,
+                schraeg=schraeg,
+                vorrat=aufbau,
+            )
+            loesungen += zahl
+            ort = None if form is None else verformung_von(name, punkte, form, system).ort_mm
+            faelle.append(Knickfall(name, faktor, ort))
+            formen.append(np.zeros(int(basis.N)) if form is None else form)
+            wert = OFFEN_TEXT if faktor is None else f"{faktor:.4g}"
+            sag(f"  Lastfall {name}: Knickfaktor {wert} ({zahl} Lösungen)")
+    except MemoryError:
+        return Knickbefund(hinweis="Der Arbeitsspeicher reicht dafür nicht.")
+    except (ValueError, RuntimeError) as fehler:
+        sag(f"  Knicken nicht gerechnet: {fehler}")
+        return Knickbefund(hinweis=str(fehler))
+    finally:
+        if kontakt is not None:
+            aufbau.clear()
+    if feld is not None:
+        ecken = basis.nodal_dofs
+        feld.update(
+            knoten=np.asarray(basis.mesh.p.T),
+            tetraeder=np.asarray(basis.mesh.t.T),
+            formen=np.stack([phi[ecken].T for phi in formen]),
+        )
+    return Knickbefund(tuple(faelle), loesungen, time.perf_counter() - beginn)
+
+
 def _resonanz_am_netz(
     konfiguration: Any,
     system: Any,
@@ -1106,6 +1175,7 @@ def _resonanz_am_netz(
     vorrat: dict[str, Any] | None,
     feld: dict[str, Any] | None,
     sag: Callable[[str], None],
+    bis_Hz: float = 0.0,
 ) -> Resonanzbefund:
     """Die Resonanzfrequenzen mit Lagern, Federn und Punktmassen des Nachweises.
 
@@ -1114,13 +1184,18 @@ def _resonanz_am_netz(
     """
     import time
 
+    from voxwerk.config.pruefung import RESONANZEN_MAX
     from voxwerk.validation.resonanz import Massenmatrix, rechne_resonanzen
 
     beginn = time.perf_counter()
     schraeg = None if bolzen is None else bolzen[:2]
     if kontakt is not None:
         schraeg = kontakt.sperren(np.ones(kontakt.knoten.shape, dtype=bool))
-    sag(f"  Resonanzfrequenzen ({anzahl}) ...")
+    sag(
+        f"  Resonanzfrequenzen bis {bis_Hz:g} Hz ..."
+        if bis_Hz
+        else f"  Resonanzfrequenzen ({anzahl}) ..."
+    )
     try:
         massen = punktmassen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         masse = Massenmatrix(basis, konfiguration.material.dichte_t_mm3, massen)
@@ -1135,12 +1210,20 @@ def _resonanz_am_netz(
             schraeg=schraeg,
             vorrat=vorrat,
             starr=starre_flaechen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM),
+            bis_Hz=bis_Hz,
         )
     except MemoryError:
         return Resonanzbefund(hinweis="Der Arbeitsspeicher reicht dafür nicht.")
     except (ValueError, RuntimeError) as fehler:
         sag(f"  Resonanzfrequenzen nicht gerechnet: {fehler}")
         return Resonanzbefund(hinweis=str(fehler))
+    # Die Schwingung über der Grenze belegt nur, dass darunter keine fehlt; ohne eine darunter
+    # wird sie gezeigt.
+    im_bereich = sum(s.frequenz_Hz <= bis_Hz for s in schwingungen) if bis_Hz else 0
+    weitere = im_bereich > RESONANZEN_MAX
+    if bis_Hz:
+        behalten = min(max(im_bereich, 1), RESONANZEN_MAX)
+        schwingungen, formen = schwingungen[:behalten], formen[:behalten]
     if feld is not None:
         ecken = basis.nodal_dofs
         feld.update(
@@ -1153,6 +1236,8 @@ def _resonanz_am_netz(
         schwingungen=schwingungen,
         bauteilmasse_g=1e6 * masse.bauteil_t,
         punktmasse_g=1e6 * sum(m for m, _ in massen),
+        bis_Hz=bis_Hz,
+        weitere=weitere,
         bolzen_beidseitig=kontakt is not None,
         loesungen=loesungen,
         sekunden=time.perf_counter() - beginn,
@@ -1184,6 +1269,9 @@ def nachweis_am_netz(
     verformungsfeld: dict[str, Any] | None = None,
     resonanzen: int = 0,
     resonanzfeld: dict[str, Any] | None = None,
+    resonanz_bis_Hz: float = 0.0,
+    knicken: bool = False,
+    knickfeld: dict[str, Any] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -1214,6 +1302,12 @@ def nachweis_am_netz(
     (`validation/resonanz.py`), 0: keine. Scheitern sie, bleibt der Nachweis stehen und der Grund
     steht in `Netznachweis.resonanz`. `resonanzfeld` bekommt dann `knoten`, `tetraeder` und
     `formen` an den Ecken, ``(Schwingungen, Knoten, 3)`` in Druckkoordinaten.
+
+    `resonanz_bis_Hz`: statt der Anzahl alle Resonanzfrequenzen bis dahin.
+
+    `knicken`: je Lastfall der Knickfaktor (`validation/knicken.py`). Scheitert er, bleibt der
+    Nachweis stehen und der Grund steht in `Netznachweis.knicken`. `knickfeld` bekommt `knoten`,
+    `tetraeder` und `formen` wie `resonanzfeld`, je Lastfall eine Form (null über „über 100“).
 
     `netz_vorab`: ein Future aus `vernetze_fuer_nachweis` an derselben STL, schon im Hintergrund
     gestartet. Ohne Angabe wird hier vernetzt.
@@ -1326,8 +1420,9 @@ def nachweis_am_netz(
     try:
         nummern = sorted(lasten)
         kontakt = None
-        # Nur für die Resonanzfrequenzen bleibt der Aufbau des Lösers liegen.
-        vorrat: dict[str, Any] | None = {} if resonanzen else None
+        # Nur für Resonanzfrequenzen und Knicken bleibt der Aufbau des Lösers liegen.
+        schwingt = bool(resonanzen or resonanz_bis_Hz)
+        vorrat: dict[str, Any] | None = {} if schwingt or knicken else None
         if bolzen is not None and np.any(bolzen[2]):
             from voxwerk.fem.kontakt import Bolzenkontakt
 
@@ -1441,8 +1536,24 @@ def nachweis_am_netz(
             lastfaelle=tuple(v.lastfall for v in verformungen),
             verschiebung=np.stack([e.verschiebung[ecken_dofs].T for e in ergebnisse]),
         )
+    knickbefund = None
+    if knicken:
+        # Vor den Resonanzfrequenzen: Eine starre Punktmasse leert dort den Aufbau.
+        knickbefund = _knicken_am_netz(
+            system,
+            basis,
+            c,
+            gesperrt,
+            federn,
+            bolzen,
+            kontakt,
+            [(namen[n], e) for n, e in zip(nummern, ergebnisse, strict=True)],
+            vorrat,
+            knickfeld,
+            sag,
+        )
     resonanz = None
-    if resonanzen:
+    if schwingt:
         resonanz = _resonanz_am_netz(
             konfiguration,
             system,
@@ -1456,6 +1567,7 @@ def nachweis_am_netz(
             vorrat,
             resonanzfeld,
             sag,
+            resonanz_bis_Hz,
         )
     return Netznachweis(
         nachgiebigkeit_entwurf=_oder_none(nachgiebigkeit_entwurf),
@@ -1478,4 +1590,5 @@ def nachweis_am_netz(
         lagerkraft_hinweis=lagerkraft_hinweis,
         lagerkraft_geteilt=geteilt,
         resonanz=resonanz,
+        knicken=knickbefund,
     )

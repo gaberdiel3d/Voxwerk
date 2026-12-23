@@ -330,3 +330,27 @@ def test_beruehrende_flaechen_werden_ein_stueck():
     (alle,) = R.starre_gruppen([a, b, c])
     assert alle.tolist() == [1, 2, 3, 7, 8]
     assert len(R.starre_gruppen([a, b])) == 2
+
+
+# --- Alle Frequenzen bis zu einer Grenze ------------------------------------------------------
+
+
+def test_bis_zu_einer_frequenz_kommen_alle_und_die_naechste(balken):
+    basis, fest = balken
+    masse = R.Massenmatrix(basis, RHO)
+    alle = [
+        s.frequenz_Hz for s in R.rechne_resonanzen(basis, _isotrop(), masse, fest, 8, _Gerade())[0]
+    ]
+    for grenze in (0.5 * alle[0], 1.01 * alle[1], 1.001 * alle[4]):
+        erwartet = [f for f in alle if f <= grenze]
+        bis = R.rechne_resonanzen(basis, _isotrop(), masse, fest, 0, _Gerade(), bis_Hz=grenze)[0]
+        assert [s.frequenz_Hz for s in bis] == pytest.approx(alle[: len(erwartet) + 1], rel=1e-5)
+
+
+def test_anzahl_und_grenze_zusammen_sind_ein_fehler(balken):
+    basis, fest = balken
+    masse = R.Massenmatrix(basis, RHO)
+    with pytest.raises(ValueError, match="entweder eine Anzahl"):
+        R.rechne_resonanzen(basis, _isotrop(), masse, fest, 3, _Gerade(), bis_Hz=100.0)
+    with pytest.raises(ValueError, match="keine Resonanzfrequenzen verlangt"):
+        R.rechne_resonanzen(basis, _isotrop(), masse, fest, 0, _Gerade())

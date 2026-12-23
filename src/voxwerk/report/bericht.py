@@ -53,6 +53,7 @@ PRUEFUNGEN = {
     "mindestdicke": "Mindestdicke",
     "festigkeit": "Festigkeit am Voxelmodell",
     "netznachweis": "Festigkeit am fertigen Netz",
+    "knicken": "Knicken",
 }
 
 ZUSTAENDE = {"nicht_ausfuehrbar": "nicht ausführbar", "nicht_angefordert": "nicht angefordert"}
@@ -545,6 +546,16 @@ def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
             f"Bauteil {_zahl(r.bauteilmasse_g, 1)} g, Punktmassen {_zahl(r.punktmasse_g, 1)} g",
         )
     )
+    if r.bis_Hz:
+        grenze = frequenz_text(r.bis_Hz)
+        if r.schwingungen[0].frequenz_Hz > r.bis_Hz:
+            wert, text = "keine", "Bis zur gewählten Grenze gibt es keine; gezeigt ist die nächste."
+        elif r.weitere:
+            wert = "nicht alle gezeigt"
+            text = "Gezeigt sind die 20 niedrigsten; darüber gibt es bis zur Grenze noch weitere."
+        else:
+            wert, text = "alle gezeigt", "Bis zur gewählten Grenze gibt es keine weiteren."
+        abschnitt.zeilen.append(Zeile(f"Frequenzen bis {grenze}", wert, text))
     if r.starr:
         abschnitt.zeilen.append(
             Zeile(
@@ -573,6 +584,55 @@ def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
                 "Frequenzen tiefer.",
             )
         )
+
+
+GRENZEN_KNICKEN = (
+    "Der Knickfaktor sagt, beim Wievielfachen aller Lasten eines Lastfalls das fertige Bauteil "
+    "seitlich wegknickt. Die Rechnung gilt für ein perfekt gerades Bauteil und kurze Belastung; "
+    "gedruckte Teile sind nie ganz gerade und knicken früher, unter Dauerlast oder Wärme noch "
+    "früher. Die Lager sind starr angenommen."
+)
+
+
+def knickfaktor_text(faktor: float | None) -> str:
+    from voxwerk.validation.knicken import OFFEN_TEXT
+
+    return OFFEN_TEXT if faktor is None else _geltend(faktor)
+
+
+def knickhinweis(faktor: float | None) -> str:
+    """Was der Faktor heißt; leer, wenn er unauffällig ist."""
+    from voxwerk.validation.knicken import FAKTOR_GRENZE, FAKTOR_HINWEIS
+
+    if faktor is None or faktor >= FAKTOR_HINWEIS:
+        return ""
+    if faktor < FAKTOR_GRENZE:
+        return "Das Bauteil knickt schon unter der angegebenen Last."
+    return "Wenig Abstand: Ein nicht ganz gerades Bauteil kann schon früher knicken."
+
+
+def _knicken_in_bericht(bericht: Bericht, nachweis) -> None:
+    """Knickfaktor je Lastfall (`validation/knicken.py`), nur wenn verlangt."""
+    if nachweis is None or not nachweis.gelaufen or nachweis.knicken is None:
+        return
+    k = nachweis.knicken
+    abschnitt = bericht.abschnitt("Knicken")
+    if k.hinweis:
+        abschnitt.zeilen.append(Zeile("Knicken", "nicht gerechnet", k.hinweis))
+        return
+    abschnitt.hinweis = GRENZEN_KNICKEN
+    for fall in k.faelle:
+        abschnitt.zeilen.append(
+            Zeile(
+                f"Knickfaktor im Lastfall {fall.lastfall}",
+                knickfaktor_text(fall.faktor),
+                knickhinweis(fall.faktor),
+            )
+        )
+        if fall.ort_mm is not None:
+            abschnitt.zeilen.append(
+                Zeile("Weicht am stärksten aus", ort_text(fall.ort_mm), "siehe Ansicht „Knicken“")
+            )
 
 
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
@@ -1050,6 +1110,7 @@ def baue_bericht(
     _netznachweis_in_bericht(bericht, netznachweis)
     _verformung_in_bericht(bericht, netznachweis)
     _resonanz_in_bericht(bericht, netznachweis)
+    _knicken_in_bericht(bericht, netznachweis)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:

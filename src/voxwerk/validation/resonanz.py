@@ -25,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from voxwerk.config.pruefung import pruefe_resonanzen
+from voxwerk.config.pruefung import RESONANZEN_MAX, pruefe_resonanz_bis, pruefe_resonanzen
 
 LOESERTOLERANZ = 1e-4
 """CG-Toleranz je Lösung, gröber als im Nachweis. Gemessen am Motorhalter mit Punktmasse (206.925
@@ -69,6 +69,10 @@ class Resonanzbefund:
     schwingungen: tuple[Schwingung, ...] = ()
     bauteilmasse_g: float = 0.0
     punktmasse_g: float = 0.0
+    bis_Hz: float = 0.0
+    """Verlangt waren alle Frequenzen bis hier; 0: eine Anzahl."""
+    weitere: bool = False
+    """Bis `bis_Hz` gibt es mehr als `RESONANZEN_MAX`; gezeigt sind die tiefsten."""
     bolzen_beidseitig: bool = False
     """Ein Bolzen hält in dieser Rechnung ringsum, auch auf Zug."""
     loesungen: int = 0
@@ -148,12 +152,17 @@ def _orthonormiere(
 
 
 def kleinste_eigenpaare(
-    loese: Callable[[np.ndarray], np.ndarray], masse: Any, n: int, anzahl: int
+    loese: Callable[[np.ndarray], np.ndarray],
+    masse: Any,
+    n: int,
+    anzahl: int,
+    bis_omega2: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Die `anzahl` kleinsten ω² mit ihren Formen (auf φ^T M φ = 1), dazu die Zahl der Lösungen.
 
     `loese(f)` gibt K⁻¹ f mit null an den Lagern. Kleine Modelle haben weniger Freiheitsgrade als
-    verlangte Schwingungen; dann kommen weniger zurück.
+    verlangte Schwingungen; dann kommen weniger zurück. Mit `bis_omega2` sind es alle bis dahin und
+    die nächste darüber (sie belegt, dass darunter keine fehlt), höchstens `anzahl`.
 
     Raises:
         RuntimeError: wenn die Schwingungen nach der Höchstzahl an Lösungen nicht feststehen.
@@ -187,10 +196,13 @@ def kleinste_eigenpaare(
         t = h[:gerechnet, :gerechnet]
         werte, s = np.linalg.eigh(0.5 * (t + t.T))
         werte, s = werte[::-1], s[:, ::-1]
-        m = min(anzahl, gerechnet)
+        verlangt = anzahl
+        if bis_omega2 is not None:
+            verlangt = min(anzahl, int(np.sum(werte * bis_omega2 >= 1.0)) + 1)
+        m = min(verlangt, gerechnet)
         # Was der Unterraum noch nicht kennt: der Anteil in den neuen Vektoren.
         residuum = np.linalg.norm(h[gerechnet : len(v), :gerechnet] @ s[:, :m], axis=0)
-        fertig = gerechnet >= anzahl and bool(np.all(residuum <= FORMTOLERANZ * werte[:m]))
+        fertig = gerechnet >= verlangt and bool(np.all(residuum <= FORMTOLERANZ * werte[:m]))
         if fertig or not neu:
             break
         if gerechnet >= grenze:
@@ -291,6 +303,7 @@ def rechne_resonanzen(
     schraeg: tuple[np.ndarray, np.ndarray] | None = None,
     vorrat: dict[str, Any] | None = None,
     starr: Sequence[np.ndarray] = (),
+    bis_Hz: float = 0.0,
 ) -> tuple[tuple[Schwingung, ...], np.ndarray, int]:
     """Die tiefsten Schwingungen, ihre Formen ``(Schwingungen, N)`` und die Zahl der Lösungen.
 
@@ -299,7 +312,8 @@ def rechne_resonanzen(
     aus dem Nachweis (`loese_tetraeder_mehrere`); leer oder None: hier neu gebaut. `starr`: je
     Punktmasse, die ihre Flächen starr verbindet, deren Knoten. Dafür braucht es andere Sperren,
     also einen eigenen Aufbau; `vorrat` wird dann vorher geleert, damit nicht beide im Speicher
-    liegen.
+    liegen. `bis_Hz` statt `anzahl` (dann 0): alle Schwingungen bis dahin und die nächste darüber,
+    höchstens `RESONANZEN_MAX` + 1.
 
     Raises:
         ValueError: wenn die Anzahl unbrauchbar ist oder die Lager das Bauteil nicht halten.
@@ -314,7 +328,8 @@ def rechne_resonanzen(
         steifigkeitsmatrix,
     )
 
-    if pruefe_resonanzen(anzahl) == 0:
+    pruefe_resonanz_bis(bis_Hz, pruefe_resonanzen(anzahl))
+    if not (anzahl or bis_Hz):
         raise ValueError("Es sind keine Resonanzfrequenzen verlangt.")
     gestuetzt = np.asarray(gesperrt, dtype=np.int64)
     if federn is not None:
@@ -355,7 +370,13 @@ def rechne_resonanzen(
         def loese(f: np.ndarray) -> np.ndarray:
             return loese_mehrere([f])[0]
 
-    omega2, formen, loesungen = kleinste_eigenpaare(loese, masse, int(basis.N), anzahl)
+    omega2, formen, loesungen = kleinste_eigenpaare(
+        loese,
+        masse,
+        int(basis.N),
+        anzahl or RESONANZEN_MAX + 1,
+        (2.0 * np.pi * bis_Hz) ** 2 if bis_Hz else None,
+    )
     schwingungen = []
     for w2, phi in zip(omega2, formen, strict=True):
         # Impuls der Schwingung: φ^T M r_d mit der Starrkörperbewegung r_d in Richtung d.

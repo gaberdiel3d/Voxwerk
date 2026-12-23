@@ -54,6 +54,8 @@ class Laufwerk(QtCore.QThread):
         kein_nachweis: bool = False,
         kein_original: bool = False,
         resonanzen: int = 0,
+        resonanz_bis_Hz: float = 0.0,
+        knicken: bool = False,
         ueberschreiben: bool = False,
         speicher_ignorieren: bool = False,
         fertigstellen_aus: Path | None = None,
@@ -81,6 +83,8 @@ class Laufwerk(QtCore.QThread):
         # abwählen; sie kostet etwa so viel wie der Nachweis am optimierten Teil.
         self._kein_original = kein_original
         self._resonanzen = resonanzen
+        self._resonanz_bis_Hz = resonanz_bis_Hz
+        self._knicken = knicken
         self._ueberschreiben = ueberschreiben
 
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
@@ -103,6 +107,8 @@ class Laufwerk(QtCore.QThread):
                     kein_nachweis=self._kein_nachweis,
                     kein_original=self._kein_original,
                     resonanzen=self._resonanzen,
+                    resonanz_bis_Hz=self._resonanz_bis_Hz,
+                    knicken=self._knicken,
                     ueberschreiben=self._ueberschreiben,
                     speicher_ignorieren=self._speicher_ignorieren,
                     melde=self.meldung.emit,

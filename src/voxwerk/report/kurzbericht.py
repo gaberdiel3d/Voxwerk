@@ -31,12 +31,15 @@ from voxwerk.report.bericht import (
     Zeile,
     als_html,
     frequenz_text,
+    knickfaktor_text,
+    knickhinweis,
     laenge_text,
     lagerkraft_text,
     ort_text,
 )
 
 if TYPE_CHECKING:
+    from voxwerk.validation.knicken import Knickbefund
     from voxwerk.validation.lagerkraefte import Lagerkraft, Verformung
     from voxwerk.validation.resonanz import Resonanzbefund
 
@@ -83,6 +86,7 @@ class Kurzangaben:
     lagerkraft: Lagerkraft | None = None
     """Die größte Lagerkraft über alle Stellen und Lastfälle."""
     resonanz: Resonanzbefund | None = None
+    knicken: Knickbefund | None = None
     """None, wenn nicht verlangt oder ohne Nachweis am Netz."""
 
 
@@ -209,6 +213,22 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                 "mit Lagern und Punktmassen; die weiteren stehen im ausführlichen Bericht",
             )
         )
+
+    if a.knicken is not None:
+        fall = a.knicken.kleinster
+        if fall is None:
+            steifigkeit.zeilen.append(
+                Zeile("kleinster Knickfaktor", "nicht gerechnet", a.knicken.hinweis)
+            )
+        else:
+            steifigkeit.zeilen.append(
+                Zeile(
+                    "kleinster Knickfaktor",
+                    knickfaktor_text(fall.faktor),
+                    knickhinweis(fall.faktor)
+                    or f"im Lastfall {fall.lastfall}; so viel Mal die Last bis zum Knicken",
+                )
+            )
 
     # --- Druckbarkeit ---------------------------------------------------------------------------
     if not a.isotrop:

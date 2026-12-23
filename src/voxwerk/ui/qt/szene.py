@@ -2057,23 +2057,23 @@ def _feines_netz(netz, knoten: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 class Schwingungsbild:
-    """Das Ergebnis, das in einer seiner Schwingungen ausschlägt.
+    """Das Ergebnis, das in einer seiner Schwingungen oder Knickformen ausschlägt.
 
     Die Farbe zeigt, wie stark sich ein Punkt im Vergleich zum stärksten bewegt; Millimeter gibt es
-    nicht, die Rechnung kennt nur die Gestalt der Schwingung.
+    nicht, die Rechnung kennt nur die Gestalt der Bewegung.
     """
 
     NAME = "schwingung"
 
     def __init__(self, ansicht, feld, netz) -> None:
-        """`feld`: das `strength.resonanzbild.Schwingungsfeld`; `netz`: Pfad des Ergebnisnetzes."""
+        """`feld`: `Schwingungsfeld` oder `Knickfeld`; `netz`: Pfad des Ergebnisnetzes."""
         import pyvista as pv
 
         from voxwerk.strength.verformungsbild import verschiebung_auf_punkte
 
         self._ansicht = ansicht
         self._ruhe, flaechen = _feines_netz(netz, feld.knoten)
-        anzahl = len(feld.frequenzen_Hz)
+        anzahl = len(feld.formen)
         spalten = np.moveaxis(feld.formen, 0, 1).reshape(len(feld.knoten), 3 * anzahl)
         # Alle Schwingungen auf einmal: Gesucht wird das Tetraeder je Punkt nur einmal.
         werte = verschiebung_auf_punkte(self._ruhe, feld.knoten, feld.tetraeder, spalten)

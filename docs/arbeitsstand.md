@@ -14566,3 +14566,24 @@ die starre Fläche auf der Symmetrieebene, gehören die Knoten auf der Ebene nic
 des Nachweises passt mit anderen Sperren nicht, dazu kommen sechs Lösungen je Gruppe.
 **4. Richtigkeit.** 1024 betroffene Tests grün (Rechnung, Konfiguration, Projekt, Bericht, Übersetzung, Fenster), ruff check und format
 sauber. Volle Suite nicht gelaufen. Handtest des Nutzers am Motorhalter bestanden (22.12.2026).
+
+### Resonanz bis zu einer Frequenz und Knicken (22.12.2026)
+
+Freigabe des Nutzers; Regeln im Konzept, Abschnitt „Nachweis“. Neu: `resonanz_bis_Hz` und `knicken` in den Vorgaben, `validation/knicken.py`,
+`strength/knickbild.py`, Ansicht „Knicken“, Berichtsabschnitt, Zeile im Kurzbericht, Schritt `knicken` im Urteil (nur wenn verlangt),
+`--resonanz-bis HZ`, `--knicken`. Optimierung und Nachweis unverändert.
+
+**1. Analyse.** *Gemessen:* Kragstab gegen Euler mit Schub innerhalb von 1 %, Balken des Nachweises innerhalb von 2 %; gegen eine dichte Lösung
+drei Lastrichtungen auf 1e-5; orthotroper Stab gegen CalculiX (`*BUCKLE`) innerhalb von 1e-3; Spannungssteifigkeit gegen scikit-fem 1e-9.
+Motorhalter, 10 g nach unten: Faktor 68,4, Gegenrichtung über 100; bis 500 Hz zwei Frequenzen.
+*Befund unterwegs:* Der Vorversuch gab am selben Bauteil 66,2. Beide Netze nachgerechnet: 66,204 und 68,443, jeweils mit zwei unabhängig
+aufgebauten Matrizen gleich. Der Unterschied kommt vom Netz; die Knickform ist örtlich (die vordere Motorhülse, rund 3 % der Punkte).
+*Angenommen:* gerades Bauteil, starre Lager, feste Kontaktmenge am Bolzen, richtungstreuer Druck, Hinweisgrenze 3. Der Haken „Verbindet die Flächen
+starr“ wirkt hier nicht; ein angeschraubter Motor hielte die Hülse, der Faktor liegt dort also auf der sicheren Seite.
+*Frühere Befunde:* keiner betroffen.
+**2. Aufräumen.** Liste, Abspielen und Ausschlag stehen einmal (`resonanztafel.Bewegungstafel`) für beide Ansichten.
+**3. Optimierung.** Keine. K_σ wird nicht gespeichert, sondern je Tetraeder angewandt. Knicken am Motorhalter 28 s im ersten Lastfall (allein auf dem
+Rechner), 12 und 14 Lösungen.
+**4. Richtigkeit.** Betroffene Tests: 826 bestanden (Konfiguration, Projekt, Nachweis, Bericht, Fenster), dazu die
+Kerntests zu Knicken, Resonanz und Lagerkräften mit 57 bestanden (einzelne können doppelt gezählt sein). Volle Suite
+nicht gelaufen. ruff check und format sauber. Handtest des Nutzers am 23.12.2026 bestanden.
