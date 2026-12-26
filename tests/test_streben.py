@@ -15,12 +15,17 @@ import math
 import numpy as np
 import pytest
 import trimesh
+from scipy import ndimage
 
 from voxwerk.core import Gitter
 from voxwerk.postprocess.streben import (
+    KERN_HOECHSTENS_MM,
     STREBE_ZUSCHLAG_VOXEL,
+    Strebe,
+    kerndurchmesser,
     plane_streben,
     startinseln_am_netz,
+    zeichne_kern,
     zeichne_streben,
 )
 
@@ -563,3 +568,101 @@ class TestAstNichtNebenDemStamm:
         oben, unten = np.array([25.0, 0.0, 12.0]), np.array([15.0, 0.0, 6.0])
         ende = _ast_ende(oben, unten, stamm_unten, stamm_oben, 4.0)
         assert np.allclose(ende, unten)
+
+
+# --- Kegeliger Kern (Nutzer, 26.12.2026) -------------------------------------------------------
+
+
+def _s(unten, oben, traeger=None, oben_verlaengert=True):
+    return Strebe(
+        schicht=int(oben[0]),
+        ort_mm=(0.0, 0.0, 0.0),
+        laenge_mm=1.0,
+        durchmesser_mm=2.45,
+        oben=tuple(map(float, oben)),
+        unten=tuple(map(float, unten)),
+        traeger=traeger,
+        oben_verlaengert=oben_verlaengert,
+    )
+
+
+class TestKegeligerKern:
+    def test_kurze_strebe_oben_duenner_als_unten(self):
+        ((unten, oben),) = kerndurchmesser((_s((2, 5, 5), (8, 5, 5)),), 1.0, 1.8)
+        assert oben == pytest.approx(2.2) and unten == pytest.approx(3.0)
+
+    def test_lange_strebe_unten_dicker(self):
+        ((unten, _),) = kerndurchmesser((_s((0, 5, 5), (28, 5, 5)),), 1.0, 1.8)
+        assert unten == pytest.approx(3.8)
+
+    def test_je_ast_dicker_auch_aeste_der_aeste(self):
+        stamm = _s((0, 5, 5), (8, 5, 5))
+        ast = _s((4, 5, 5), (8, 8, 5), 0)
+        zweig = _s((6, 6.5, 5), (8, 6.5, 6), 1)
+        d = kerndurchmesser((stamm, ast, zweig), 1.0, 1.8)
+        assert d[0][0] == pytest.approx(3.0 + 2 * 0.5)
+        # Ein Ast ist unten nie dicker als der Stamm an dieser Stelle.
+        assert d[1][0] <= d[0][0] + (d[0][1] - d[0][0]) * 0.5 + 1e-9
+
+    def test_obergrenze_am_fuss(self):
+        stamm = _s((0, 5, 5), (28, 5, 5))
+        aeste = tuple(_s((5 + i, 5, 5), (12 + i, 8, 5), 0) for i in range(9))
+        d = kerndurchmesser((stamm, *aeste), 1.0, 1.8)
+        assert d[0][0] == pytest.approx(KERN_HOECHSTENS_MM)
+
+    def test_grosse_mindestdicke_geht_vor_die_obergrenze(self):
+        ((unten, oben),) = kerndurchmesser((_s((0, 5, 5), (28, 5, 5)),), 1.0, 6.0)
+        assert oben >= 6.0 and unten >= oben
+
+    def test_gabel_stamm_und_arme_gleich_dick(self):
+        stamm = _s((0, 5, 5), (8, 5, 5), None, False)
+        arme = (_s((8, 5, 5), (14, 2, 5), 0), _s((8, 5, 5), (14, 8, 5), 0))
+        d = kerndurchmesser((stamm, *arme), 1.0, 1.8)
+        assert d[1][0] == pytest.approx(d[0][1]) and d[2][0] == pytest.approx(d[0][1])
+
+    def _platten(self, spitze=20):
+        """Bodenplatte und Decke, die Strebe endet unter der Decke."""
+        g = Gitter(24, 24, 40, h_mm=1.0)
+        b = np.zeros((40, 24, 24), bool)
+        b[0:2] = True
+        b[spitze + 5 :] = True
+        return g, b
+
+    def _zeichne(self, g, b, streben, leer=None):
+        leer = np.zeros(b.size, bool) if leer is None else leer
+        return zeichne_kern(g, streben, leer, b, 1.8, 1.0).reshape(b.shape)
+
+    def test_laeuft_geradeaus_bis_ins_volle_material(self):
+        g, b = self._platten()
+        kern = self._zeichne(g, b, (_s((2, 6, 12), (20, 12, 12)),))
+        # Auf der verlängerten Achse (Neigung 1/3) bis in die Decke hinein durchgehend belegt.
+        for z in range(3, 27):
+            assert kern[z, round(6 + (z - 2) / 3), 12]
+
+    def test_ohne_material_darueber_keine_verlaengerung(self):
+        g, b = self._platten()
+        b[25:] = False
+        kern = self._zeichne(g, b, (_s((2, 12, 12), (20, 12, 12)),))
+        assert not kern[24:].any()
+
+    def test_leere_zellen_bleiben_leer(self):
+        g, b = self._platten()
+        leer = np.zeros(b.shape, bool)
+        leer[:, :, 13:] = True
+        kern = self._zeichne(g, b, (_s((2, 12, 12), (20, 12, 12)),), leer.ravel())
+        assert kern.any() and not (kern & leer).any()
+
+    def test_dicker_fuss_haengt_nicht_in_der_luft(self):
+        """Der Fuß steht am Rand einer schmalen Leiste: Was daneben hinge, fällt weg."""
+        g, b = self._platten()
+        b[:8] = False
+        b[0:8, :, 10:14] = True
+        stamm = _s((8, 12, 12), (20, 12, 12))
+        aeste = tuple(_s((14 + i, 12, 12), (20, 15, 12), 0) for i in range(3))
+        kern = self._zeichne(g, b, (stamm, *aeste))
+        schmal = self._zeichne(g, b, (stamm,))
+        mat = b | kern
+        neu = kern & ~schmal
+        quer = np.ones((3, 3), bool)
+        for z in range(8, 14):
+            assert not (neu[z] & ~ndimage.binary_dilation(mat[z - 1], quer)).any()

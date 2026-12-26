@@ -15,9 +15,10 @@ Stützmaterial, das man nicht mehr entfernen kann.
 2. `plane_streben`: je Insel, **von unten nach oben**, das nächste Material im Kegel des
    Überhangwinkels -- auch eine schon geplante Strebe (Verzweigung). Querschnitt Mindestdicke plus
    `STREBE_ZUSCHLAG_VOXEL`; der ganze Querschnitt muss am Ziel auf getragenem Grund stehen.
-3. `zeichne_streben`: die Streben als Stäbe in ein Feld, an beiden Enden um einen Radius verlängert.
+3. `zeichne_kern`: der feste Kern, unten dicker als oben (`kerndurchmesser`), oben geradeaus bis ins
+   Bauteil. `zeichne_streben`: die freie Hülle, an beiden Enden um einen Radius verlängert.
    Der Projektablauf setzt sie als **Startwert** in den Entwurf und optimiert nach; der Optimierer
-   formt sie (organisch, mit dem Kraftfluss) und hält die Masse im Ziel.
+   formt die Hülle (organisch, mit dem Kraftfluss) und hält die Masse im Ziel.
 """
 
 from __future__ import annotations
@@ -712,6 +713,140 @@ def zeichne_streben(
         zellen &= ~leer3
         neu[zellen] = np.maximum(neu[zellen], 1.0)
     return neu.ravel()
+
+
+KERN_SPITZE_MM = 0.4
+KERN_GABEL_MM = 0.9
+KERN_FUSS_MM = 1.2
+"""Fertige Dicke des Strebenkerns über der Mindestdicke: an der Spitze, an einer Gabel (Stamm und
+Arme gleich) und am Fuß einer kurzen Strebe ohne Ast. Nutzer, 26.12.2026: „unten etwas dicker und
+oben dünner“. Mit 1,8 mm Mindestdicke 2,2, 2,7 und 3,0 mm. [A]"""
+
+KERN_JE_LAENGE_MM = 0.8
+KERN_LAENGE_VON_BIS_MM = (8.0, 28.0)
+"""Lange Streben sind am Fuß um bis zu so viel dicker, linear zwischen den beiden Längen. [A]"""
+
+KERN_JE_AST_MM = 0.5
+"""Je Ast, auch Äste der Äste, ist der Fuß des Stamms so viel dicker (Nutzer, 26.12.2026). [A]"""
+
+KERN_HOECHSTENS_MM = 4.7
+"""Geplante Obergrenze am Fuß. Nutzer, 26.12.2026: unten nicht über 5 mm; der Optimierer legt noch
+bis 0,3 mm an (Fontblock: 4,7 geplant, höchstens 5,0 mm gemessen). Eine größere Mindestdicke geht
+vor."""
+
+KERN_MESSABZUG_MM = 0.25
+"""Der gezeichnete Kern wird um so viel dicker fertig als der Nenndurchmesser (Fontblock, h = 0,65
+mm: Nenndurchmesser 2,45 mm, geschätzt 2,7 mm). [A] für andere Voxelkanten."""
+
+KERN_GERADEAUS_VOXEL = 8.0
+"""So weit läuft eine Strebe höchstens geradeaus weiter, bis ihre Spitze ganz im Bauteil steckt.
+Ohne das endete sie unter dem Bauteil und knickte senkrecht ab; am Knick blieb ein Knubbel. [A]"""
+
+
+def kerndurchmesser(
+    streben: tuple[Strebe, ...], h_mm: float, d_min_mm: float
+) -> list[tuple[float, float]]:
+    """Je Strebe die fertige Dicke des festen Kerns in mm: (unten, oben).
+
+    Oben Mindestdicke + `KERN_SPITZE_MM`, unten `KERN_FUSS_MM`, dazu der Anteil für die Länge und je
+    Ast, höchstens `KERN_HOECHSTENS_MM`. Ein Ast ist unten nie dicker als sein Stamm dort. Ein
+    Stamm, der an einer Gabel endet, zählt mit der Länge seines längsten Arms.
+    """
+    enden = [(np.array(s.unten, float), np.array(s.oben, float)) for s in streben]
+    laengen = [float(np.linalg.norm(b - a)) * h_mm for a, b in enden]
+    aeste = [0] * len(streben)
+    arm = [0.0] * len(streben)
+    for i in reversed(range(len(streben))):
+        t = streben[i].traeger
+        if t is not None:
+            aeste[t] += 1 + aeste[i]
+            arm[t] = max(arm[t], laengen[i])
+    von, bis = KERN_LAENGE_VON_BIS_MM
+    aus: list[tuple[float, float]] = []
+    for i, s in enumerate(streben):
+        oben = d_min_mm + (KERN_SPITZE_MM if s.oben_verlaengert else KERN_GABEL_MM)
+        laenge = laengen[i] + (0.0 if s.oben_verlaengert else arm[i])
+        anteil = min(1.0, max(0.0, (laenge - von) / (bis - von)))
+        unten = d_min_mm + KERN_FUSS_MM + KERN_JE_LAENGE_MM * anteil + KERN_JE_AST_MM * aeste[i]
+        unten = min(KERN_HOECHSTENS_MM, unten)
+        if s.traeger is not None:
+            a, b = enden[s.traeger]
+            d = b - a
+            t = min(1.0, max(0.0, float((enden[i][0] - a) @ d) / max(1e-9, float(d @ d))))
+            stamm_unten, stamm_oben = aus[s.traeger]
+            unten = min(unten, stamm_unten + (stamm_oben - stamm_unten) * t)
+        aus.append((max(unten, oben), oben))
+    return aus
+
+
+def _weg_ins_material(
+    tiefe: np.ndarray, spitze: np.ndarray, richtung: np.ndarray, radius: float
+) -> float | None:
+    """Weg (Voxel) geradeaus, bis eine Kugel mit `radius` ganz im Bauteil steckt; sonst None."""
+    for weg in np.arange(0.0, KERN_GERADEAUS_VOXEL + 0.1, 0.5):
+        p = np.round(spitze + richtung * weg).astype(int)
+        if (p < 0).any() or (p >= tiefe.shape).any():
+            return None
+        if tiefe[tuple(p)] >= radius:
+            return float(weg)
+    return None
+
+
+def zeichne_kern(
+    gitter: Gitter,
+    streben: tuple[Strebe, ...],
+    leer: np.ndarray,
+    koerper: np.ndarray,
+    d_min_mm: float,
+    zuschlag_mm: float,
+) -> np.ndarray:
+    """Der feste, kegelige Kern aller Streben als Maske, Form (nel,).
+
+    Dicken aus `kerndurchmesser`, gezeichnet um `zuschlag_mm` dicker. Unten entlang der Achse um
+    einen Radius verlängert (ein Ast nicht), oben senkrecht in den Körper und geradeaus bis ins
+    volle Material. Was ein dicker Fuß über `KERN_FUSS_MM` hinaus dazubekommt, bleibt nur,
+    wo die Lage darunter es trägt: Sonst entstünde neben einer schmalen Auflage ein neuer
+    Überhang. Leere Zellen bleiben leer. `koerper`: das Bauteil ohne die Streben (nel,).
+    """
+    form = (gitter.nelz, gitter.nely, gitter.nelx)
+    leer3 = np.asarray(leer, dtype=bool).reshape(form)
+    material = np.asarray(koerper, dtype=bool).reshape(form).copy()
+    tiefe = ndimage.distance_transform_edt(material)
+    kern = np.zeros(form, dtype=bool)
+    quadrat = np.ones((3, 3), dtype=bool)
+
+    def radius(d_mm: float) -> float:
+        return 0.5 * (d_mm + zuschlag_mm) / gitter.h_mm
+
+    fuss = d_min_mm + KERN_FUSS_MM
+    dicken = kerndurchmesser(streben, gitter.h_mm, d_min_mm)
+    for s, (d_unten, d_oben) in zip(streben, dicken, strict=True):
+        a, b = np.array(s.unten, dtype=np.float64), np.array(s.oben, dtype=np.float64)
+        laenge = float(np.linalg.norm(b - a))
+        u = (b - a) / laenge if laenge > 0.0 else np.array([1.0, 0.0, 0.0])
+        ro, ru = radius(d_oben), radius(min(d_unten, max(fuss, d_oben)))
+        zellen = _stab(form, a if s.traeger is not None else a - u * ru, b, ro, radius_a=ru)
+        if s.oben_verlaengert:
+            zellen |= _stab(form, b, b + np.array([ro, 0.0, 0.0]), ro)
+            weg = _weg_ins_material(tiefe, b, u, ro)
+            if weg:
+                gerade = _stab(form, b, b + u * weg, ro)
+                if not (gerade & leer3).any():
+                    zellen |= gerade
+        zellen &= ~leer3
+        kern |= zellen
+        material |= zellen
+        if d_unten <= fuss:
+            continue
+        dick = _stab(form, a, b, ro, radius_a=radius(d_unten)) & ~leer3 & ~zellen
+        k0 = max(1, int(a[0]) - 1)
+        dick[:k0] = False
+        for k in range(k0, form[0]):
+            if dick[k].any():
+                dick[k] &= ndimage.binary_dilation(material[k - 1], structure=quadrat)
+                material[k] |= dick[k]
+        kern |= dick
+    return kern.ravel()
 
 
 def _radius_an(stamm: tuple[np.ndarray, np.ndarray, float], radius: float, p: np.ndarray) -> float:

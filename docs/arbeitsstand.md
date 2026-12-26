@@ -12033,7 +12033,7 @@ Werte am fertigen Netz; Startinseln nach `scratchpad/inseln.py` bzw. ab v5 die A
 | Streben nur als Startwert, 2 Runden | 52,95 (+0,9 %) | 0,228 | 23 | 0,15 % | 31 min |
 | fester Kern 2,6 mm gezeichnet + freie Hülle | 53,87 (+2,6 %) | 0,268 | 4 | 0,79 % | 22 min |
 | Kern kalibriert 3,6 mm | 55,94 (+6,6 %) | 0,318 | 11 | 0,12 % | 25 min |
-| Kern mit Kegel (0,1 mm/mm) | 59,55 (+13 %) | 0,378 | 6 | 0,12 % | 28 min |
+| Kern mit Kegel (0,1 mm/mm; überholt, siehe „Kegeliger Strebenkern“, 26.12.2026) | 59,55 (+13 %) | 0,378 | 6 | 0,12 % | 28 min |
 | **v5**: Kern kalibriert ohne Kegel, Kegel nur in der Hülle, runde Reichweite, Fuß nur auf getragenem Material, 3 Runden | 55,88 (+6,4 %) | 0,308 | 8 | **0,10 %** | 33 min |
 
 *Strebenprobe* (`spikes/strebenprobe.py`, Ziel 2,6 mm, kleinster Inkreis über senkrecht / 45° /
@@ -14636,3 +14636,36 @@ gilt für die „nachgiebige vordere Hülse“ bei Resonanz (51,4 Hz) und Knicke
 **4. Richtigkeit.** Neu `test_verformungsbedingung.py` und `test_verformungsgrenze.py`. Betroffene Testdateien (208): 4774 bestanden, 6 übersprungen, 6 zuerst
 fehlgeschlagen, weil dem nachgebauten Aufgabenobjekt der Tests das Ziel fehlte; ergänzt, beide Dateien danach grün. CalculiX-Tests nicht gelaufen (der Nachweis
 rechnet unverändert). ruff check und format sauber. Handtest des Nutzers am Motorhalter bestanden (23.12.2026).
+
+### Kegeliger Strebenkern (26.12.2026)
+
+Idee des Nutzers: Streben unten dicker, oben dünner, unten nie über 5 mm. Regel und Konstanten im Konzept, Absatz „Streben unter Startinseln“, Dicke des Kerns.
+Neu: `kerndurchmesser` und `zeichne_kern` in `postprocess/streben.py`; `projekt._streben_nachoptimieren` zeichnet den festen Kern damit. Planung der
+Streben und freie Hülle sind unverändert.
+
+**1. Analyse.** *Gemessen am fertigen Netz* (alt = zylindrischer Kern; Fontblock und Halter1 aus gespeicherten Entwürfen neu fertiggestellt, U-Halter ganz neu
+gerechnet und mit dem alten Kern aus demselben Entwurf fertiggestellt):
+
+| Bauteil | Kern | Verformung mm | Auslastung | Startinseln | Überstand über 0,7 mm |
+|---|---|---|---|---|---|
+| Fontblock, 0,65 mm | alt | 0,258 | 0,32 bis 0,34 | 0 | 26 mm² |
+| | neu | 0,262 | 0,34 | 0 | 28 mm² |
+| Halter1, 0,7 mm (Lastfall 2) | alt | 0,315 | 1,80 bis 2,06 | 0 | 0 mm² |
+| | neu | 0,321 | 1,75 bis 2,29 | 0 | 0 mm² |
+| U-Halter, 1,2 mm | alt | 4,21 | 0,99 | 2 | 26 mm² |
+| | neu | 4,20 | 0,97 | 1 | 26 mm² |
+
+Fontblock: zu dünne Stellen ohne Kanten 49 statt 67 mm², mit Kanten beide 185 mm²; fünf lange Stämme am Fuß 3,7 bis 4,9 mm, bei 80 % der Höhe 2,6 bis 3,6 mm.
+Der Gewinn ist das Druckbild (dicker Fuß, dünne Spitze), nicht Steifigkeit oder Festigkeit.
+*Befund unterwegs:* Der erste Lauf an Halter1 gab mit dem neuen Kern 2,29 statt 1,86. Die Spitze sitzt an den Schraubenbohrungen, an denen die Kraft angreift, über
+26 mm von jeder Strebe entfernt. Derselbe Nachweis an denselben beiden STL noch einmal, Netzkante 2,0 / 1,8 / 2,2 / 1,6 mm: alt 2,06 / 1,91 / 1,80 / 1,89, neu 1,90 /
+1,83 / 1,80 / 1,75. **Die Auslastung an Halter1 streut also bei gleicher STL und gleicher Netzkante um rund 20 %**; kleinere Unterschiede dort nicht werten.
+*Angenommen:* alle `KERN_*`-Konstanten; `KERN_MESSABZUG_MM` stammt vom Fontblock (0,65 mm). Gedruckt ist nichts.
+*Nicht gemessen:* flache Flächen am U-Halter (Messung brach ab), Strebendicken an Halter1 und U-Halter.
+*Offen:* An der Spitze unter dem kleinen Auge des Fontblocks bleibt ein kleiner Knubbel (rund 14 mm³); dafür gibt es keine Regel. `plane_streben` zählt leere Zellen unter dem
+Druckbett als Hindernis (gefunden 23.12.2026), am U-Halter bleiben deshalb vermutlich Inseln ohne Strebe; nicht Teil dieser Änderung. Das lose Teil am U-Halter besteht mit beiden Kernen.
+*Frühere Befunde, die nicht mehr unbesehen gelten:* „Kegel im Kern kostet +13 % Nachgiebigkeit“ galt für 0,1 mm je mm ohne Obergrenze.
+**2. Aufräumen.** Der zylindrische Kern ist aus dem Ablauf entfernt; `zeichne_streben` zeichnet nur noch die Hülle (und die Strebenprobe unter `spikes/`).
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** `zeichne_kern` stimmt in allen vier Runden des Fontblocks Zelle für Zelle mit dem Versuchsskript überein. 10 neue Tests; betroffene Testdateien: 624 bestanden.
+Volle Suite nicht gelaufen. ruff check und format sauber.

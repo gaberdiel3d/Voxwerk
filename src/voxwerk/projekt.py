@@ -105,6 +105,7 @@ from voxwerk.postprocess.abdeckung import (
 from voxwerk.postprocess.fertigstellen import fertiges_netz
 from voxwerk.postprocess.netz import AUFLAGE_BAND, KRUEMEL_VOXEL, lose_teile_hinweise
 from voxwerk.postprocess.streben import (
+    KERN_MESSABZUG_MM,
     STREBE_KEGEL,
     STREBE_RASTERZUSCHLAG_VOXEL,
     STREBE_ZUSCHLAG_VOXEL,
@@ -117,6 +118,7 @@ from voxwerk.postprocess.streben import (
     startinseln_am_netz,
     strebensaetze,
     zeichenradius,
+    zeichne_kern,
     zeichne_streben,
 )
 from voxwerk.report import (
@@ -575,11 +577,11 @@ def _streben_nachoptimieren(
 
     Konzept, „Streben unter Startinseln“ (Nutzer, 01.12.2026), höchstens `STREBEN_RUNDEN` Runden:
     vorab ein Netz ohne CAD, daran die Startinseln in Druckschichten (`startinseln_am_netz`), die
-    Streben von unten nach oben (`plane_streben`). Je Strebe ein **fester Kern** (Mindestdicke plus
-    ein Voxel; `aufgabe_mit_streben`, Gesamtmasse gleich), damit der Optimierer sie nicht wieder
-    abbaut, und eine **freie Hülle** als Startwert (Durchmesser mindestens R_xy, damit der
-    Dichtefilter sie nicht gleich verwischt), die er organisch und mit dem Kraftfluss formt. Dann
-    `STREBEN_NACHITERATIONEN` Iterationen. Was danach noch eine Insel ist, kommt in die nächste
+    Streben von unten nach oben (`plane_streben`). Je Strebe ein **fester Kern** (oben schlank,
+    unten dicker, `zeichne_kern`; `aufgabe_mit_streben`, Gesamtmasse gleich), damit der Optimierer
+    sie nicht wieder abbaut, und eine **freie Hülle** als Startwert (Durchmesser mindestens R_xy,
+    damit der Dichtefilter sie nicht gleich verwischt), die er mit dem Kraftfluss formt.
+    Dann `STREBEN_NACHITERATIONEN` Iterationen. Was danach noch eine Insel ist, kommt in die nächste
     Runde. Gemessen ohne festen Kern (lauf_004): Steifigkeit +0,9 %, aber 23 von 32 Inseln blieben.
     """
     vorgabe = _strebenvorgabe(aufgabe)
@@ -623,6 +625,10 @@ def _streben_nachoptimieren(
             )
             + STREBE_RASTERZUSCHLAG_VOXEL * gitter.h_mm
         )
+        kern_zuschlag_mm = (
+            kern_mm - (d_min + STREBE_ZUSCHLAG_VOXEL * gitter.h_mm) - KERN_MESSABZUG_MM
+        )
+        koerper = vorab.feld > vorab.schwelle
         befund = plane_streben(
             vorab.feld,
             gitter,
@@ -645,9 +651,9 @@ def _streben_nachoptimieren(
             break
         leer = aufgabe.zonen.leer
         null = np.zeros(gitter.nel)
-        # Kern schlank und ohne Kegel (gemessen mit Kegel im Kern: +13 % Nachgiebigkeit); der Kegel
-        # nur in der freien Hülle, und die Hülle enthält den ganzen Kern.
-        kern = zeichne_streben(null, gitter, befund.streben, leer, kern_mm) > 0.5
+        # Kern fest und kegelig, oben schlank, unten dicker (`zeichne_kern`, Nutzer 26.12.2026).
+        # Die freie Hülle enthält den ganzen Kern.
+        kern = zeichne_kern(gitter, befund.streben, leer, koerper, d_min, kern_zuschlag_mm)
         # **Kein Fortschritt, keine Runde** (Prüfung durch Codex: am Fontblock kosteten Runde 2
         # und 3 10,3 min und senkten die Inselzahl nicht): Abbruch, wenn der Kern keine neue
         # Entwurfszelle festlegt oder dieselben Streben wie in der Runde davor geplant sind.
@@ -713,11 +719,8 @@ def _streben_nachoptimieren(
     rest = letzte_suche
     ohne_nach = 0
     if befund is not None and befund.streben:
-        kern = (
-            zeichne_streben(
-                np.zeros(gitter.nel), gitter, befund.streben, aufgabe.zonen.leer, kern_mm
-            )
-            > 0.5
+        kern = zeichne_kern(
+            gitter, befund.streben, aufgabe.zonen.leer, koerper, d_min, kern_zuschlag_mm
         )
         dichte = np.where(kern, 1.0, np.asarray(dichte, dtype=np.float64))
         ohne_nach = len(befund.streben)
