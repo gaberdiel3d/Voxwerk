@@ -60,7 +60,10 @@ class TestDasModell:
     def test_jeder_befehl_nennt_die_methode_des_fensters(self):
         """Die Leiste ruft nichts selbst -- sie zeigt nur auf das Fenster."""
         for befehl in alle_befehle():
-            assert befehl.ruft.startswith("_") or befehl.ruft.isidentifier()
+            if befehl.menue:
+                assert not befehl.ruft, "Ein Knopf mit Menü ruft selbst nichts."
+            else:
+                assert befehl.ruft.isidentifier()
 
     def test_ein_befehl_laesst_sich_nachschlagen(self):
         befehl = befehl_zu("markieren.lager")
@@ -163,14 +166,22 @@ class TestDieReiter:
                     "MARKIEREN",
                     "DIREKTE EINWIRKUNGEN",
                     "ALLGEMEINE EINWIRKUNGEN",
-                    "SYMMETRIE",
-                    "BAUTEILLAGE",
-                    "MESSEN",
+                    "WERKZEUGE",
                 ),
             ),
             ("RECHNEN", ("RECHNEN",)),
             ("ERGEBNIS", ("ÖFFNEN IN",)),
         )
+
+    def test_werkzeuge_und_hilfe_sind_zusammengefasst(self):
+        """Bei 1280 Bildpunkten passte die Leiste nicht ins Fenster (Nutzer, 27.12.2026)."""
+        gruppen = {g.name: [b.beschriftung for b in g.befehle] for g in GRUPPEN}
+        assert gruppen["WERKZEUGE"] == ["Symmetrie", "Beste Lage", "Messen"]
+        assert gruppen["PROGRAMM"] == ["Hilfe"]
+        symmetrie = [b.beschriftung for b in befehl_zu("symmetrie").menue]
+        assert symmetrie == ["Mitte", "Senkrecht", "Durch Linie"]
+        hilfe = [b.kennung for b in befehl_zu("programm.hilfe").menue]
+        assert hilfe[:2] == ["programm.anleitung", "programm.discord"]
 
     def test_das_material_steht_nicht_in_der_leiste(self):
         """Hersteller, Material, Profil, Werte und Profil speichern stehen im Bereich
@@ -206,6 +217,22 @@ class TestDieLeisteAlsWidget:
     def test_jeder_befehl_hat_einen_knopf(self, leiste):
         _widget, knoepfe = leiste
         assert set(knoepfe) == {b.kennung for b in alle_befehle()}
+
+    def test_menueknopf_klappt_auf_und_zeigt_die_aktive_wahl(self, leiste):
+        from PySide6 import QtWidgets
+
+        _widget, knoepfe = leiste
+        knopf = knoepfe["symmetrie"]
+        assert knopf.popupMode() is QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
+        assert knopf.menu().actions() == [
+            knoepfe[f"symmetrie.{k}"] for k in ("mitte", "senkrecht", "linie")
+        ]
+        assert not knopf.isChecked()
+        knoepfe["symmetrie.linie"].setChecked(True)
+        assert knopf.isChecked()
+        knoepfe["symmetrie.linie"].setChecked(False)
+        assert not knopf.isChecked()
+        assert not knoepfe["programm.hilfe"].isCheckable()
 
     def test_es_gibt_drei_reiter(self, leiste):
         widget, _knoepfe = leiste

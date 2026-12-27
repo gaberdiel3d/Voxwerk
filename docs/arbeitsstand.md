@@ -14719,3 +14719,17 @@ Markieren, für Einwirkungen, Symmetrie, Lage und Messen sowie die Reiter Rechne
 **4. Richtigkeit.** Neu `test_ui_startseite.py`; alle Testdateien mit Fenster oder Übersetzung bestanden. Dabei gefunden: zwei Übersetzungslücken aus dem Umbau
 des Reiters Ergebnis („Größte Verformung“, Name nicht in die Projektdatei übernommen), behoben. Volle Suite nicht gelaufen. ruff check und format sauber.
 Handtest des Nutzers bestanden (27.12.2026).
+
+### Kürzere Befehlsleiste (27.12.2026)
+
+Anlass: Bei 1280 Bildpunkten Fensterbreite waren Beste Lage, Messen und Hilfe nur durch Schieben zu erreichen. Regel im Konzept, Abschnitt Oberfläche, „Befehlsleiste“.
+
+**1. Analyse.** *Geändert:* Symmetrie ist ein Knopf mit Menü, dazu Beste Lage und Messen in der Gruppe „Werkzeuge“; Anleitung, Discord und Spenden unter „Hilfe“.
+`Befehl.menue` beschreibt das Menü, die Einträge sind `QAction`. Rechnung und Dateiformat sind unverändert.
+*Gemessen* (Windows, 100 %, Fenster 1280 breit, 1256 Bildpunkte Platz): mit den Menüs allein 1324 Bildpunkte; mit schmaleren Knopfrändern passt die Leiste auf
+Deutsch und Englisch. *Grenze:* Bei größerer Schrift oder Skalierung erscheint weiter der Schieber.
+*Angenommen:* dass Discord und Spenden unter „Hilfe“ gefunden werden. *Frühere Befunde, die nicht mehr gelten:* „jede Funktion ein Knopf“ gilt nur noch für Lager und Lasten.
+**2. Aufräumen.** Gruppen SYMMETRIE, BAUTEILLAGE und MESSEN samt Übersetzungen entfernt.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Tests für Menü, Anzeige der aktiven Wahl und Ein- und Ausschalten ergänzt; alle Testdateien mit Fenster, Leiste oder Übersetzung bestanden.
+Volle Suite nicht gelaufen. ruff check und format sauber. Der Handtest des Nutzers ist bestanden (27.12.2026).

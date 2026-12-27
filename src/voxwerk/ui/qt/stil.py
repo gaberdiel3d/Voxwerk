@@ -187,9 +187,16 @@ QFrame#ergebniskarte {{
 }}
 QMenu {{ padding: 4px 0; }}
 QMenu::item {{ padding: 5px 24px 5px 20px; }}
+QMenu::icon {{ padding-left: 8px; }}
+QMenu::item:checked {{ background: {f["rand"]}; }}
+QMenu::item:checked:selected {{ background: {f["akzent"]}; }}
 QMenu::separator {{ height: 1px; background: {f["rand"]}; margin: 4px 8px; }}
 QToolBar {{ background: {f["grund"]}; border: none; spacing: 2px; }}
 QToolButton {{ border: 1px solid transparent; border-radius: 4px; padding: 3px 4px; }}
+QWidget#befehlsleiste QToolButton {{ padding: 3px 1px; }}
+QWidget#befehlsleiste QToolButton::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: top right; top: 6px; right: 3px;
+}}
 QToolButton:hover {{ background: {f["erhoben"]}; border-color: {f["rand"]}; }}
 QToolButton:checked {{ background: {f["rand"]}; border-color: {f["akzent"]}; }}
 QPushButton#materialauswahl {{

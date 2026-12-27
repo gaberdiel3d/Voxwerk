@@ -291,7 +291,7 @@ BRAUCHT_BAUTEIL = (
     "datei.speichern",
     "markieren.",
     "einwirkung.",
-    "symmetrie.",
+    "symmetrie",
     "lage.",
     "messen.",
     "rechnen.pruef",

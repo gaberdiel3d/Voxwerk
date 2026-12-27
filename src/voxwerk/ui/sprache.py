@@ -462,7 +462,16 @@ KATALOG: dict[str, str] = {
         "speed, distance from the rotation axis and the material distribution of the "
         "design. Point and direction of the axis are in CAD coordinates."
     ),
-    "SYMMETRIE": "SYMMETRY",
+    "WERKZEUGE": "TOOLS",
+    "Anleitung": "Guide",
+    (
+        "Legt eine Symmetrieebene fest: Der Entwurf wird auf beiden Seiten gleich. "
+        "Das Menü zeigt drei Wege dorthin."
+    ): (
+        "Defines a symmetry plane: the design becomes the same on both sides. "
+        "The menu shows three ways to set it."
+    ),
+    "Anleitung, Discord-Server und Spendenseite.": "Guide, Discord server and donation page.",
     "Mitte": "Middle",
     "Senkrecht": "Perpendicular",
     "Durch Linie": "Through line",
@@ -2522,7 +2531,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Rechenzeit: noch nicht gemessen -- 'Kalibrieren' misst sie.": (
         "Computing time: not measured yet -- 'Calibrate' measures it."
     ),
-    "BAUTEILLAGE": "ORIENTATION",
     (
         "Baut die Aufgabe aus den Einstellungen neu auf und voxelisiert das "
         "Bauteil. Das ist der teure Schritt vor dem Lauf."
@@ -2781,7 +2789,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "oder eine Schraube eine Kraft."
     ): ("The pressure on a whole hole cancels out all around. For a bolt or a screw use a force."),
     "ist aus": "is off",
-    "MESSEN": "MEASURE",
     (
         "Material, das die Optimierung nicht anfassen darf -- etwa eine "
         "Schraubenauflage, mit Strg auf mehreren Flächen zugleich. Braucht einen "

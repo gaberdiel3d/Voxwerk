@@ -91,6 +91,17 @@ class TestDieLeiste:
         fenster._markiermodus_symmetrie_linie()
         assert not fenster._knoepfe["markieren.lager"].isChecked()
         assert fenster._knoepfe["symmetrie.linie"].isChecked()
+        assert fenster._knoepfe["symmetrie"].isChecked()
+
+    def test_wahl_im_menue_schaltet_ein_und_wieder_aus(self, fenster):
+        wahl = fenster._knoepfe["symmetrie.senkrecht"]
+        assert not wahl.isEnabled()  # ohne Bauteil gesperrt
+        wahl.setEnabled(True)
+        wahl.trigger()
+        assert fenster._markierung == "symmetrie.senkrecht" and wahl.isChecked()
+        wahl.trigger()
+        assert fenster._markierung == "aus" and not wahl.isChecked()
+        assert not fenster._knoepfe["symmetrie"].isChecked()
 
 
 class TestZweiFlaechen:

@@ -65,7 +65,7 @@ class TestDerSpendenknopf:
             "openUrl",
             staticmethod(lambda url: geoeffnet.append(url.toString())),
         )
-        fenster._knoepfe["programm.spenden"].click()
+        fenster._knoepfe["programm.spenden"].trigger()
         assert geoeffnet == ["https://ko-fi.com/professorhunter"]
 
 
@@ -82,7 +82,7 @@ class TestDerDiscordKnopf:
             "openUrl",
             staticmethod(lambda url: geoeffnet.append(url.toString())),
         )
-        fenster._knoepfe["programm.discord"].click()
+        fenster._knoepfe["programm.discord"].trigger()
         assert geoeffnet == ["https://discord.gg/9cjPA6vcUB"]
 
     def test_der_knopf_ist_auch_ohne_projekt_bedienbar(self, fenster) -> None:

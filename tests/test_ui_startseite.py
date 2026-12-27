@@ -97,6 +97,7 @@ def test_ohne_bauteil_steht_die_startseite_da(fenster) -> None:
     for kennung in (
         "markieren.lager",
         "einwirkung.schwerkraft",
+        "symmetrie",
         "symmetrie.mitte",
         "messen.messen",
         "datei.speichern",

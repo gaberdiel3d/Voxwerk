@@ -28,6 +28,12 @@ gefunden** -- er fragte, wie man denn Flaechen markieren solle. Ein
 Knopf je Art ist sichtbar; dass genau einer gedrueckt ist, zeigt den
 Zustand gleich mit.
 
+## Zwei Knöpfe mit Menü
+
+Seit dem 27.12.2026 stehen die drei Wege zur Symmetrie unter einem Knopf, und Discord und Spenden
+unter „Hilfe“: Die Leiste passte bei 1280 Bildpunkten nicht ins Fenster. Lager und Lasten behalten
+je einen eigenen Knopf (Wunsch des Nutzers).
+
 ## Einwirkungen: direkt und allgemein
 
 Jede Last hat ihren eigenen Knopf (Nutzer, 21.12.2026); bis dahin war „Kraft“ der Knopf, und Druck,
@@ -78,9 +84,10 @@ class Befehl:
             liest, weiss noch nicht, was der Knopf tut.
         symbol: Schluessel in `SYMBOLE`.
         ruft: Name der Methode des Hauptfensters. Die Leiste ruft
-            nichts selbst -- sie zeigt nur darauf.
+            nichts selbst -- sie zeigt nur darauf. Leer bei einem Knopf mit Menü.
         schaltet: Ob der Knopf einrastet (die Markierarten).
         farbe: Eigene Farbe des Symbols, sonst `STRICH`.
+        menue: Die Befehle, die der Knopf aufklappt, statt selbst etwas zu rufen.
     """
 
     kennung: str
@@ -90,6 +97,7 @@ class Befehl:
     ruft: str
     schaltet: bool = False
     farbe: str = STRICH
+    menue: tuple[Befehl, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -265,43 +273,49 @@ GRUPPEN: tuple[Gruppe, ...] = (
         ),
     ),
     Gruppe(
-        "SYMMETRIE",
+        "WERKZEUGE",
         (
             Befehl(
-                "symmetrie.mitte",
-                "Mitte",
-                "Zwei Flächen anklicken: Die Symmetrieebene liegt genau in der Mitte dazwischen. "
-                "Die Flächen müssen parallel sein.",
+                "symmetrie",
+                "Symmetrie",
+                "Legt eine Symmetrieebene fest: Der Entwurf wird auf beiden Seiten gleich. "
+                "Das Menü zeigt drei Wege dorthin.",
                 "symmetrie_mitte",
-                "_markiermodus_symmetrie_mitte",
-                schaltet=True,
+                "",
                 farbe=FARBE_SYMMETRIE,
+                menue=(
+                    Befehl(
+                        "symmetrie.mitte",
+                        "Mitte",
+                        "Zwei Flächen anklicken: Die Symmetrieebene liegt genau in der Mitte "
+                        "dazwischen. Die Flächen müssen parallel sein.",
+                        "symmetrie_mitte",
+                        "_markiermodus_symmetrie_mitte",
+                        schaltet=True,
+                        farbe=FARBE_SYMMETRIE,
+                    ),
+                    Befehl(
+                        "symmetrie.senkrecht",
+                        "Senkrecht",
+                        "Zwei Punkte auf dem Bauteil anklicken: Die Symmetrieebene steht in der "
+                        "Mitte der Verbindungslinie, senkrecht zu ihr.",
+                        "symmetrie_senkrecht",
+                        "_markiermodus_symmetrie_senkrecht",
+                        schaltet=True,
+                        farbe=FARBE_SYMMETRIE,
+                    ),
+                    Befehl(
+                        "symmetrie.linie",
+                        "Durch Linie",
+                        "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. "
+                        "Ein Dialog fragt den Drehwinkel um die Linie.",
+                        "symmetrie_linie",
+                        "_markiermodus_symmetrie_linie",
+                        schaltet=True,
+                        farbe=FARBE_SYMMETRIE,
+                    ),
+                ),
             ),
-            Befehl(
-                "symmetrie.senkrecht",
-                "Senkrecht",
-                "Zwei Punkte auf dem Bauteil anklicken: Die Symmetrieebene steht in der Mitte der "
-                "Verbindungslinie, senkrecht zu ihr.",
-                "symmetrie_senkrecht",
-                "_markiermodus_symmetrie_senkrecht",
-                schaltet=True,
-                farbe=FARBE_SYMMETRIE,
-            ),
-            Befehl(
-                "symmetrie.linie",
-                "Durch Linie",
-                "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. Ein "
-                "Dialog fragt den Drehwinkel um die Linie.",
-                "symmetrie_linie",
-                "_markiermodus_symmetrie_linie",
-                schaltet=True,
-                farbe=FARBE_SYMMETRIE,
-            ),
-        ),
-    ),
-    Gruppe(
-        "BAUTEILLAGE",
-        (
             Befehl(
                 "lage.empfehlen",
                 "Beste Lage",
@@ -311,11 +325,6 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "lage",
                 "_lage_empfehlen",
             ),
-        ),
-    ),
-    Gruppe(
-        "MESSEN",
-        (
             Befehl(
                 "messen.messen",
                 "Messen",
@@ -371,33 +380,42 @@ GRUPPEN: tuple[Gruppe, ...] = (
             Befehl(
                 "programm.hilfe",
                 "Hilfe",
-                "Erklärt die Felder und sagt, in welcher Reihenfolge man vorgeht.",
+                "Anleitung, Discord-Server und Spendenseite.",
                 "hilfe",
-                "_zeige_hilfe",
-            ),
-            Befehl(
-                "programm.discord",
-                "Discord",
-                "Öffnet den Discord-Server von Voxwerk im Browser: Fragen stellen, Ergebnisse "
-                "zeigen, Fehler melden.",
-                "discord",
-                "_oeffne_discord",
-                farbe="#5865f2",
-            ),
-            *(
-                [
+                "",
+                menue=(
                     Befehl(
-                        "programm.spenden",
-                        "Spenden",
-                        "Öffnet die Spendenseite im Browser. Voxwerk ist kostenlos und "
-                        "Open Source; eine Spende hilft der Weiterentwicklung.",
-                        "spenden",
-                        "_oeffne_spenden",
-                        farbe="#d6336c",
-                    )
-                ]
-                if "spenden" in LINKS
-                else []
+                        "programm.anleitung",
+                        "Anleitung",
+                        "Erklärt die Felder und sagt, in welcher Reihenfolge man vorgeht.",
+                        "hilfe",
+                        "_zeige_hilfe",
+                    ),
+                    Befehl(
+                        "programm.discord",
+                        "Discord",
+                        "Öffnet den Discord-Server von Voxwerk im Browser: Fragen stellen, "
+                        "Ergebnisse zeigen, Fehler melden.",
+                        "discord",
+                        "_oeffne_discord",
+                        farbe="#5865f2",
+                    ),
+                    *(
+                        [
+                            Befehl(
+                                "programm.spenden",
+                                "Spenden",
+                                "Öffnet die Spendenseite im Browser. Voxwerk ist kostenlos und "
+                                "Open Source; eine Spende hilft der Weiterentwicklung.",
+                                "spenden",
+                                "_oeffne_spenden",
+                                farbe="#d6336c",
+                            )
+                        ]
+                        if "spenden" in LINKS
+                        else []
+                    ),
+                ),
             ),
         ),
     ),
@@ -405,8 +423,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
 
 
 def alle_befehle() -> tuple[Befehl, ...]:
-    """Jeder Befehl der Leiste, in der Reihenfolge der Gruppen."""
-    return tuple(b for g in GRUPPEN for b in g.befehle)
+    """Jeder Befehl der Leiste samt denen in Menüs, in der Reihenfolge der Gruppen."""
+    return tuple(b for g in GRUPPEN for oben in g.befehle for b in (oben, *oben.menue))
 
 
 ANORDNUNG_FEST_LINKS: tuple[str, ...] = ("DATEI",)
@@ -419,9 +437,7 @@ REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
             "MARKIEREN",
             "DIREKTE EINWIRKUNGEN",
             "ALLGEMEINE EINWIRKUNGEN",
-            "SYMMETRIE",
-            "BAUTEILLAGE",
-            "MESSEN",
+            "WERKZEUGE",
         ),
     ),
     ("RECHNEN", ("RECHNEN",)),
@@ -817,6 +833,9 @@ def symbol(name: str, kante: int, farbe: str = STRICH) -> QtGui.QIcon:
 SYMBOLKANTE = 26
 """Kantenlänge der Symbole in Bildpunkten."""
 
+MENUEKNOPF_MIN = 56
+"""Kleinste Breite eines Knopfes mit Menü: Symbol und Pfeil stehen sonst übereinander."""
+
 
 def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     """Baut die Befehlsleiste fuer ein Hauptfenster.
@@ -829,7 +848,7 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     Returns:
         Das Widget (mit den Attributen `reiterleiste`, der `QTabBar`, und `reihen`, der
         Knopfreihe je Gruppe) und die Knoepfe nach Kennung, damit das Fenster sie ein- und
-        ausschalten kann.
+        ausschalten kann. Befehle in einem Menü sind `QAction`, alle anderen `QToolButton`.
 
     Raises:
         KeyError: wenn die Anordnung eine Gruppe nennt, die es nicht gibt.
@@ -854,6 +873,8 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
         for befehl in gruppe.befehle:
             knopf = _knopf(befehl, fenster)
             knoepfe[befehl.kennung] = knopf
+            if befehl.menue:
+                knoepfe.update(_menue(befehl, knopf, fenster))
             reihe.addWidget(knopf)
         spalte.addLayout(reihe)
 
@@ -873,6 +894,7 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
         return s
 
     leiste = QtWidgets.QWidget()
+    leiste.setObjectName("befehlsleiste")
     waagerecht = QtWidgets.QHBoxLayout(leiste)
     waagerecht.setContentsMargins(6, 2, 6, 2)
     waagerecht.setSpacing(2)
@@ -935,11 +957,54 @@ def _knopf(befehl: Befehl, fenster):
     knopf.setToolTip(uebersetze(befehl.hinweis))
     knopf.setAutoRaise(True)
     knopf.setCheckable(befehl.schaltet)
+    if befehl.menue:
+        knopf.setMinimumWidth(MENUEKNOPF_MIN)
+    else:
+        knopf.clicked.connect(_ziel(befehl, fenster))
+    return knopf
+
+
+def _ziel(befehl: Befehl, fenster):
+    """Die Methode des Fensters, die der Befehl nennt."""
     ziel = getattr(fenster, befehl.ruft, None)
     if ziel is None:
         raise AttributeError(
             f"Der Befehl '{befehl.kennung}' nennt die Methode '{befehl.ruft}', "
             "die es am Fenster nicht gibt."
         )
-    knopf.clicked.connect(ziel)
-    return knopf
+    return ziel
+
+
+def _menue(befehl: Befehl, knopf, fenster) -> dict[str, QtGui.QAction]:
+    """Hängt das Menü an den Knopf; rasten Einträge ein, zeigt der Knopf es mit an."""
+    from PySide6 import QtWidgets
+
+    from voxwerk.ui.qt.uebersetzen import uebersetze
+
+    menue = QtWidgets.QMenu(knopf)
+    menue.setToolTipsVisible(True)
+    aktionen: dict[str, QtGui.QAction] = {}
+    for eintrag in befehl.menue:
+        aktion = QtGui.QAction(
+            symbol(eintrag.symbol, SYMBOLKANTE, eintrag.farbe),
+            uebersetze(eintrag.beschriftung),
+            menue,
+        )
+        aktion.setToolTip(uebersetze(eintrag.hinweis))
+        aktion.setCheckable(eintrag.schaltet)
+        aktion.triggered.connect(_ziel(eintrag, fenster))
+        menue.addAction(aktion)
+        aktionen[eintrag.kennung] = aktion
+    knopf.setMenu(menue)
+    knopf.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+    if any(eintrag.schaltet for eintrag in befehl.menue):
+        knopf.setCheckable(True)
+
+        def zeige_stand(*_args) -> None:
+            knopf.setChecked(any(a.isChecked() for a in aktionen.values()))
+
+        for aktion in aktionen.values():
+            aktion.toggled.connect(zeige_stand)
+        # Die Leertaste schaltet einen einrastenden Knopf um, ohne dass etwas gewählt ist.
+        knopf.clicked.connect(zeige_stand)
+    return aktionen
