@@ -190,13 +190,34 @@ KATALOG: dict[str, str] = {
     "Auflösung": "Resolution",
     "Prüfungen": "Checks",
     "Erweitert": "Advanced",
-    (
-        "Wähle Original, Ergebnis oder Spannungen über der 3D-Ansicht. "
-        "Der Bericht enthält die Kennzahlen und Prüfungen des gewählten Laufs."
-    ): (
-        "Select the original, result or stress view above the 3D view. "
-        "The report contains the metrics and checks for the selected run."
+    "Noch kein Ergebnis. Im Reiter Rechnen startest du einen Lauf.": (
+        "No result yet. Start a run in the Calculate tab."
     ),
+    "Bestanden": "Passed",
+    "Beanstandet": "Failed",
+    "Nicht vollständig geprüft": "Not fully checked",
+    "Kein Urteil vorhanden": "No verdict available",
+    "Masse des fertigen Bauteils samt geschützter Bereiche.": (
+        "Mass of the finished part including protected regions."
+    ),
+    "Ab 1,0 hält das Bauteil nicht mehr; der Sicherheitsfaktor ist eingerechnet.": (
+        "From 1.0 the part no longer holds; the safety factor is included."
+    ),
+    "Die größte Verformung über alle Lastfälle.": "The largest deformation over all load cases.",
+    "Stellen, an denen der Druck in der Luft beginnt.": "Places where printing starts in mid-air.",
+    "Sagt, was die Prüfungen gefunden haben. Das ersetzt keinen eigenen Test.": (
+        "States what the checks found. It does not replace a test of your own."
+    ),
+    "leichter": "lighter",
+    "Leichter": "Lighter",
+    "am Voxelmodell": "on the voxel model",
+    "im Slicer stützen": "support in the slicer",
+    "ohne Ergebnis": "no result",
+    "Warnung": "Warning",
+    "Umbenennen ...": "Rename ...",
+    "Lauf umbenennen": "Rename run",
+    "Name (leer: Datum und Uhrzeit)": "Name (empty: date and time)",
+    "Auslastung": "Utilisation",
     "Optimierung starten": "Start optimisation",
     "Originalspannung beim nächsten Lauf prüfen": "Check stress in the original on the next run",
     "Alle Definitionen bearbeiten ...": "Edit all definitions ...",
@@ -4703,7 +4724,8 @@ def sprache() -> str:
 
 @functools.lru_cache(maxsize=1)
 def _rueckwaerts_tabelle() -> dict[str, str]:
-    tabelle: dict[str, str] = {}
+    # "OK" steht auch im deutschen Fenster; sonst stand auf dem Knopf "in Ordnung" (27.12.2026).
+    tabelle: dict[str, str] = {"OK": "OK"}
     for deutsch, englisch in KATALOG.items():
         tabelle.setdefault(englisch, deutsch)  # der erste Eintrag gewinnt
     return tabelle

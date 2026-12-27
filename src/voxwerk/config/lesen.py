@@ -1688,12 +1688,22 @@ def vorgabenwarnungen(
             "Der Überhangwinkel ist 0 Grad (von der Waagerechten). Der Überhangfilter ist "
             "damit aus; das Ergebnis kann Stützmaterial brauchen."
         )
-    if len(bettflaechen) == 1:
-        hinweise.append(
-            f"Es ist nur eine Bettfläche angegeben ('{bettflaechen[0].name}'). Die "
-            "Kurzsimulation zur Druckausrichtung entfällt damit."
-        )
+    bett = bettflaechenhinweis(bettflaechen)
+    if bett is not None:
+        hinweise.append(bett)
     return tuple(hinweise)
+
+
+def bettflaechenhinweis(bettflaechen: tuple[Bettflaeche, ...]) -> str | None:
+    """Der Satz zu einer einzigen Bettfläche: eine Auskunft, nichts ist dabei falsch.
+
+    Eigene Funktion, weil das Fenster ihn grau zeigt und nicht unter den Warnungen."""
+    if len(bettflaechen) != 1:
+        return None
+    return (
+        f"Es ist nur eine Bettfläche angegeben ('{bettflaechen[0].name}'). Die "
+        "Kurzsimulation zur Druckausrichtung entfällt damit."
+    )
 
 
 def _marker_einheit(

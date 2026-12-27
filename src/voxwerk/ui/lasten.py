@@ -55,6 +55,15 @@ from voxwerk.ui.zahlen import zahl as _zahl
 
 ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
 
+ART_NAMEN: dict[str, str] = {
+    "lager": "Lager",
+    "feder": "Federlager",
+    "kraft": "Kraft",
+    "geschuetzt": "Geschützt",
+    "symmetrie": "Symmetrie",
+}
+"""Wie eine Art in der Oberfläche heißt; `ARTEN` sind die Schlüssel der Konfiguration."""
+
 OFFSET_BEDEUTUNG: dict[str, str] = {
     "hohlzylinder": "Wandstärke: außen minus innen",
     "hohlkegel": "Offset radial an beiden Kreisen der Senkung",

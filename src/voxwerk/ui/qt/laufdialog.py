@@ -9,14 +9,24 @@ ein abgebrochener) hat keinen Ergebnisknopf, ohne `bericht.html` keinen Berichts
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from voxwerk.config.projektdatei import LaufInfo
+from voxwerk.config.projektdatei import LAUFNAME_LAENGE, LaufInfo, benenne_lauf
+from voxwerk.report.bericht import laenge_text
+from voxwerk.report.kennzahlen import lies_kennzahlen
 from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui.zahlen import zahl
 
-SPALTEN = ("Lauf", "Datum", "Urteil", "Ergebnis", "Bericht")
+SPALTEN = ("Lauf", "Datum", "Urteil", "Masse", "Leichter", "Auslastung", "Verformung")
+"""Nebeneinander, damit sich zwei Läufe vergleichen lassen."""
+
+
+def _anzeigename(lauf: LaufInfo) -> str:
+    nummer = f"lauf_{lauf.nummer:03d}"
+    return f"{lauf.name} ({nummer})" if lauf.name else nummer
 
 
 class LaufDialog(QtWidgets.QDialog):
@@ -30,11 +40,14 @@ class LaufDialog(QtWidgets.QDialog):
     """Der Ordner des Laufs, den der Nutzer löschen will (nach der Rückfrage); sonst `None`. Der
     Dialog löscht nicht selbst: Er schließt sich, das Fenster löscht und öffnet ihn neu."""
 
+    umbenannt = False
+    """Ein Lauf hat einen neuen Namen; das Fenster übernimmt ihn in die Projektdatei."""
+
     def __init__(self, laeufe: list[LaufInfo], parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(uebersetze("Läufe"))
-        self.resize(640, 360)
-        self._laeufe = laeufe
+        self.resize(820, 360)
+        self._laeufe = list(laeufe)
 
         spalte = QtWidgets.QVBoxLayout(self)
         self.tabelle = QtWidgets.QTableWidget(len(laeufe), len(SPALTEN))
@@ -48,12 +61,16 @@ class LaufDialog(QtWidgets.QDialog):
         self.tabelle.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tabelle.horizontalHeader().setStretchLastSection(True)
         for zeile, lauf in enumerate(laeufe):
+            k = lies_kennzahlen(lauf.ordner)
+            leichter = k.leichter_prozent
             werte = (
-                f"lauf_{lauf.nummer:03d}",
+                _anzeigename(lauf),
                 f"{lauf.angelegt:%d.%m.%Y %H:%M}",
                 uebersetze(lauf.urteil or "ohne Urteil"),
-                uebersetze("ja") if lauf.hat_ergebnis else "-",
-                uebersetze("ja") if lauf.hat_bericht else "-",
+                "-" if k.masse_nachher_g is None else zahl(k.masse_nachher_g, 1, "g"),
+                "-" if leichter is None else f"{zahl(leichter, 0)} %",
+                "-" if k.auslastung is None else zahl(k.auslastung, 2),
+                "-" if k.verformung_mm is None else laenge_text(k.verformung_mm),
             )
             for spalte_nr, text in enumerate(werte):
                 self.tabelle.setItem(zeile, spalte_nr, QtWidgets.QTableWidgetItem(text))
@@ -67,6 +84,7 @@ class LaufDialog(QtWidgets.QDialog):
         self.knopf_ergebnis = QtWidgets.QPushButton(uebersetze("Ergebnis öffnen"))
         self.knopf_bericht = QtWidgets.QPushButton(uebersetze("Bericht öffnen"))
         self.knopf_step = QtWidgets.QPushButton(uebersetze("Als STEP exportieren ..."))
+        self.knopf_umbenennen = QtWidgets.QPushButton(uebersetze("Umbenennen ..."))
         self.knopf_ordner = QtWidgets.QPushButton(uebersetze("Ordner zeigen"))
         self.knopf_loeschen = QtWidgets.QPushButton(uebersetze("Lauf löschen ..."))
         schliessen = QtWidgets.QPushButton(uebersetze("Schließen"))
@@ -74,6 +92,7 @@ class LaufDialog(QtWidgets.QDialog):
             self.knopf_ergebnis,
             self.knopf_bericht,
             self.knopf_step,
+            self.knopf_umbenennen,
             self.knopf_ordner,
             self.knopf_loeschen,
         ):
@@ -85,6 +104,7 @@ class LaufDialog(QtWidgets.QDialog):
         self.knopf_ergebnis.clicked.connect(lambda: self._sende(self.ergebnis_oeffnen))
         self.knopf_bericht.clicked.connect(lambda: self._sende(self.bericht_oeffnen))
         self.knopf_step.clicked.connect(lambda: self._sende(self.step_exportieren))
+        self.knopf_umbenennen.clicked.connect(self._umbenennen)
         self.knopf_ordner.clicked.connect(self._ordner_zeigen)
         self.knopf_loeschen.clicked.connect(self._loeschen_fragen)
         schliessen.clicked.connect(self.accept)
@@ -107,6 +127,7 @@ class LaufDialog(QtWidgets.QDialog):
             and (lauf.ordner / "ergebnis_optimiert.stl").is_file()
             and (lauf.ordner / "export_info.json").is_file()
         )
+        self.knopf_umbenennen.setEnabled(lauf is not None)
         self.knopf_ordner.setEnabled(lauf is not None)
         self.knopf_loeschen.setEnabled(lauf is not None)
 
@@ -114,6 +135,30 @@ class LaufDialog(QtWidgets.QDialog):
         lauf = self.gewaehlt()
         if lauf is not None:
             signal.emit(lauf.ordner)
+
+    def _umbenennen(self) -> None:
+        """Fragt nach einem Namen; ein leerer nimmt ihn wieder weg."""
+        lauf = self.gewaehlt()
+        if lauf is None:
+            return
+        name, ja = QtWidgets.QInputDialog.getText(
+            self,
+            uebersetze("Lauf umbenennen"),
+            uebersetze("Name (leer: Datum und Uhrzeit)"),
+            QtWidgets.QLineEdit.EchoMode.Normal,
+            lauf.name,
+        )
+        if not ja:
+            return
+        try:
+            benenne_lauf(lauf.ordner, name)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Lauf umbenennen"), str(fehler))
+            return
+        self.umbenannt = True
+        zeile = self._laeufe.index(lauf)
+        self._laeufe[zeile] = replace(lauf, name=" ".join(name.split())[:LAUFNAME_LAENGE])
+        self.tabelle.item(zeile, 0).setText(_anzeigename(self._laeufe[zeile]))
 
     def _loeschen_fragen(self) -> None:
         """Fragt nach und meldet den Lauf zum Löschen; ohne "Ja" geschieht nichts."""

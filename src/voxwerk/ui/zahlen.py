@@ -23,6 +23,8 @@ eine Regel sind zwei zu viel.
 
 from __future__ import annotations
 
+import re
+
 WIE_SPRACHE = "wie die Sprache"
 KOMMA = ","
 PUNKT = "."
@@ -90,6 +92,23 @@ def zahl(wert: float, stellen: int = 2, einheit: str = "") -> str:
 def kurz(wert: float) -> str:
     """Eine Zahl so kurz wie nötig (wie `:g`), mit dem eingestellten Dezimalzeichen."""
     return f"{wert:g}".replace(".", dezimal())
+
+
+_IN_SAETZEN = re.compile(r"'[^']*'|(?<![\w.,])(\d+)\.(\d+)(?![\w]|\.\d)")
+
+
+def mit_trennzeichen(text: str) -> str:
+    """Setzt das eingestellte Dezimalzeichen in einen fertigen Satz des Rechenkerns.
+
+    Der Kern schreibt Zahlen mit Punkt; Sätze daraus sollen im Fenster nicht anders aussehen als
+    die Zahlen daneben. Namen in Anführungszeichen, Datumsangaben und Versionen bleiben.
+    """
+    if dezimal() == PUNKT:
+        return text
+    return _IN_SAETZEN.sub(
+        lambda m: m[0] if m[1] is None else f"{m[1]}{dezimal()}{m[2]}",
+        text,
+    )
 
 
 def listentrenner() -> str:

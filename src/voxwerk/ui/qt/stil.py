@@ -27,6 +27,7 @@ FARBEN = {
     "akzent_text": "#1b1d21",
     "warnung": "#e0a040",
     "fehler": "#e0605a",
+    "gut": "#7cc47f",
 }
 """Alle Farben der Oberfläche. Andere Module lesen sie hier, statt eigene Werte zu schreiben."""
 
@@ -63,16 +64,23 @@ def palette() -> QtGui.QPalette:
     return p
 
 
-def stylesheet(haken: str | None = None) -> str:
+def stylesheet(haken: str | None = None, pfeil: str | None = None) -> str:
     """Das Stylesheet: Knöpfe, Felder, Leisten und Gruppenköpfe im gemeinsamen Schema.
 
     Args:
         haken: Pfad zum Bild des Häkchens (`haken_bild`). Ohne Bild zeigt ein abgehakter Kasten
             nur die Akzentfarbe -- so war es bis 05.12.2026 immer (Audit Paket C, Punkt 1: Qt
             zeichnet den eigenen Haken nicht mehr, sobald der Hintergrund gesetzt ist).
+        pfeil: Pfad zum Pfeil der Auswahlfelder (`pfeil_bild`). Ohne ihn sieht ein Auswahlfeld aus
+            wie ein Textfeld: Qt zeichnet auch den Pfeil nicht mehr selbst.
     """
     f = FARBEN
     haken_regel = f'image: url("{haken}");' if haken else ""
+    pfeil_regel = (
+        f'QComboBox::down-arrow {{ image: url("{pfeil}"); width: 10px; height: 10px; }}'
+        if pfeil
+        else ""
+    )
     return f"""
 QLabel[rolle="hinweis"] {{ color: {f["gedaempft"]}; }}
 QLabel[rolle="warnung"] {{
@@ -115,7 +123,8 @@ QTextEdit:focus {{ border-color: {f["akzent"]}; }}
 QLineEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled {{
     color: {f["gedaempft"]}; background: {f["grund"]};
 }}
-QComboBox::drop-down {{ border: none; width: 18px; }}
+QComboBox::drop-down {{ border: none; width: 20px; }}
+{pfeil_regel}
 QComboBox QAbstractItemView {{
     background: {f["erhoben"]}; selection-background-color: {f["akzent"]};
     selection-color: {f["akzent_text"]};
@@ -172,6 +181,10 @@ QProgressBar {{
     color: {f["text"]}; text-align: center; min-height: 14px;
 }}
 QProgressBar::chunk {{ background: {f["akzent"]}; border-radius: 3px; }}
+QToolButton#warnknopf {{ color: {f["warnung"]}; font-weight: bold; border: none; }}
+QFrame#ergebniskarte {{
+    background: {f["feld"]}; border: 1px solid {f["rand"]}; border-radius: 6px;
+}}
 QMenu {{ padding: 4px 0; }}
 QMenu::item {{ padding: 5px 24px 5px 20px; }}
 QMenu::separator {{ height: 1px; background: {f["rand"]}; margin: 4px 8px; }}
@@ -214,21 +227,37 @@ def haken_bild(ordner: Path | None = None) -> str:
     Ein Stylesheet nimmt nur Dateien, keine Bilder im Speicher; das Häkchen entsteht deshalb beim
     Start im Ordner für Zwischendateien, in doppelter Auflösung (scharf bei 200 % Skalierung).
     """
+    return _linienbild(
+        ordner,
+        "voxwerk_haken_v1.png",
+        FARBEN["akzent_text"],
+        ((6.5, 14.5), (11.5, 19.5), (21.5, 8.5)),
+    )
+
+
+def pfeil_bild(ordner: Path | None = None) -> str:
+    """Zeichnet den Pfeil der Auswahlfelder, auf demselben Weg wie `haken_bild`."""
+    return _linienbild(
+        ordner, "voxwerk_pfeil_v1.png", FARBEN["text"], ((5.0, 9.5), (14.0, 18.5), (23.0, 9.5))
+    )
+
+
+def _linienbild(
+    ordner: Path | None, name: str, farbe: str, punkte: tuple[tuple[float, float], ...]
+) -> str:
     ordner = Path(tempfile.gettempdir()) if ordner is None else Path(ordner)
-    pfad = ordner / "voxwerk_haken_v1.png"
+    pfad = ordner / name
     if not pfad.exists():
         bild = QtGui.QImage(28, 28, QtGui.QImage.Format.Format_ARGB32)
         bild.fill(QtCore.Qt.GlobalColor.transparent)
         maler = QtGui.QPainter(bild)
         try:
             maler.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-            stift = QtGui.QPen(QtGui.QColor(FARBEN["akzent_text"]), 4.0)
+            stift = QtGui.QPen(QtGui.QColor(farbe), 4.0)
             stift.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
             stift.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
             maler.setPen(stift)
-            maler.drawPolyline(
-                [QtCore.QPointF(6.5, 14.5), QtCore.QPointF(11.5, 19.5), QtCore.QPointF(21.5, 8.5)]
-            )
+            maler.drawPolyline([QtCore.QPointF(x, y) for x, y in punkte])
         finally:
             maler.end()
         bild.save(str(pfad), "PNG")
@@ -240,10 +269,10 @@ def wende_an(app: QtWidgets.QApplication) -> None:
     app.setStyle("Fusion")
     app.setPalette(palette())
     try:
-        haken = haken_bild()
+        haken, pfeil = haken_bild(), pfeil_bild()
     except OSError:
-        haken = None  # ohne Schreibrecht im Temp-Ordner: Kasten in Akzentfarbe wie bisher
-    app.setStyleSheet(stylesheet(haken))
+        haken = pfeil = None  # ohne Schreibrecht im Temp-Ordner: Kasten in Akzentfarbe wie bisher
+    app.setStyleSheet(stylesheet(haken, pfeil))
 
 
 def festbreite(feld: QtWidgets.QWidget) -> None:

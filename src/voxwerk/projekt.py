@@ -769,9 +769,10 @@ def _schreibe_kurzbericht(
     kennung: str,
     sekunden: float,
 ) -> None:
-    """Die Kurzfassung des Berichts aus den Werten des Laufs (`report.kurzbericht`)."""
+    """Kurzfassung (`report.kurzbericht`) und Kennzahlen (`report.kennzahlen`) des Laufs."""
     from datetime import datetime
 
+    from voxwerk.report.kennzahlen import Kennzahlen, schreibe_kennzahlen
     from voxwerk.report.kurzbericht import (
         KURZBERICHT_HTML,
         Kurzangaben,
@@ -836,6 +837,17 @@ def _schreibe_kurzbericht(
         ),
         resonanz=nachweis.resonanz if am_netz else None,
         knicken=nachweis.knicken if am_netz else None,
+    )
+    schreibe_kennzahlen(
+        ziel,
+        Kennzahlen(
+            masse_vorher_g=angaben.masse_vorher_g,
+            masse_nachher_g=angaben.masse_nachher_g,
+            auslastung=auslastung,
+            auslastung_am_netz=am_netz,
+            verformung_mm=None if angaben.verformung is None else angaben.verformung.groesste_mm,
+            startinseln=inseln_fertig,
+        ),
     )
     (ziel / KURZBERICHT_HTML).write_text(
         als_kurz_html(baue_kurzbericht(angaben), BERICHT_HTML), encoding="utf-8"

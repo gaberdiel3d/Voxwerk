@@ -6,16 +6,21 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk.config import projektdatei as pdatei
+from voxwerk.report.kennzahlen import lies_kennzahlen
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui.bearbeiten import zonen_zu
-from voxwerk.ui.lasten import uebernimm, unterart_von, zeilen_aus
+from voxwerk.ui.lasten import ART_NAMEN, uebernimm, unterart_von, zeilen_aus
+from voxwerk.ui.laufanzeige import laufname
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.ergebniskarte import Ergebniskarte
 from voxwerk.ui.qt.lastendialog import richtungskaesten
 from voxwerk.ui.qt.markierdialog import TIPP_STARR
 from voxwerk.ui.sprache import uebersetze
@@ -41,6 +46,9 @@ ROLLE_ALLGEMEIN = QtCore.Qt.ItemDataRole.UserRole + 1
 
 BESCHLEUNIGUNG = "beschleunigung:"
 """Vorsatz in `ROLLE_ALLGEMEIN`: Beschleunigungen gibt es mehrere, dahinter steht ihr Name."""
+
+ROLLE_LAUF = QtCore.Qt.ItemDataRole.UserRole + 2
+"""Im Baum: der Ordner des Laufs als Text."""
 
 
 class Arbeitsoberflaeche(QtCore.QObject):
@@ -70,6 +78,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         for text in ("Vorbereiten", "Rechnen", "Ergebnis"):
             self.phasen.addTab(text)
         self.phasen.setExpanding(False)
+        self.phasen.setDrawBase(False)  # sonst zeichnet Qt Striche links und rechts der Reiter
         kopf.addWidget(self.phasen)
         kopf.addStretch()
         self.zustand = QtWidgets.QLabel()
@@ -95,6 +104,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.baum.addAction(loeschen)
         self.baum.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.ActionsContextMenu)
         self.baum.itemActivated.connect(self._eintrag_oeffnen)
+        self.baum.itemClicked.connect(self._lauf_angeklickt)
         self.baum.currentItemChanged.connect(self._auswahl)
 
         self.inspektor = QtWidgets.QWidget()
@@ -199,23 +209,24 @@ class Arbeitsoberflaeche(QtCore.QObject):
             if phase == 1:
                 gruppen = ("Optimierungsziel", "Auflösung", "Prüfungen", "Erweitert")
             else:
-                hinweis = QtWidgets.QLabel(
-                    "Wähle Original, Ergebnis oder Spannungen über der 3D-Ansicht. "
-                    "Der Bericht enthält die Kennzahlen und Prüfungen des gewählten Laufs."
-                )
-                hinweis.setWordWrap(True)
-                spalte.addWidget(hinweis)
+                self.karte = Ergebniskarte(self.f._masse_text)
+                spalte.addWidget(self.karte)
                 gruppen = ("Nachbearbeitung",)
                 for text, aktion in (
-                    ("Läufe ...", self.f._laeufe_aktion),
                     ("Ergebnis als STL exportieren ...", self.f._exportieren),
                     ("Ergebnis als STEP exportieren ...", self.f._step_exportieren),
+                    ("Läufe ...", self.f._laeufe_aktion),
                 ):
                     knopf = QtWidgets.QPushButton(text)
                     knopf.clicked.connect(aktion.trigger)
                     aktion.changed.connect(lambda a=aktion, b=knopf: b.setEnabled(a.isEnabled()))
                     knopf.setEnabled(aktion.isEnabled())
+                    if aktion is self.f._exportieren:
+                        knopf.setObjectName("hauptknopf")
                     spalte.addWidget(knopf)
+                self.bericht = QtWidgets.QPushButton("Bericht öffnen")
+                self.bericht.clicked.connect(self._bericht_oeffnen)
+                spalte.insertWidget(spalte.count() - 1, self.bericht)
             for titel in gruppen:
                 bereich = Klappbereich(titel, offen=titel != "Erweitert")
                 self.formulare[titel] = bereich.innen
@@ -225,7 +236,15 @@ class Arbeitsoberflaeche(QtCore.QObject):
         rechts.addWidget(self.seiten, 1)
         self.warnungen = self.f._warnfeld
         self.warnungen.hide()
-        rechts.addWidget(self.warnungen)
+        self.warnknopf = QtWidgets.QToolButton()
+        self.warnknopf.setObjectName("warnknopf")
+        self.warnknopf.setCheckable(True)
+        self.warnknopf.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.warnknopf.toggled.connect(lambda _an: self._zeige_meldungen())
+        self.hinweise = self.f._hinweisfeld
+        self.hinweise.hide()
+        for feld in (self.warnknopf, self.warnungen, self.hinweise):
+            rechts.addWidget(feld)
         self.fortschritt = self.f._balken
         rechts.addWidget(self.fortschritt)
         self.laufphase = QtWidgets.QLabel()
@@ -244,9 +263,6 @@ class Arbeitsoberflaeche(QtCore.QObject):
         rechts.addWidget(self.protokoll)
         layout.addWidget(self.teilung, 1)
         self.phasen.currentChanged.connect(self._phase)
-        self.bericht = QtWidgets.QPushButton("Bericht öffnen")
-        self.bericht.clicked.connect(self._bericht_oeffnen)
-        self.seiten.widget(2).widget().layout().insertWidget(1, self.bericht)
         # Die Regeln für Baum und Reiter stehen seit 05.12.2026 in `stil.py`; die Checkboxen
         # sehen hier aus wie überall (Audit Paket C, Punkte 1 und 3).
 
@@ -345,6 +361,22 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.analyse.setVisible(index == 1)
         self.start.setVisible(index == 1)
         self.anwenden.setVisible(index != 2)
+        self._zeige_meldungen()
+
+    def _zeige_meldungen(self) -> None:
+        """Warnungen als eine Zeile zum Aufklappen, Hinweise grau; im Reiter Ergebnis beides nicht:
+        Sie betreffen die nächste Rechnung, nicht das gezeigte Ergebnis."""
+        eingabe = self.phasen.currentIndex() != 2
+        text = bool(self.warnungen.text())
+        anzahl = self.f._zahl_warnungen
+        offen = self.warnknopf.isChecked()
+        self.warnknopf.setText(f"{anzahl} {uebersetze('Warnung' if anzahl == 1 else 'Warnungen')}")
+        self.warnknopf.setArrowType(
+            QtCore.Qt.ArrowType.DownArrow if offen else QtCore.Qt.ArrowType.RightArrow
+        )
+        self.warnknopf.setVisible(eingabe and text and anzahl > 0)
+        self.warnungen.setVisible(eingabe and text and (offen or anzahl == 0))
+        self.hinweise.setVisible(eingabe and bool(self.hinweise.text()))
 
     def aktualisiere(self) -> None:
         f = self.f
@@ -355,7 +387,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 else ("Aufbau aktuell" if f.aufbau is not None else "Bauteil vorbereiten")
             )
         )
-        self.warnungen.setVisible(bool(f._warnfeld.text()))
+        self._zeige_meldungen()
         self.laufphase.setVisible(not f._balken.isHidden())
         self.laufphase.setText(f._protokoll.document().lastBlock().text())
         if not f._balken.isHidden():
@@ -384,7 +416,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
     def _projektbaum(self) -> None:
         f = self.f
         k = f.aktuelle_konfiguration() if f.konfiguration is not None else None
-        signatur = (repr(k), f._ergebnisnetz, f._geaendert)
+        signatur = (repr(k), f._ergebnisnetz, f._geaendert, self._laufstand())
         if signatur == self._kennung:
             return
         self._kennung = signatur
@@ -435,15 +467,73 @@ class Arbeitsoberflaeche(QtCore.QObject):
             material = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Material")])
             QtWidgets.QTreeWidgetItem(material, [str(k.material.name)])
             material.setExpanded(True)
-        if f._ergebnisnetz is not None:
-            ergebnis = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Ergebnis")])
-            QtWidgets.QTreeWidgetItem(ergebnis, [f._ergebnisnetz.parent.name])
-            ergebnis.setExpanded(True)
+        self._laufgruppe()
+        self.karte.zeige(None if f._ergebnisnetz is None else f._ergebnisnetz.parent)
         if not wiedergefunden:
             self.eigenschaften.hide()
             self.eigenschaftrolle.hide()
             self._ausgewaehlt = None
         blockiert.unblock()
+
+    def _laufstand(self) -> tuple[object, int]:
+        """Ändert sich, sobald ein Laufordner dazukommt oder wegfällt (ein `stat` je Takt)."""
+        projekt = self.f._projektdatei
+        if projekt is None:
+            return None, 0
+        try:
+            return projekt, pdatei.ergebnisordner(projekt).stat().st_mtime_ns
+        except OSError:
+            return projekt, 0
+
+    def _laufgruppe(self) -> None:
+        """Alle Läufe des Projekts, der neueste oben, der gezeigte fett."""
+        f = self.f
+        gezeigt = None if f._ergebnisnetz is None else f._ergebnisnetz.parent
+        try:
+            laeufe = [] if f._projektdatei is None else pdatei.lies_laeufe(f._projektdatei)
+        except (OSError, ValueError):
+            laeufe = []  # beim Öffnen meldet das Fenster eine kaputte Datei selbst
+        if not laeufe and gezeigt is None:
+            return
+        gruppe = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Ergebnis")])
+        for lauf in reversed(laeufe):
+            text = laufname(lauf.name, lauf.angelegt, lies_kennzahlen(lauf.ordner))
+            eintrag = QtWidgets.QTreeWidgetItem(gruppe, [text])
+            eintrag.setToolTip(
+                0, f"{text}\n{lauf.ordner.name}, {uebersetze(lauf.urteil or 'ohne Urteil')}"
+            )
+            if not lauf.hat_ergebnis:
+                eintrag.setText(0, f"{text} · {uebersetze('ohne Ergebnis')}")
+                eintrag.setDisabled(True)
+                continue
+            eintrag.setData(0, ROLLE_LAUF, str(lauf.ordner))
+            if lauf.ordner == gezeigt:
+                schrift = eintrag.font(0)
+                schrift.setBold(True)
+                eintrag.setFont(0, schrift)
+        if not laeufe:  # eine Konfiguration ohne Projektdatei hat nur das gezeigte Ergebnis
+            QtWidgets.QTreeWidgetItem(gruppe, [gezeigt.name])
+        gruppe.setExpanded(True)
+
+    def laeufe_neu_zeigen(self) -> None:
+        """Nach einem neuen Namen: Er ändert nichts, woran die Übersicht es merken könnte."""
+        self._kennung = None
+        self.aktualisiere()
+
+    def _lauf_angeklickt(self, eintrag: QtWidgets.QTreeWidgetItem, _spalte: int = 0) -> None:
+        """Zeigt den Lauf; nicht während einer Rechnung (wie der Knopf „Läufe ...“)."""
+        ordner = eintrag.data(0, ROLLE_LAUF)
+        if ordner is None or not self.f._laeufe_aktion.isEnabled():
+            return
+        ziel = Path(ordner)
+        self.phasen.setCurrentIndex(2)
+        if self.f._ergebnisnetz is not None and self.f._ergebnisnetz.parent == ziel:
+            # Schon geladen (auch beim Doppelklick): nur zurück zur Ansicht des Ergebnisses.
+            wahl = self.f._ansichtswahl
+            wahl.setCurrentIndex(max(0, wahl.findData("Ergebnis")))
+            return
+        # Erst nach dem Klick: Das Zeigen baut den Baum neu auf, samt diesem Eintrag.
+        QtCore.QTimer.singleShot(0, lambda: self.f._zeige_ergebnis(ziel))
 
     def _auswahl(
         self,
@@ -456,7 +546,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             return
         zeile = eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole)
         if zeile is not None:
-            self.details.setText(uebersetze(zeile.art) + " · " + zeile.name)
+            self.details.setText(uebersetze(ART_NAMEN[zeile.art]) + " · " + zeile.name)
             self.details.setToolTip(uebersetze(zeile.beschreibung))
             self._ausgewaehlt = (zeile.art, zeile.name)
             self._editor_kennung = self._eintrag_stand(self._ausgewaehlt)
@@ -584,6 +674,9 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.aktualisiere()
 
     def _eintrag_oeffnen(self, eintrag: QtWidgets.QTreeWidgetItem, spalte: int) -> None:
+        if eintrag.data(0, ROLLE_LAUF) is not None:
+            self._lauf_angeklickt(eintrag)
+            return
         allgemein = eintrag.data(0, ROLLE_ALLGEMEIN)
         if allgemein is not None:
             # Erst nach dem Klick: Der Dialog baut den Baum neu auf, samt diesem Eintrag.

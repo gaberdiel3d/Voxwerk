@@ -28,6 +28,7 @@ from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
 from voxwerk.ui.lasten import (
+    ART_NAMEN,
     OFFSET_BEDEUTUNG,
     Zeile,
     bohrungsachsen,
@@ -177,6 +178,7 @@ class LastenDialog(QtWidgets.QDialog):
         anordnung.addWidget(kopf)
         kopf.hide()
         self.kategorien = QtWidgets.QTabBar()
+        self.kategorien.setDrawBase(False)
         self._kategorien = (None, "lager", "kraft", "feder", "geschuetzt", "symmetrie")
         for name in ("Alle", "Lager", "Kräfte", "Federlager", "Geschützte Bereiche", "Symmetrie"):
             self.kategorien.addTab(uebersetze(name))
@@ -323,7 +325,7 @@ class LastenDialog(QtWidgets.QDialog):
         self._auswahl_geaendert()
 
     def _fuelle_zeile(self, nummer: int, zeile: Zeile) -> None:
-        art = QtWidgets.QTableWidgetItem(uebersetze(zeile.art))
+        art = QtWidgets.QTableWidgetItem(uebersetze(ART_NAMEN[zeile.art]))
         art.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, 0, art)
         self.tabelle.setItem(nummer, 1, QtWidgets.QTableWidgetItem(zeile.name))

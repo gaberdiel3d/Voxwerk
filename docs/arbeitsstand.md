@@ -14669,3 +14669,25 @@ Druckbett als Hindernis (gefunden 23.12.2026), am U-Halter bleiben deshalb vermu
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** `zeichne_kern` stimmt in allen vier Runden des Fontblocks Zelle für Zelle mit dem Versuchsskript überein. 10 neue Tests; betroffene Testdateien: 624 bestanden.
 Volle Suite nicht gelaufen. ruff check und format sauber.
+
+### Oberfläche: klare Fehler, Reiter Ergebnis, Läufe, Warnungen (27.12.2026)
+
+Punkte 1 bis 3 der Vorschlagsliste nach der Durchsicht der Oberfläche; Punkte 4 bis 7 (leerer Start, Befehlsleiste, linke Spalte, Farben und Namen) und
+die Erklärung der Lager-Haken stehen aus.
+
+**1. Analyse.** *Geändert:* Auswahlfelder haben einen Pfeil; keine Striche mehr neben den Reitern; die Statuszeile zählt Lastfälle statt Pfeile und nennt auch
+beim Ergebnis die geschützten Elemente (vorher 0); Dezimalkomma in Warnungen und Gründen (`zahlen.mit_trennzeichen`, nur an der Anzeige); „Geschützt“, „Kraft“, „Lager“ statt der
+Schlüssel; Gruppennamen der Leiste in Grundschrift; „OK“ statt „in Ordnung“. Der Reiter Ergebnis beginnt mit Urteil, Grund und Werten (`ui/qt/ergebniskarte.py`).
+Alle Läufe stehen in der Projektübersicht, ein Klick zeigt sie; die Liste der Läufe vergleicht Masse, Auslastung und Verformung und benennt um. Warnungen
+sind eine Zeile zum Aufklappen, der Satz zur einzigen Bettfläche ist ein grauer Hinweis, ein Eingabefehler bleibt offen stehen.
+*Geprüft am Fontblock* (sechs Läufe, 1280 x 720 und 1600 x 950, deutsch und englisch): Mausklick und Doppelklick auf einen alten Lauf laden ihn einmal.
+*Neue Dateien im Lauf:* `kennzahlen.json`, `name.txt`; beide wandern mit in die `.sopt`. Läufe von vorher lesen die Werte aus den Tabellen in `bericht.html`;
+was dort fehlt (Startinseln, bei alten Läufen auch die Verformung), hat keine Zeile. Das Datum eines Laufs kommt jetzt von `status.json`: Die Zeit des Ordners
+sprang mit jedem Export.
+*Angenommen:* dass Zeit, Masse und Ersparnis als Name eines Laufs reichen; am Fontblock unterscheiden sich die sechs Läufe nur in der Zeit.
+*Frühere Befunde, die nicht mehr gelten:* keine; gerechnet wird unverändert.
+**2. Aufräumen.** Der Urtext im Warnfeld als Qt-Eigenschaft ist weg (der allgemeine Übersetzer überschrieb ihn); das Fenster merkt sich die Meldungen selbst.
+Alter Hinweistext im Reiter Ergebnis samt Übersetzung entfernt, ebenso die Ja/Nein-Spalten der Läufeliste (die Knöpfe sagen dasselbe).
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neu `test_kennzahlen.py` und `test_ui_ergebnis.py`. Betroffene Testdateien (65, darunter alle Fenstertests): 1567 bestanden. Volle Suite nicht gelaufen.
+ruff check und format sauber. Handtest des Nutzers bestanden (27.12.2026).

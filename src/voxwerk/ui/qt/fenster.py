@@ -36,6 +36,7 @@ import math
 import re
 import shutil
 import weakref
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -51,6 +52,7 @@ from voxwerk.config.lesen import (
     MODELLLAGE,
     GeschuetztAngabe,
     auswahlen_von,
+    bettflaechenhinweis,
     eigene_profile,
     lies_konfiguration,
     profilquellen,
@@ -356,10 +358,6 @@ def _mit_beschriftung(zeichnen):
     return umhuellt
 
 
-_URTEXT_WARNFELD = "voxwerk_urtext"
-"""Der deutsche Text im Warnfeld, damit ein Sprachwechsel ihn neu übersetzen kann."""
-
-
 class Hauptfenster(QtWidgets.QMainWindow):
     """Dialog links, Modellansicht rechts."""
 
@@ -504,9 +502,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._arbeitsoberflaeche.beschrifte_neu()
 
     def _uebersetze_meldungen(self) -> None:
-        """Statuszeile und Warnfeld zeigen jeden Text in der eingestellten Sprache.
+        """Die Statuszeile zeigt jeden Text in der eingestellten Sprache.
 
-        Dorthin gehen Sätze mit Werten (vorgemerkte Markierungen, Warnungen des Aufbaus), die an
+        Dorthin gehen Sätze mit Werten (etwa vorgemerkte Markierungen), die an
         über hundert Stellen entstehen. Übersetzt wird hier an der Anzeige, nicht an jeder Stelle
         (`uebersetze` erkennt die Sätze an ihren Vorlagen, Nutzer 27.11.2026: alles auf Englisch).
         """
@@ -518,13 +516,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             type(leiste).showMessage(leiste, uebersetze(text), dauer)
 
         leiste.showMessage = zeige_uebersetzt  # type: ignore[method-assign]
-        feld = self._warnfeld
-
-        def setze_uebersetzt(text: str) -> None:
-            feld.setProperty(_URTEXT_WARNFELD, text)  # für den nächsten Sprachwechsel
-            type(feld).setText(feld, uebersetze(text))
-
-        feld.setText = setze_uebersetzt  # type: ignore[method-assign]
 
     @property
     def _veraltet(self) -> bool:
@@ -658,6 +649,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._warnfeld = QtWidgets.QLabel("")
         self._warnfeld.setWordWrap(True)
         self._warnfeld.setProperty("rolle", "warnung")
+        self._hinweisfeld = QtWidgets.QLabel("")
+        self._hinweisfeld.setWordWrap(True)
+        self._hinweisfeld.setProperty("rolle", "hinweis")
+        self._zahl_warnungen = 0
+        self._meldungen: tuple[Sequence[str], Sequence[str], bool] = ((), (), False)
         self._balken = QtWidgets.QProgressBar()
         self._balken.hide()
         self._baue_knoepfe()
@@ -1906,9 +1902,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.konfiguration is not None:
             self._bauteil_beschriften()
             self._profilliste_filtern()
-        urtext = self._warnfeld.property(_URTEXT_WARNFELD)
-        if urtext:
-            self._warnfeld.setText(str(urtext))
+        self._setze_warnungen(*self._meldungen)
         # Zeilen aus Zahlen, die der Uebersetzer nicht zurückführen kann (Audit 3.3).
         self._zeige_feldglaettung()
         self._zeige_glaettungshinweis()
@@ -2045,7 +2039,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aenderung()  # ein neuer Entwurf ist noch nirgends gespeichert
         self._zeige_was_fehlt()
         if entwurf.warnungen:  # etwa: der Startwert der Voxelkante ist wegen des Speichers gröber
-            self._warnfeld.setText("\n\n".join(entwurf.warnungen))
+            self._setze_warnungen(entwurf.warnungen)
 
     def _baue_oder_zeige(self) -> None:
         """Nach dem Laden: bauen, wenn eine Bauteillage feststeht, sonst nur das Bauteil zeigen.
@@ -3546,12 +3540,25 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 else self._drucker_vorgaben()
             )
         except ValueError as fehler:
-            self._warnfeld.setText(str(fehler))
+            self._setze_warnungen([str(fehler)], fehler=True)
             return
-        hinweise = vorgabenwarnungen(
-            drucker, self._voxel.value() / SCHIEBER_JE_MM, self.konfiguration.bettflaechen
-        )
-        self._warnfeld.setText("\n\n".join(hinweise))
+        bettflaechen = self.konfiguration.bettflaechen
+        bett = bettflaechenhinweis(bettflaechen)
+        alle = vorgabenwarnungen(drucker, voxel, bettflaechen)
+        self._setze_warnungen([w for w in alle if w != bett], [w for w in alle if w == bett])
+
+    def _setze_warnungen(
+        self, warnungen: Sequence[str], hinweise: Sequence[str] = (), fehler: bool = False
+    ) -> None:
+        """Warnungen und graue Hinweise setzen; ein Eingabefehler zählt nicht als Warnung.
+
+        `_zahl_warnungen` 0 mit Text im Warnfeld heißt: Der Text steht offen da, statt hinter der
+        Zeile „1 Warnung“ (`Arbeitsoberflaeche.aktualisiere`).
+        """
+        self._meldungen = (warnungen, hinweise, fehler)  # deutsch, für den nächsten Sprachwechsel
+        for feld, saetze in ((self._warnfeld, warnungen), (self._hinweisfeld, hinweise)):
+            feld.setText("\n\n".join(zahlen.mit_trennzeichen(uebersetze(s)) for s in saetze))
+        self._zahl_warnungen = 0 if fehler else len(warnungen)
 
     # ----------------------------------------------------------------- #
     # Tun
@@ -3859,9 +3866,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         g = self.aufbau.aufgabe.gitter
         z = getattr(self, "gezeigt", {})
+        abweichung = 100.0 * self.aufbau.volumenabweichung
         self.statusBar().showMessage(
             f"{g.nelx} x {g.nely} x {g.nelz} = {g.nel} {uebersetze('Elemente')}, "
-            f"{uebersetze('Voxelvolumen')} {self.aufbau.volumenabweichung:+.2%} "
+            f"{uebersetze('Voxelvolumen')} "
+            f"{'+' if abweichung >= 0 else ''}{zahlen.zahl(abweichung, 2)} % "
             f"{uebersetze('gegen das CAD-Volumen')}  |  "
             f"{z.get('geschuetzt', 0)} {uebersetze('geschützte Elemente')}, "
             f"{z.get('lager', 0)} {uebersetze('gelagerte Knoten')}, "
@@ -6046,6 +6055,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             dialog.step_exportieren.connect(self._step_exportieren_aus)
             dialog.exec()
+            if dialog.umbenannt:
+                self._laufnamen_sichern()
             geloescht = dialog.zu_loeschen
             if geloescht is None:
                 return
@@ -6060,6 +6071,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._ergebnis_vergessen()  # das Ergebnis dieses Laufs steht nicht mehr da
                 self._zeige_modell()
             self.statusBar().showMessage(f"{uebersetze('Gelöscht')}: {geloescht.name}", 6000)
+
+    def _laufnamen_sichern(self) -> None:
+        """Neue Namen in die Projektdatei übernehmen und in der Übersicht zeigen."""
+        self._arbeitsoberflaeche.laeufe_neu_zeigen()
+        try:
+            pdatei.uebernimm_laeufe(self._projektdatei)
+        except (OSError, ValueError) as fehler:
+            self._protokolliere(
+                f"Der Name ließ sich nicht in die Projektdatei übernehmen: {fehler}. "
+                "Er kommt beim nächsten Speichern hinein."
+            )
 
     def _archiv_exportieren(self) -> None:
         """Projekt (und auf Wunsch die Ergebnisse) in ein ZIP zum Weitergeben packen."""

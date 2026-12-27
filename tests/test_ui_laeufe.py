@@ -271,6 +271,8 @@ class TestLoeschenImFenster:
         folge = list(loesche)
 
         class Attrappe:
+            umbenannt = False
+
             def __init__(self, laeufe, eltern=None):
                 gesehen.append([x.nummer for x in laeufe])
                 self.zu_loeschen = folge.pop(0) if folge else None

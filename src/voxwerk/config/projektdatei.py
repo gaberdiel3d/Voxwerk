@@ -958,6 +958,38 @@ class LaufInfo:
     angelegt: datetime.datetime
     hat_ergebnis: bool
     hat_bericht: bool
+    name: str = ""
+    """Der Name, den der Nutzer dem Lauf gegeben hat (`benenne_lauf`); leer ohne eigenen Namen."""
+
+
+LAUFNAME_TXT = "name.txt"
+LAUFNAME_LAENGE = 60
+
+
+def benenne_lauf(ordner: Path | str, name: str) -> None:
+    """Gibt einem Lauf einen Namen; ein leerer Name nimmt ihn wieder weg.
+
+    Der Ordner behält seine Nummer. Die Datei bleibt auch ohne Namen stehen (leer): Eine gelöschte
+    käme beim nächsten Öffnen aus der Projektdatei zurück (`_entpacke_laeufe`).
+
+    Raises:
+        ValueError: wenn es den Laufordner nicht gibt.
+    """
+    ziel = Path(ordner)
+    if not ziel.is_dir():
+        raise ValueError(f"Den Laufordner '{ziel}' gibt es nicht.")
+    (ziel / LAUFNAME_TXT).write_text(_laufname(name), encoding="utf-8")
+
+
+def _laufname(roh: str) -> str:
+    return " ".join(roh.split())[:LAUFNAME_LAENGE]
+
+
+def _lies_laufname(ordner: Path) -> str:
+    try:
+        return _laufname((ordner / LAUFNAME_TXT).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return ""
 
 
 def lies_laeufe(projekt: Path | str) -> list[LaufInfo]:
@@ -984,9 +1016,13 @@ def lies_laeufe(projekt: Path | str) -> list[LaufInfo]:
                 nummer=nummer,
                 ordner=ordner,
                 urteil=urteil,
-                angelegt=datetime.datetime.fromtimestamp(ordner.stat().st_mtime),
+                angelegt=datetime.datetime.fromtimestamp(
+                    # Nicht der Ordner: Seine Zeit springt mit jedem Export und jedem Umbenennen.
+                    (status if status.is_file() else ordner).stat().st_mtime
+                ),
                 hat_ergebnis=(ordner / "ergebnis.stl").is_file(),
                 hat_bericht=(ordner / "bericht.html").is_file(),
+                name=_lies_laufname(ordner),
             )
         )
     return laeufe

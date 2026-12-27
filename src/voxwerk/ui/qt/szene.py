@@ -1427,7 +1427,8 @@ def zeichne(
         gezeigt["federn"] = int(gefedert.size)
 
     kraftlinien = _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
-    gezeigt["lastfaelle"] = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=not kraftlinien)
+    _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=not kraftlinien)
+    gezeigt["lastfaelle"] = anzahl_lastfaelle(aufgabe)
 
     gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
     gezeigt["bettflaechen"] = _zeichne_bettflaechen(
@@ -1487,12 +1488,22 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     umrisse = umrisse or {}
     _zeichne_umrisse(ansicht, umrisse.get("lager"), FARBE_LAGER, "lagerumriss")
     _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
-    lastfaelle = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=False)
+    _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=False)
 
     ansicht.add_axes(color=FARBE_ACHSEN)
     ansicht.view_isometric()
     ansicht.reset_camera()
-    return {"dreiecke": int(len(netz.faces)), "lager": int(gelagert.size), "lastfaelle": lastfaelle}
+    return {
+        "dreiecke": int(len(netz.faces)),
+        "geschuetzt": int(np.count_nonzero(aufgabe.zonen.fest)),
+        "lager": int(gelagert.size),
+        "lastfaelle": anzahl_lastfaelle(aufgabe),
+    }
+
+
+def anzahl_lastfaelle(aufgabe) -> int:
+    """Die Lastfälle, wie der Nutzer sie nummeriert: ohne die Gegenrichtung als eigenen Fall."""
+    return len({f.nummer for f in aufgabe.lastfaelle if f.gegen_zu is None})
 
 
 def _gelagerte_knoten(aufgabe) -> np.ndarray:

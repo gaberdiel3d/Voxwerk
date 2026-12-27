@@ -30,6 +30,7 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 
 from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.report.kennzahlen import KENNZAHLEN_JSON, lies_kennzahlen  # noqa: E402
 from voxwerk.urteil import (  # noqa: E402
     RUECKGABE_BEANSTANDET,
     RUECKGABE_UNVOLLSTAENDIG,
@@ -122,6 +123,10 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         # Dateien und Bericht sind da -- das ist das Versprechen.
         assert (ziel / "bericht.html").is_file()
         assert (ziel / "ergebnis.stl").is_file()
+        # Die Kennzahlen für den Reiter Ergebnis: die Masse ist da, die Auslastung ehrlich leer.
+        kennzahlen = lies_kennzahlen(ziel)
+        assert (ziel / KENNZAHLEN_JSON).is_file()
+        assert 0.0 < kennzahlen.masse_nachher_g < kennzahlen.masse_vorher_g
         # **Aber nicht mehr "alles in Ordnung".** Bis zum 24.10.2026 stand
         # hier `code == 0`, und das hiess beides zugleich: "der Lauf ist
         # nicht weggeworfen" und "es ist nichts zu beanstanden". Seit es

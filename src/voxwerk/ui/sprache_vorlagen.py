@@ -2890,6 +2890,10 @@ VORLAGEN: dict[str, str] = {
         "check delivered no value. {1}"
     ),
     "Auslastung {0} über der Grenze 1,0": "utilisation {0} above the limit 1.0",
+    # Wortlaut bis 02.12.2026: Alte Läufe tragen ihn in `status.json`.
+    "{0}% der geschnittenen Fläche ist zu dünn ({1} Stellen)": (
+        "{0}% of the cut area is too thin ({1} places)"
+    ),
     "{0} Stellen, zusammen {1} mm2 zu dünn": "{0} places, {1} mm2 in total too thin",
     (
         "Auslastung {0} über der Grenze 1,0. Die Auswertevorschrift am Netz ist "

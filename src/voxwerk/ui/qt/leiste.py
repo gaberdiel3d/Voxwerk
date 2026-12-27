@@ -861,9 +861,6 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
         # Sie ordnet, ohne sich vorzudraengen.
         schild = QtWidgets.QLabel(uebersetze(gruppe.name))
         schild.setAlignment(QtCore.Qt.AlignmentFlag.AlignHCenter)
-        schrift = schild.font()
-        schrift.setPointSizeF(max(6.0, schrift.pointSizeF() - 2.0))
-        schild.setFont(schrift)
         schild.setProperty("rolle", "hinweis")
         spalte.addWidget(schild)
         return spalte
