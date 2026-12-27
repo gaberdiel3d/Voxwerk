@@ -372,14 +372,39 @@ class TestMehrereStellen:
         f.konfiguration = f.aktuelle_konfiguration()
         f._neue.clear()
 
-    def test_der_offset_ist_bei_mehreren_zonen_nicht_im_fenster_aenderbar(
-        self, mit_bauteil, monkeypatch
-    ):
+    def test_der_offset_gilt_fuer_alle_zonen(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         self._zwei(f, monkeypatch)
         assert [z.name for z in f.konfiguration.geschuetzt] == ["paar_zone1", "paar_zone2"]
+        vorher = [z.auswahl.werte["mittelpunkt_mm"] for z in f.konfiguration.geschuetzt]
+        _Bearbeiten.antwort = {"offset": 3.0}
         _klicke(f, monkeypatch, OBEN)
-        assert not _Bearbeiten.gesehen[0]["vorbelegung"].offset_aenderbar
+        vor = _Bearbeiten.gesehen[0]["vorbelegung"]
+        assert vor.offset_aenderbar and vor.offset_mm == pytest.approx(1.5)
+        for zone, mitte in zip(f.konfiguration.geschuetzt, vorher, strict=True):
+            assert zone.auswahl.werte["kanten_mm"][2] == pytest.approx(6.0)
+            np.testing.assert_allclose(zone.auswahl.werte["mittelpunkt_mm"], mitte, atol=1e-6)
+
+    def test_verschiedene_zonen_sperren_den_offset(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        self._zwei(f, monkeypatch)
+        _Bearbeiten.antwort = {"offset": 4.0}
+        f._bearbeite_aus_liste("geschuetzt", "paar_zone2")  # einzeln geht es
+        dicken = [z.auswahl.werte["kanten_mm"][2] for z in f.konfiguration.geschuetzt]
+        assert dicken == pytest.approx([3.0, 8.0])
+        _Bearbeiten.antwort = {}
+        _klicke(f, monkeypatch, OBEN)
+        assert not _Bearbeiten.gesehen[-1]["vorbelegung"].offset_aenderbar
+
+    def test_ohne_zonen_legt_ein_offset_je_stelle_eine_an(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        self._zwei(f, monkeypatch)
+        _Bearbeiten.antwort = {"offset": 0.0}
+        f._bearbeite_aus_liste("kraft", "paar")
+        assert f.konfiguration.geschuetzt == ()
+        _Bearbeiten.antwort = {"offset": 2.0}
+        f._bearbeite_aus_liste("kraft", "paar")
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["paar_zone1", "paar_zone2"]
 
     def test_umbenennen_nimmt_alle_zonen_mit(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
@@ -397,6 +422,69 @@ class TestMehrereStellen:
         _klicke(f, monkeypatch, OBEN)
         (kraft,) = f.konfiguration.kraefte
         assert np.allclose(kraft.kraft_N, [0.0, 0.0, -40.0]) and len(kraft.auswahlen) == 2
+
+
+class TestAusDerListe:
+    """Nutzer, 27.12.2026: Ein Klick in der Projektübersicht öffnet das Fenster vom Festlegen."""
+
+    @pytest.mark.parametrize("seite", ["beidseitig", "ins Bauteil", "nach außen"])
+    def test_dieselben_werte_wie_beim_klick_am_bauteil(self, mit_bauteil, monkeypatch, seite):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        _Bearbeiten.antwort = {"seite": seite}
+        _klicke(f, monkeypatch, OBEN)
+        _Bearbeiten.antwort = {}
+        _klicke(f, monkeypatch, OBEN)
+        f._bearbeite_aus_liste("kraft", "last")
+        f._bearbeite_aus_liste("geschuetzt", "last_zone")
+        _, klick, liste, zone = _Bearbeiten.gesehen
+        assert liste["vorbelegung"] == klick["vorbelegung"]
+        assert klick["vorbelegung"].seite == seite and liste["fund"] is not None
+        assert (zone["vorbelegung"].offset_mm, zone["vorbelegung"].seite) == (
+            pytest.approx(2.0),
+            seite,
+        )
+
+    def test_aendern_und_abbrechen(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        _Bearbeiten.abbrechen = True
+        vorher = f.konfiguration
+        f._bearbeite_aus_liste("kraft", "last")
+        assert f.konfiguration is vorher
+        _Bearbeiten.abbrechen, _Bearbeiten.antwort = False, {"betrag": 40.0, "lastfall": 1}
+        f._bearbeite_aus_liste("kraft", "last")
+        assert np.allclose(f.konfiguration.kraefte[0].kraft_N, [0.0, 0.0, -40.0])
+        assert f._geaendert and f._veraltet
+
+    def test_ein_offener_markiermodus_geht_aus(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        f._markiermodus_lager()
+        f._bearbeite_aus_liste("kraft", "last")
+        assert f._markierung == "aus" and len(_Bearbeiten.gesehen) == 1
+
+    def test_solange_ein_fenster_offen_ist_kommt_kein_zweites(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        f._markierbild = object()
+        try:
+            f._bearbeite_aus_liste("kraft", "last")
+        finally:
+            f._markierbild = None
+        assert _Bearbeiten.gesehen == []
+
+    def test_das_zusaetzliche_moment_einer_kraft(self, mit_bauteil, monkeypatch):
+        from dataclasses import replace
+
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        kraft = replace(f.konfiguration.kraefte[0], moment_Nmm=np.array([1.0, 2.0, 3.0]))
+        f.konfiguration = replace(f.konfiguration, kraefte=(kraft,))
+        _Bearbeiten.antwort = {"werte": (1.0, 5.0, 3.0)}
+        f._bearbeite_aus_liste("kraft", "last")
+        assert _Bearbeiten.gesehen[0]["vorbelegung"].werte == (1.0, 2.0, 3.0)
+        np.testing.assert_allclose(f.konfiguration.kraefte[0].moment_Nmm, [1.0, 5.0, 3.0])
 
 
 class TestMehrereTreffer:
@@ -552,7 +640,14 @@ class TestDerEchteDialog:
         from voxwerk.ui.qt.markierdialog import MarkierDialog
 
         d = MarkierDialog("kraft", "last", None, vorbelegung=self._vor(offset_aenderbar=False))
-        assert not d._offset.isEnabled()
+        assert not d._offset.isEnabled() and "einzeln" in d._offset.toolTip()
+
+    def test_eine_kraft_mit_moment_zeigt_auch_das_moment(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog("kraft", "last", None, vorbelegung=self._vor(werte=(1.0, 2.0, 3.0)))
+        np.testing.assert_allclose(d.moment_Nmm(), [1.0, 2.0, 3.0])
+        assert MarkierDialog("kraft", "last", None, vorbelegung=self._vor()).moment_Nmm() is None
 
     def test_das_fenster_sagt_dass_es_bearbeitet(self, anwendung):
         from voxwerk.ui.qt.markierdialog import MarkierDialog

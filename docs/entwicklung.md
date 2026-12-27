@@ -269,14 +269,12 @@ python -m voxwerk oberflaeche
 ```
 
 Links stehen die zum Arbeitsbereich passenden Einstellungen, in der Mitte das
-Modell und rechts die Projektübersicht mit den Eigenschaften der ausgewählten
-Definition.
+Modell und rechts die Projektübersicht mit allen Definitionen und Läufen.
 **Vorbereiten**, **Rechnen** und **Ergebnis** wechseln die Einstellungen und Befehle
-gemeinsam. Ein Klick oder Doppelklick auf ein Lager, eine Kraft oder einen Bereich
-zeigt rechts die direkt bearbeitbaren Eigenschaften. Dazu gehören Name,
-Lagerrichtungen, Kraftkomponenten, Lastfall, Druck, Torsion, Momente,
-Federsteifigkeiten und verfügbare Offsets. „Eigenschaften übernehmen“ wendet die
-Änderungen an. Rechts öffnet „Alle Definitionen bearbeiten …“ die Gesamtliste.
+gemeinsam. Ein Klick auf ein Lager, eine Last oder einen Bereich in der
+Projektübersicht öffnet dasselbe Fenster wie beim Festlegen, mit allen Werten und
+der Vorschau im Bild. Mit Strg oder Umschalt wählt ein Klick nur aus.
+Rechts öffnet „Alle Definitionen bearbeiten …“ die Gesamtliste.
 Das Protokoll lässt sich einblenden.
 Ausgewählte Definitionen lassen sich in der Projektübersicht mit **Entf** oder per
 Rechtsklick löschen. Bei Lagern und Kräften werden ihre automatisch zugeordneten

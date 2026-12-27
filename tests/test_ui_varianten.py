@@ -73,26 +73,6 @@ def test_projektbaum_zeigt_aktuelle_definitionen(fenster):
     v.aktualisiere()
     assert v.baum.topLevelItem(0).childCount() == len(k.lager)
     assert v.baum.topLevelItem(1).childCount() == len(k.kraefte)
-    v.baum.setCurrentItem(v.baum.topLevelItem(0).child(0))
-    assert k.lager[0].name in v.details.text()
-
-
-def test_eigenschaften_aendern_kraft_ueber_bestehende_validierung(fenster):
-    from pathlib import Path
-
-    from voxwerk.config.lesen import lies_konfiguration
-
-    k = lies_konfiguration(Path(__file__).resolve().parents[1] / "examples/test1_kragarm.yaml")
-    fenster.konfiguration = k
-    fenster._fuelle_felder()
-    v = fenster._arbeitsoberflaeche
-    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
-    v.komponenten[0].setze_intern(12.0)
-    v._eigenschaften_uebernehmen()
-    assert fenster.konfiguration.kraefte[0].kraft_N[0] == 12.0
-    assert repr(fenster.konfiguration.kraefte[0].auswahl) == repr(k.kraefte[0].auswahl)
-    assert fenster._veraltet
-    assert fenster.aktuelle_konfiguration().kraefte[0].kraft_N[0] == 12.0
 
 
 def test_sprachwechsel_der_arbeitsoberflaeche(fenster):
@@ -259,54 +239,6 @@ def test_projektuebersicht_steht_rechts(fenster):
     assert v.definitionen.isAncestorOf(fenster._knopf_lasten)
 
 
-def test_lager_direkt_bearbeiten_oeffnet_keine_liste(fenster, monkeypatch):
-    from pathlib import Path
-
-    from voxwerk.config.lesen import lies_konfiguration
-
-    k = lies_konfiguration(Path(__file__).resolve().parents[1] / "examples/test1_kragarm.yaml")
-    fenster.konfiguration = k
-    fenster._fuelle_felder()
-    v = fenster._arbeitsoberflaeche
-
-    def keine_liste():
-        pytest.fail("Direktbearbeitung darf den Listendialog nicht öffnen.")
-
-    monkeypatch.setattr(fenster, "_lasten_bearbeiten", keine_liste)
-    item = v.baum.topLevelItem(0).child(0)
-    v.baum.setCurrentItem(item)
-    v._eintrag_oeffnen(item, 0)
-    assert v.definitionen.isAncestorOf(v.eigenschaften)
-    assert not v.inspektor.isAncestorOf(v.eigenschaften)
-    v.lagerwahl.kaesten["z"].setChecked(False)
-    v._eigenschaften_uebernehmen()
-    assert fenster.konfiguration.lager[0].richtungen == ("x", "y")
-
-
-def test_direktbearbeitung_erhaelt_momente_und_erlaubt_mehrfaches_uebernehmen(fenster):
-    from dataclasses import replace
-    from pathlib import Path
-
-    import numpy as np
-
-    from voxwerk.config.lesen import lies_konfiguration
-
-    k = lies_konfiguration(Path(__file__).resolve().parents[1] / "examples/test1_kragarm.yaml")
-    kraft = replace(k.kraefte[0], moment_Nmm=np.array([1.0, 2.0, 3.0]))
-    fenster.konfiguration = replace(k, kraefte=(kraft,))
-    fenster._fuelle_felder()
-    v = fenster._arbeitsoberflaeche
-    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
-    v.komponenten[0].setze_intern(12)
-    v._eigenschaften_uebernehmen()
-    np.testing.assert_array_equal(fenster.konfiguration.kraefte[0].moment_Nmm, [1, 2, 3])
-    v.komponenten[0].setze_intern(24)
-    v.momente[1].setValue(5)
-    v._eigenschaften_uebernehmen()
-    assert fenster.konfiguration.kraefte[0].kraft_N[0] == 24
-    np.testing.assert_array_equal(fenster.konfiguration.kraefte[0].moment_Nmm, [1, 5, 3])
-
-
 def _kragarm(fenster, zone_fuer: str | None = None):
     from dataclasses import replace
     from pathlib import Path
@@ -323,16 +255,6 @@ def _kragarm(fenster, zone_fuer: str | None = None):
     return k
 
 
-def test_eigenschaften_uebernehmen_merkt_die_aenderung(fenster):
-    """Audit B1 (04.12.2026): sonst kein Stern im Titel und keine Rückfrage beim Schließen."""
-    _kragarm(fenster)
-    v = fenster._arbeitsoberflaeche
-    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
-    v.komponenten[0].setze_intern(12.0)
-    v._eigenschaften_uebernehmen()
-    assert fenster._geaendert
-
-
 def test_auswahl_loeschen_merkt_die_aenderung(fenster):
     """Audit B1: Löschen in der Projektübersicht ging beim Schließen still verloren."""
     _kragarm(fenster)
@@ -342,50 +264,84 @@ def test_auswahl_loeschen_merkt_die_aenderung(fenster):
     assert fenster._geaendert
 
 
-def test_umbenennen_nimmt_die_zugeordneten_zonen_mit(fenster):
-    """Audit B18: Wie beim Bearbeiten im Fenster wandern `<Name>_zone*` mit dem Namen."""
+def test_schutzbereiche_stehen_unter_ihrem_lager(fenster):
+    """Nutzer, 27.12.2026: nur eigene Schutzbereiche bleiben in der Gruppe „Geschützte Bereiche“."""
+    from PySide6 import QtCore
+
     k = _kragarm(fenster, zone_fuer="schraubenloch_unten")
     v = fenster._arbeitsoberflaeche
+    rolle = QtCore.Qt.ItemDataRole.UserRole
     lager = v.baum.topLevelItem(0)
     eintrag = next(
         lager.child(i)
         for i in range(lager.childCount())
-        if lager.child(i).text(0) == "schraubenloch_unten"
+        if lager.child(i).data(0, rolle).name == "schraubenloch_unten"
     )
-    v.baum.setCurrentItem(eintrag)
-    v.name.setText("lager_unten")
-    v._eigenschaften_uebernehmen()
-    namen = {g.name for g in fenster.konfiguration.geschuetzt}
-    assert "lager_unten_zone" in namen
+    assert eintrag.childCount() == 1
+    zone = eintrag.child(0)
+    assert zone.data(0, rolle).name == "schraubenloch_unten_zone"
+    assert zone.text(0).startswith("Schutzbereich")
+    gruppe = v.baum.topLevelItem(3)
+    assert gruppe.childCount() == len(k.geschuetzt) - 1
+
+    v.baum.setCurrentItem(zone)
+    v._kennung = None
+    v.aktualisiere()  # der neu gebaute Baum behält die Auswahl auch in der zweiten Ebene
+    assert v.baum.currentItem().data(0, rolle).name == "schraubenloch_unten_zone"
+    v._auswahl_loeschen()
+    namen = {g.name for g in fenster.aktuelle_konfiguration().geschuetzt}
     assert "schraubenloch_unten_zone" not in namen
-    assert len(namen) == len(k.geschuetzt)
+    assert len(fenster.aktuelle_konfiguration().lager) == len(k.lager)
 
 
-def test_mausrad_verstellt_keine_eigenschaft(fenster):
-    """Audit B24 (04.12.2026): Scrollen über dem Eigenschaftenfeld verstellte die Zahlen."""
-    from test_ui_radschutz import _rad
+def _warte():
+    from PySide6 import QtTest
+
+    QtTest.QTest.qWait(20)
+
+
+def test_ein_klick_in_der_uebersicht_oeffnet_das_fenster(fenster, monkeypatch):
+    """Nutzer, 27.12.2026: dasselbe Fenster wie beim Festlegen, auch für einen Schutzbereich."""
+    k = _kragarm(fenster, zone_fuer="schraubenloch_unten")
+    v = fenster._arbeitsoberflaeche
+    offen = []
+    monkeypatch.setattr(
+        type(fenster), "_bearbeite_aus_liste", lambda _s, art, name: offen.append((art, name))
+    )
+    kraft = v.baum.topLevelItem(1).child(0)
+    v.baum.itemClicked.emit(kraft, 0)
+    assert offen == []  # erst nach dem Klick: der Dialog baut den Baum neu auf
+    _warte()
+    assert offen == [("kraft", k.kraefte[0].name)]
+    lager = v.baum.topLevelItem(0)
+    zone = next(e for i in range(lager.childCount()) if (e := lager.child(i).child(0)) is not None)
+    v.baum.itemClicked.emit(zone, 0)
+    v.baum.itemClicked.emit(lager, 0)  # eine Gruppe öffnet nichts
+    _warte()
+    assert offen[1:] == [("geschuetzt", "schraubenloch_unten_zone")]
+
+
+def test_mit_strg_waehlt_ein_klick_nur(fenster, monkeypatch):
+    from PySide6 import QtCore
 
     _kragarm(fenster)
     v = fenster._arbeitsoberflaeche
-    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
-    feld = v.lastfall
-    vorher = feld.value()
-    _rad(feld, 120)
-    assert feld.value() == vorher
+    offen = []
+    monkeypatch.setattr(type(fenster), "_bearbeite_aus_liste", lambda _s, *a: offen.append(a))
+    monkeypatch.setattr(
+        qt.QApplication,
+        "keyboardModifiers",
+        staticmethod(lambda: QtCore.Qt.KeyboardModifier.ControlModifier),
+    )
+    v.baum.itemClicked.emit(v.baum.topLevelItem(1).child(0), 0)
+    _warte()
+    assert offen == []
 
 
-def test_eine_aenderung_anderswo_verwirft_die_eingabe_nicht(fenster, monkeypatch):
-    """Audit B24: Jede Änderung links (etwa die Voxelkante) machte die Eingabe rechts ungültig."""
-    from PySide6 import QtWidgets
-
-    gemeldet = []
-    monkeypatch.setattr(QtWidgets.QMessageBox, "information", lambda *a, **k: gemeldet.append(a[2]))
-    _kragarm(fenster)
-    v = fenster._arbeitsoberflaeche
-    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
-    schieber = fenster._voxel
-    schieber.setValue(schieber.value() - 1 if schieber.value() > schieber.minimum() else 1)
-    v.komponenten[0].setze_intern(12.0)
-    v._eigenschaften_uebernehmen()
-    assert not gemeldet
-    assert fenster.konfiguration.kraefte[0].kraft_N[0] == 12.0
+def test_ohne_geladenes_bauteil_oeffnet_sich_die_liste(fenster, monkeypatch):
+    k = _kragarm(fenster)
+    offen = []
+    monkeypatch.setattr(type(fenster), "_lasten_bearbeiten", lambda _s: offen.append(True))
+    assert fenster._system is None
+    fenster._bearbeite_aus_liste("kraft", k.kraefte[0].name)
+    assert offen == [True]

@@ -106,7 +106,14 @@ from voxwerk.ui import programme as programme_modul
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
 from voxwerk.ui.ausrichtung import farbe_der_lage, kurzrechnung_geht_nicht, naechster_name
-from voxwerk.ui.bearbeiten import finde_unter_klick, zonenmass
+from voxwerk.ui.bearbeiten import (
+    Treffer,
+    finde_unter_klick,
+    flaechen_der_zone,
+    zonen_zu,
+    zonenmass,
+    zonenplatz,
+)
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
     massenbild,
@@ -157,6 +164,7 @@ from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
     Schwingungsbild,
     glaette_linien,
+    stelle_auf,
     zeichne,
     zeichne_ergebnis,
     zeichne_original_netz,
@@ -4891,12 +4899,83 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 return
             wahl = gefunden[zeilen.index(text)]
         try:
-            self._bearbeite(wahl, ort, normale)
+            self._bearbeite(wahl, (ort, normale))
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), str(fehler))
 
-    def _bearbeite(self, wahl, ort, normale) -> None:
+    def _bearbeite_aus_liste(self, art: str, name: str) -> None:
+        """Ein Klick in der Projektübersicht öffnet das Fenster vom Festlegen (Nutzer, 27.12.2026).
+
+        Gezeichnet wird im Entwurfsraum; nach „Abbrechen“ steht wieder die Ansicht von vorher.
+        """
+        if self.konfiguration is None or self._markierbild is not None:
+            return
+        self._vorgemerktes_uebernehmen()
+        if art == "symmetrie":
+            self._symmetrie_umbenennen(name)
+            return
+        if self._system is None:
+            self._lasten_bearbeiten()  # ohne Bauteil im Bild gibt es nichts zu zeigen
+            return
+        if self._markierung != AUS:
+            self._setze_markierung(self._markierung, self._unterart)  # schaltet den Modus ab
+        ansicht = self._ansichtswahl.currentIndex()
+        self._ansichtswahl.setCurrentIndex(max(0, self._ansichtswahl.findData("Entwurfsraum")))
+        zonen = (
+            ()
+            if art == "geschuetzt"
+            else zonen_zu(name, (z.name for z in self.konfiguration.geschuetzt))
+        )
+        vorher = self.konfiguration
+        try:
+            self._bearbeite(Treffer(art, name, zonen))
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), str(fehler))
+        if self.konfiguration is vorher:
+            self._ansichtswahl.setCurrentIndex(ansicht)
+
+    def _symmetrie_umbenennen(self, name: str) -> None:
+        """Eine Symmetrieebene hat nur den Namen; ihre Lage kommt aus den angeklickten Flächen."""
+        neu = self._frage_nach_namen("Symmetrie", name)
+        if neu is None or neu == name:
+            return
+        zeilen = lasten_modul.zeilen_aus(self.konfiguration)
+        try:
+            self.konfiguration = lasten_modul.uebernimm(
+                self.konfiguration,
+                [
+                    replace(z, name=neu) if (z.art, z.name) == ("symmetrie", name) else z
+                    for z in zeilen
+                ],
+            )
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), uebersetze(str(fehler)))
+            return
+        self._veraltet = True
+        self._aenderung()
+        self._definitionen_neu_zeigen()
+
+    def _stellen_der(self, zeile) -> list[tuple[np.ndarray, np.ndarray] | None]:
+        """Je Fläche einer Definition ein Punkt darauf mit Normale, wie ihn ein Klick lieferte."""
+        netz = self._gedrehtes_netz()
+        wissen = self._flaechenwissen(*netz)
+        toleranz = TREFFERANTEIL * self._voxel.value() / SCHIEBER_JE_MM
+        flaechen = (
+            [flaechen_der_zone(zeile.quelle.auswahl)]
+            if zeile.ist_zone
+            else [(a,) for a in auswahlen_von(zeile.quelle)]
+        )
+        stellen = []
+        for moegliche in flaechen:
+            gefunden = (stelle_auf(self._system, *netz, a, toleranz, wissen) for a in moegliche)
+            stellen.append(next((s for s in gefunden if s is not None), None))
+        return stellen
+
+    def _bearbeite(self, wahl, geklickt: tuple[np.ndarray, np.ndarray] | None = None) -> None:
         """Das Fenster zu einer gefundenen Definition: vorbelegen, fragen, in die Liste zurück.
+
+        `geklickt` ist der Punkt mit Normale unter dem Mauszeiger. Ohne ihn (aus der
+        Projektübersicht) und bei mehreren Flächen kommt je Fläche einer aus `_stellen_der`.
 
         **Geändert wird über die Liste** (`ui/lasten.py`), nicht an den Angaben vorbei: Was das
         Fenster nicht zeigt (Lastfall, Verteilung, gesperrte Richtungen), bleibt, und die Prüfung
@@ -4919,20 +4998,31 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zonen = [z for z in zeilen if z.art == "geschuetzt" and z.name in wahl.zonen]
         eigene = [zeile] if wahl.art == "geschuetzt" else zonen
         anzahl = 1 if wahl.art == "geschuetzt" else len(auswahlen_von(zeile.quelle))
-        fund = self._flaechenfund(ort) if anzahl == 1 else None
+        stellen = [geklickt] if geklickt is not None and anzahl == 1 else self._stellen_der(zeile)
+        funde = [None if s is None else self._flaechenfund(s[0]) for s in stellen]
+        nur_ebenen = all(isinstance(f, Ebenenfund) for f in funde)
+        fund = funde[0] if anzahl == 1 or nur_ebenen else None
+        # Welche Zone zu welcher Stelle gehört, steht in ihrer Nummer.
+        platz = {id(z): 0 if zeile.ist_zone else zonenplatz(wahl.name, z.name) for z in eigene}
 
-        offset, seite, aenderbar = 0.0, "beidseitig", True
-        if len(eigene) == 1:
-            mass = zonenmass(self._system, eigene[0].quelle.auswahl, ort, normale)
-            if mass is None:
-                aenderbar = False
-                offset = lasten_modul.offset_von(eigene[0].quelle.auswahl) or 0.0
-            else:
-                offset, seite = mass
-        elif len(eigene) > 1:
-            aenderbar = False
-            mass = zonenmass(self._system, eigene[0].quelle.auswahl, ort, normale)
-            offset = 0.0 if mass is None else mass[0]
+        # Ein Offset für alle Zonen lässt sich nur ändern, wenn er heute überall gleich ist und jede
+        # Stelle am Bauteil gefunden ist. Sonst öffnet man die Zonen einzeln.
+        offset, seite = 0.0, "beidseitig"
+        aenderbar = all(f is not None for f in funde)
+        if eigene:
+            offset = lasten_modul.offset_von(eigene[0].quelle.auswahl) or 0.0
+            masse = [
+                None
+                if platz[id(z)] >= len(stellen) or stellen[platz[id(z)]] is None
+                else zonenmass(self._system, z.quelle.auswahl, *stellen[platz[id(z)]])
+                for z in eigene
+            ]
+            if masse[0] is not None:
+                offset, seite = masse[0]
+            aenderbar = aenderbar and all(
+                m is not None and math.isclose(m[0], offset, abs_tol=1e-6) and m[1] == seite
+                for m in masse
+            )
         betrag = richtung = None
         werte: tuple[float, ...] = ()
         if unterart in ("moment", "feder"):
@@ -4946,6 +5036,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             kraft = np.asarray(zeile.kraft_N, dtype=float)
             betrag = float(np.linalg.norm(kraft))
             richtung = tuple(float(x) for x in kraft / betrag)
+            moment = np.asarray(zeile.moment_Nmm, dtype=float)
+            werte = tuple(float(x) for x in moment) if np.any(moment) else ()
         vor = Vorbelegung(
             betrag_N=betrag,
             richtung=richtung,
@@ -4994,7 +5086,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         def setze() -> Gezeigt:
             self.konfiguration, gezeigt = self._bearbeitet(
-                alt, zeilen, zeile, wahl, eigene, fund, vor, dialog
+                alt, zeilen, zeile, wahl, eigene, platz, funde, vor, dialog
             )
             return gezeigt
 
@@ -5003,7 +5095,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         try:
             ergebnis, _gezeigt = self._bearbeitet(
-                alt, zeilen, zeile, wahl, eigene, fund, vor, dialog
+                alt, zeilen, zeile, wahl, eigene, platz, funde, vor, dialog
             )
         except ValueError as fehler:
             self._markieren_abgebrochen()
@@ -5019,7 +5111,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._protokolliere(f"Bearbeitet: {wahl.art} '{name}'.")
 
-    def _bearbeitet(self, alt, zeilen, zeile, wahl, eigene, fund, vor, dialog):
+    def _bearbeitet(self, alt, zeilen, zeile, wahl, eigene, platz, funde, vor, dialog):
         """Die Konfiguration nach dem Bearbeiten, so wie der Dialog gerade steht.
 
         Vorschau und Übernahme laufen hier durch. Die Zeilen selbst bleiben, wie sie sind.
@@ -5039,6 +5131,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             werte["gegenanteil"] = dialog.gegenanteil()
         if unterart == "kraft":
             werte["kraft_N"] = dialog.betrag_N() * np.asarray(dialog.richtung(), float)
+            if vor.werte:  # die Kraft trägt zusätzlich ein Moment
+                werte["moment_Nmm"] = dialog.moment_Nmm()
         elif unterart == "druck":
             werte["druck_MPa"] = dialog.druck_MPa()
         elif unterart == "moment":
@@ -5059,38 +5153,50 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if vor.offset_aenderbar:
             neuer_offset, neue_seite = dialog.offset_mm(), dialog.seite()
             geaendert = not math.isclose(neuer_offset, offset, abs_tol=1e-9) or (
-                isinstance(fund, Ebenenfund) and neue_seite != seite
+                all(isinstance(f, Ebenenfund) for f in funde) and neue_seite != seite
             )
+
+            def baue(alte_zone, i: int):
+                """Die Zone an Stelle `i` neu; eine gedrehte behält ihre Drehung."""
+                auswahl = self._baue_zone(funde[i], neuer_offset, neue_seite)
+                grad = None if alte_zone is None else alte_zone.drehung_grad
+                if grad is None or lasten_modul.drehung_von(auswahl) is None:
+                    return auswahl
+                return lasten_modul.mit_drehung(auswahl, grad)
+
             if wahl.art == "geschuetzt":
                 if geaendert:
-                    auswahl = self._baue_zone(fund, neuer_offset, neue_seite)
+                    auswahl = baue(zeile, 0)
                     neu[id(zeile)] = replace(
                         neu[id(zeile)],
                         quelle=GeschuetztAngabe(name, auswahl),
                         offset_mm=lasten_modul.offset_von(auswahl),
+                        drehung_grad=lasten_modul.drehung_von(auswahl),
                     )
             elif not eigene and neuer_offset > 0.0:
-                auswahl = self._baue_zone(fund, neuer_offset, neue_seite)
-                zusatz.append(
-                    lasten_modul.Zeile(
-                        art="geschuetzt",
-                        name=f"{name}_zone",
-                        beschreibung="",
-                        quelle=GeschuetztAngabe(f"{name}_zone", auswahl),
+                for i in range(len(funde)):
+                    zname = f"{name}_zone" if len(funde) == 1 else f"{name}_zone{i + 1}"
+                    zusatz.append(
+                        lasten_modul.Zeile(
+                            art="geschuetzt",
+                            name=zname,
+                            beschreibung="",
+                            quelle=GeschuetztAngabe(zname, baue(None, i)),
+                        )
                     )
-                )
             elif eigene and neuer_offset <= 0.0:
                 for z in eigene:
                     neu[id(z)] = None
             elif eigene and geaendert:
-                auswahl = self._baue_zone(fund, neuer_offset, neue_seite)
-                z = eigene[0]
-                neu[id(z)] = replace(
-                    z,
-                    name=umbenannt(z.name),
-                    quelle=GeschuetztAngabe(umbenannt(z.name), auswahl),
-                    offset_mm=lasten_modul.offset_von(auswahl),
-                )
+                for z in eigene:
+                    auswahl = baue(z, platz[id(z)])
+                    neu[id(z)] = replace(
+                        z,
+                        name=umbenannt(z.name),
+                        quelle=GeschuetztAngabe(umbenannt(z.name), auswahl),
+                        offset_mm=lasten_modul.offset_von(auswahl),
+                        drehung_grad=lasten_modul.drehung_von(auswahl),
+                    )
         if wahl.art != "geschuetzt":
             for z in eigene:
                 if id(z) not in neu:

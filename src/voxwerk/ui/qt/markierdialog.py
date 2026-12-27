@@ -176,7 +176,8 @@ class Vorbelegung:
     Richtung passen, sonst werden die Winkel aus der Richtung bestimmt."""
     werte: tuple[float, ...] = ()
     """Druck in MPa oder Torsion in N·mm (eine Zahl), Moment in N·mm oder Steifigkeit in N/mm
-    (drei Zahlen); Punktmasse: Masse in g und Schwerpunkt in mm (vier Zahlen)."""
+    (drei Zahlen), bei einer Kraft ihr zusätzliches Moment (leer: keines); Punktmasse: Masse in g
+    und Schwerpunkt in mm (vier Zahlen)."""
     verbindet_starr: bool = False
     """Nur bei einer Punktmasse: Sie hält ihre Flächen starr zusammen."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
@@ -184,7 +185,7 @@ class Vorbelegung:
     gegenanteil: float | None = None
     """Nur bei einer Last: ihre Größe in Gegenrichtung als Anteil; `None`: nur eine Richtung."""
     offset_aenderbar: bool = True
-    """`False`, wenn der Offset hier nicht änderbar ist (mehrere Zonen, unbekannte Form)."""
+    """`False`, wenn der Offset hier nicht änderbar ist (verschiedene Zonen, unbekannte Form)."""
 
 
 @dataclass(frozen=True)
@@ -361,7 +362,7 @@ class MarkierDialog(QtWidgets.QDialog):
                 maske.addRow(uebersetze("ergibt zusammen"), self._druckkraft)
                 self._druck.valueChanged.connect(self._zeige_druckkraft)
                 self._zeige_druckkraft()
-        if self._unterart == "moment":
+        if self._unterart == "moment" or (self._unterart == "kraft" and werte):
             for k, achse in enumerate("xyz"):
                 feld = self._momentfeld(werte[k] if werte else 0.0)
                 feld.setToolTip(
@@ -436,12 +437,19 @@ class MarkierDialog(QtWidgets.QDialog):
         if vorbelegung is not None:
             self._offset.setze_intern(vorbelegung.offset_mm)
             self._offset.setEnabled(vorbelegung.offset_aenderbar)
+            gesperrt = not vorbelegung.offset_aenderbar
         else:
             self._offset.setze_intern(WANDSTAERKE_VORSCHLAG_MM if art == "geschuetzt" else 0.0)
+            gesperrt = False
         self._offset.setToolTip(
             uebersetze(
                 "Wie weit die geschützte Zone über die Fläche hinausreicht. "
                 "Material darin wird nicht optimiert."
+            )
+            if not gesperrt
+            else uebersetze(
+                "Hier nicht änderbar: Die Schutzbereiche sind verschieden groß oder passen zu "
+                "keiner Fläche. Klicke sie in der Projektübersicht einzeln an."
             )
         )
         maske.addRow(uebersetze("Offset"), self._offset)
@@ -540,7 +548,7 @@ class MarkierDialog(QtWidgets.QDialog):
         return self._druck.intern()
 
     def moment_Nmm(self):
-        """Mx, My, Mz in N·mm (CAD) bei der Art „Moment“, sonst `None`."""
+        """Mx, My, Mz in N·mm (CAD) bei „Moment“ und einer Kraft mit Moment, sonst `None`."""
         if not self._momentfelder:
             return None
         return np.array([f.intern() for f in self._momentfelder], dtype=float)

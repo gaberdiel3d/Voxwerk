@@ -1131,6 +1131,31 @@ def flaechenmitten(
     return teile
 
 
+def stelle_auf(
+    system, punkte, dreiecke, angabe, toleranz: float, wissen
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Ein Punkt auf der Fläche einer Auswahl und die Normale dort (Druckkoordinaten).
+
+    Das ersetzt den Klick ins Bild, wenn eine Definition aus der Liste geöffnet wird: die Mitte
+    des größten Dreiecks, denn die liegt sicher auf dem Netz und nicht in der Bohrung. `None`, wenn
+    die Auswahl kein Dreieck trifft oder sich nicht bauen lässt.
+    """
+    from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer
+
+    try:
+        auswahl = flaechenauswahl_fuer(angabe, "?", system)
+        nah = _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen)
+    except (ValueError, OSError, KeyError):
+        return None
+    ecken = punkte[dreiecke[nah]]
+    kreuz = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
+    laenge = np.linalg.norm(kreuz, axis=1)
+    if not laenge.size or not laenge.max() > 0.0:
+        return None
+    k = int(np.argmax(laenge))
+    return ecken[k].mean(axis=0), kreuz[k] / laenge[k]
+
+
 def _entferne(ansicht, vorsatz: str) -> None:
     for alt in [n for n in list(ansicht.actors) if str(n).startswith(vorsatz)]:
         ansicht.remove_actor(alt, render=False)

@@ -4,28 +4,24 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.config import projektdatei as pdatei
 from voxwerk.report.kennzahlen import lies_kennzahlen
-from voxwerk.ui import einheiten as eh
+from voxwerk.ui import zahlen
 from voxwerk.ui.bearbeiten import zonen_zu
-from voxwerk.ui.lagerung import gleitachse
-from voxwerk.ui.lasten import ART_NAMEN, uebernimm, unterart_von, zeilen_aus
+from voxwerk.ui.lasten import Zeile, uebernimm, zeilen_aus
 from voxwerk.ui.laufanzeige import laufname
+from voxwerk.ui.qt import szene
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
-from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.ergebniskarte import Ergebniskarte
-from voxwerk.ui.qt.lagerwahl import Lagerwahl
-from voxwerk.ui.qt.markierdialog import TIPP_STARR
 from voxwerk.ui.qt.startseite import Startseite
 from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui.uebersichtsnamen import anzeigename, beschriftung, zonenname
 
 if TYPE_CHECKING:
     from voxwerk.ui.qt.fenster import Hauptfenster
@@ -53,6 +49,30 @@ ROLLE_LAUF = QtCore.Qt.ItemDataRole.UserRole + 2
 """Im Baum: der Ordner des Laufs als Text."""
 
 
+FARBE_JE_ART = {
+    "lager": szene.FARBE_LAGER,
+    "feder": szene.FARBE_FEDER,
+    "kraft": szene.FARBE_KRAFT,
+    "geschuetzt": szene.FARBE_GESCHUETZT,
+    "symmetrie": szene.FARBE_SYMMETRIE,
+}
+"""Der Punkt vor einem Eintrag der Übersicht hat die Farbe, in der er am Bauteil steht."""
+
+
+def _farbpunkt(farbe: str) -> QtGui.QIcon:
+    bild = QtGui.QPixmap(48, 48)
+    bild.fill(QtCore.Qt.GlobalColor.transparent)
+    maler = QtGui.QPainter(bild)
+    try:
+        maler.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        maler.setPen(QtCore.Qt.PenStyle.NoPen)
+        maler.setBrush(QtGui.QColor(farbe))
+        maler.drawEllipse(10, 10, 28, 28)
+    finally:
+        maler.end()
+    return QtGui.QIcon(bild)
+
+
 class Arbeitsoberflaeche(QtCore.QObject):
     """Ordnet die Bedienelemente nach Arbeitsschritt an."""
 
@@ -61,6 +81,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.f = fenster
         self.ansicht = ansicht
         self._kennung = None
+        self._farbpunkte = {art: _farbpunkt(farbe) for art, farbe in FARBE_JE_ART.items()}
         self._baue_modern()
         self._ordne_arbeitsfelder()
         self._phase(0)
@@ -106,7 +127,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.baum.addAction(loeschen)
         self.baum.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.ActionsContextMenu)
         self.baum.itemActivated.connect(self._eintrag_oeffnen)
-        self.baum.itemClicked.connect(self._lauf_angeklickt)
+        self.baum.itemClicked.connect(self._angeklickt)
         self.baum.currentItemChanged.connect(self._auswahl)
 
         self.inspektor = QtWidgets.QWidget()
@@ -123,60 +144,9 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.vorbereiten = QtWidgets.QWidget()
         self.vorbereitung = QtWidgets.QVBoxLayout(self.vorbereiten)
         self.vorbereitung.setContentsMargins(0, 0, 0, 0)
-        self.details = QtWidgets.QLabel("Wähle einen Eintrag in der Projektübersicht.")
+        self.details = QtWidgets.QLabel("Klicke einen Eintrag an, um ihn zu ändern.")
         self.details.setWordWrap(True)
-        self.eigenschaften = QtWidgets.QGroupBox("Eigenschaften")
-        eigenschaften = QtWidgets.QFormLayout(self.eigenschaften)
-        self.name = QtWidgets.QLineEdit()
-        eigenschaften.addRow("Name", self.name)
-        self.lastfall = QtWidgets.QSpinBox()
-        self.lastfall.setRange(1, 100000)
-        eigenschaften.addRow("Lastfall", self.lastfall)
-        self.komponenten = []
-        for achse in ("X", "Y", "Z"):
-            feld = EinheitenFeld("kraft", self.f._einheiten.einheit("kraft"), 0.001, -1e12, 1e12)
-            self.komponenten.append(feld)
-            eigenschaften.addRow(achse, feld)
-        self.lagerwahl = Lagerwahl()
-        eigenschaften.addRow("Lagerung", self.lagerwahl)
-        self.federwerte = []
-        for achse in ("X", "Y", "Z"):
-            feld = QtWidgets.QDoubleSpinBox()
-            feld.setRange(0, 1e9)
-            feld.setDecimals(3)
-            feld.setSuffix(" N/mm")
-            feld.setKeyboardTracking(False)
-            self.federwerte.append(feld)
-            eigenschaften.addRow("K" + achse.lower(), feld)
-        self.druck = EinheitenFeld(
-            "spannung", self.f._einheiten.einheit("spannung"), 0.001, -1e6, 1e6
-        )
-        eigenschaften.addRow("Druck", self.druck)
-        moment = self.f._einheiten.einheit("moment")
-        self.torsion = EinheitenFeld("moment", moment, 0.001, -1e9, 1e9)
-        eigenschaften.addRow("Torsion", self.torsion)
-        self.momente = []
-        for achse in ("X", "Y", "Z"):
-            feld = EinheitenFeld("moment", moment, 0.001, -1e12, 1e12)
-            self.momente.append(feld)
-            eigenschaften.addRow("M" + achse.lower(), feld)
-        self.masse = EinheitenFeld(
-            "masse", self.f._einheiten.einheit("masse"), 1e-3 * eh.GRAMM_IN_T, 0.0, 1e3
-        )
-        eigenschaften.addRow("Masse", self.masse)
-        self.schwerpunkt = []
-        for achse in ("x", "y", "z"):
-            feld = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, -1e6, 1e6)
-            self.schwerpunkt.append(feld)
-            eigenschaften.addRow(f"Schwerpunkt {achse}", feld)
-        self.starr = QtWidgets.QCheckBox("Verbindet die Flächen starr")
-        self.starr.setToolTip(TIPP_STARR)
-        eigenschaften.addRow(self.starr)
-        self.offset = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, 0, 1e6)
-        eigenschaften.addRow("Offset", self.offset)
-        speichern = QtWidgets.QPushButton("Eigenschaften übernehmen")
-        speichern.clicked.connect(self._eigenschaften_uebernehmen)
-        eigenschaften.addRow(speichern)
+        self.details.setProperty("rolle", "hinweis")
         self.definitionen = QtWidgets.QWidget()
         definitionen = QtWidgets.QVBoxLayout(self.definitionen)
         definitionen.setContentsMargins(8, 0, 0, 0)
@@ -186,16 +156,9 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.f._knopf_lasten.clicked.connect(self.f._lasten_bearbeiten)
         definitionen.addWidget(self.f._knopf_lasten)
         definitionen.addWidget(self.details)
-        self.eigenschaftrolle = self._scroll(self.eigenschaften)
-        # Das Mausrad scrollt hier wie links und verstellt keine Zahl (Audit B24, 04.12.2026).
-        RadSchutz(self.eigenschaftrolle).schuetze(self.eigenschaften)
-        self.eigenschaftrolle.setMinimumHeight(240)
-        definitionen.addWidget(self.eigenschaftrolle, 1)
         self.definitionen.setMinimumWidth(DEFINITIONEN_MIN)
         self.definitionen.setMaximumWidth(480)
         self.teilung.addWidget(self.definitionen)
-        self.eigenschaften.hide()
-        self.eigenschaftrolle.hide()
         self._ausgewaehlt = None
         self.vorbereitung.addStretch()
         self.seiten.addWidget(self._scroll(self.vorbereiten))
@@ -424,11 +387,6 @@ class Arbeitsoberflaeche(QtCore.QObject):
         for layout in self.formulare.values():
             layout.parentWidget().parentWidget().aktualisiere()
         self._kennung = None
-        for feld in self.komponenten:
-            feld.setze_einheit(self.f._einheiten.einheit("kraft"))
-        self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
-        self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
-        self.lagerwahl.beschrifte_neu()
         self.startseite.beschrifte_neu()
         self.aktualisiere()
 
@@ -445,9 +403,25 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self._kennung = signatur
         zeilen = zeilen_aus(k) if k is not None else []
         gewaehlt = self._ausgewaehlt
+        einheiten = f._einheiten
+        zonen = {z.name: z for z in zeilen if z.ist_zone}
         blockiert = QtCore.QSignalBlocker(self.baum)
         self.baum.clear()
         wiedergefunden = False
+
+        def fuege_ein(eltern: QtWidgets.QTreeWidgetItem, zeile: Zeile, text: str):
+            nonlocal wiedergefunden
+            eintrag = QtWidgets.QTreeWidgetItem(eltern, [text])
+            eintrag.setData(0, QtCore.Qt.ItemDataRole.UserRole, zeile)
+            hinweis = zeile.name + "\n" + uebersetze(zeile.beschreibung)
+            if zeile.gegenanteil is not None:
+                hinweis += "\n" + uebersetze("wirkt in beide Richtungen")
+            eintrag.setToolTip(0, hinweis)
+            if gewaehlt == (zeile.art, zeile.name):
+                self.baum.setCurrentItem(eintrag)
+                wiedergefunden = True
+            return eintrag
+
         for titel, arten in (
             ("Lager", ("lager", "feder")),
             ("Direkte Einwirkungen", ("kraft",)),
@@ -457,29 +431,34 @@ class Arbeitsoberflaeche(QtCore.QObject):
         ):
             gruppe = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze(titel)])
             for zeile in zeilen:
-                if zeile.art in arten:
-                    eintrag = QtWidgets.QTreeWidgetItem(gruppe, [zeile.name])
-                    eintrag.setData(0, QtCore.Qt.ItemDataRole.UserRole, zeile)
-                    hinweis = zeile.name + "\n" + uebersetze(zeile.beschreibung)
-                    if zeile.gegenanteil is not None:
-                        hinweis += "\n" + uebersetze("wirkt in beide Richtungen")
-                    eintrag.setToolTip(0, hinweis)
-                    if gewaehlt == (zeile.art, zeile.name):
-                        self.baum.setCurrentItem(eintrag)
-                        wiedergefunden = True
+                # Ein zugeordneter Schutzbereich steht unter seinem Lager oder seiner Last; die
+                # Gruppen davor haben ihn schon aus `zonen` genommen.
+                if zeile.art not in arten or (zeile.ist_zone and zeile.name not in zonen):
+                    continue
+                eintrag = fuege_ein(gruppe, zeile, beschriftung(zeile, einheiten))
+                eintrag.setIcon(0, self._farbpunkte[zeile.art])
+                if zeile.art in ("lager", "feder", "kraft"):
+                    for name in zonen_zu(zeile.name, tuple(zonen)):
+                        zone = zonen.pop(name)
+                        fuege_ein(eintrag, zone, zonenname(zone, zeile.name, einheiten))
+                    eintrag.setExpanded(True)
             if titel == "Allgemeine Einwirkungen" and k is not None:
                 for art, name in ALLGEMEINE.items():
                     if getattr(k, art) is not None:
                         eintrag = QtWidgets.QTreeWidgetItem(gruppe, [uebersetze(name)])
                         eintrag.setData(0, ROLLE_ALLGEMEIN, art)
+                        eintrag.setIcon(0, self._farbpunkte["kraft"])
                         nummer = getattr(k, art).lastfall or uebersetze("alle")
                         lastfall = f"{uebersetze('Lastfall')} {nummer}"
                         eintrag.setToolTip(0, f"{uebersetze(name)}\n{lastfall}")
                 for b in k.beschleunigungen:
-                    eintrag = QtWidgets.QTreeWidgetItem(gruppe, [b.name])
+                    eintrag = QtWidgets.QTreeWidgetItem(
+                        gruppe, [f"{anzeigename(b.name)} · {zahlen.kurz(b.wert_g)} g"]
+                    )
+                    eintrag.setIcon(0, self._farbpunkte["kraft"])
                     eintrag.setData(0, ROLLE_ALLGEMEIN, BESCHLEUNIGUNG + b.name)
                     hinweis = (
-                        f"{uebersetze('Beschleunigung')} {b.wert_g:g} g\n"
+                        f"{b.name}\n{uebersetze('Beschleunigung')} {zahlen.kurz(b.wert_g)} g\n"
                         f"{uebersetze('Lastfall')} {b.lastfall}"
                     )
                     if b.gegenanteil is not None:
@@ -493,8 +472,6 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self._laufgruppe()
         self.karte.zeige(None if f._ergebnisnetz is None else f._ergebnisnetz.parent)
         if not wiedergefunden:
-            self.eigenschaften.hide()
-            self.eigenschaftrolle.hide()
             self._ausgewaehlt = None
         blockiert.unblock()
 
@@ -563,154 +540,41 @@ class Arbeitsoberflaeche(QtCore.QObject):
         eintrag: QtWidgets.QTreeWidgetItem | None,
         vorher: QtWidgets.QTreeWidgetItem | None,
     ) -> None:
-        self.eigenschaften.hide()
-        self.eigenschaftrolle.hide()
-        if eintrag is None:
-            return
-        zeile = eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole)
-        if zeile is not None:
-            self.details.setText(uebersetze(ART_NAMEN[zeile.art]) + " · " + zeile.name)
-            self.details.setToolTip(uebersetze(zeile.beschreibung))
-            self._ausgewaehlt = (zeile.art, zeile.name)
-            self._editor_kennung = self._eintrag_stand(self._ausgewaehlt)
-            self.name.setText(zeile.name)
-            form = self.eigenschaften.layout()
-            # Nur die Felder der Lastart; vereint ein Eintrag mehrere (aus der Datei), alle.
-            unter = unterart_von(zeile)
+        """Merkt sich den Eintrag, damit er nach dem Neuaufbau des Baums gewählt bleibt."""
+        zeile = None if eintrag is None else eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole)
+        self._ausgewaehlt = None if zeile is None else (zeile.art, zeile.name)
 
-            def zeigt(art: str) -> bool:
-                return zeile.ist_kraft and unter in (None, art)
+    def _angeklickt(self, eintrag: QtWidgets.QTreeWidgetItem, spalte: int = 0) -> None:
+        """Ein Klick öffnet den Eintrag; mit Strg oder Umschalt wählt er nur (zum Löschen)."""
+        mehrere = QtCore.Qt.KeyboardModifier.ControlModifier | (
+            QtCore.Qt.KeyboardModifier.ShiftModifier
+        )
+        if not QtWidgets.QApplication.keyboardModifiers() & mehrere:
+            self._eintrag_oeffnen(eintrag, spalte)
 
-            masse = zeile.masse_g is not None
-            form.setRowVisible(self.lastfall, zeile.ist_kraft and not masse)
-            self.masse.setze_einheit(self.f._einheiten.einheit("masse"))
-            form.setRowVisible(self.masse, masse)
-            self.masse.setze_intern((zeile.masse_g or 0.0) * eh.GRAMM_IN_T)
-            for i, feld in enumerate(self.schwerpunkt):
-                feld.setze_einheit(self.f._einheiten.einheit("laenge"))
-                form.setRowVisible(feld, masse)
-                feld.setze_intern(float(zeile.angriffspunkt_mm[i]) if masse else 0.0)
-            form.setRowVisible(self.starr, masse)
-            self.starr.setChecked(zeile.verbindet_starr)
-            self.lastfall.setValue(zeile.lastfall or 1)
-            for i, feld in enumerate(self.komponenten):
-                feld.setze_einheit(self.f._einheiten.einheit("kraft"))
-                form.setRowVisible(feld, zeigt("kraft"))
-                feld.setze_intern(0.0 if zeile.kraft_N is None else zeile.kraft_N[i])
-            form.setRowVisible(self.lagerwahl, zeile.art == "lager")
-            if zeile.art == "lager":
-                self.lagerwahl.setze(
-                    zeile.richtungen, zeile.ist_bohrungslager, gleitachse(zeile.quelle.auswahlen)
-                )
-            for i, feld in enumerate(self.federwerte):
-                form.setRowVisible(feld, zeile.ist_feder)
-                feld.setValue(0 if zeile.steifigkeit_N_mm is None else zeile.steifigkeit_N_mm[i])
-            self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
-            form.setRowVisible(self.druck, zeigt("druck"))
-            self.druck.setze_intern(zeile.druck_MPa or 0.0)
-            form.setRowVisible(
-                self.torsion, zeigt("torsion") and zeile.quelle.auswahl.art == "zylinder"
-            )
-            self.torsion.setze_intern(zeile.torsion_Nmm or 0.0)
-            moment = zeile.moment_Nmm
-            if moment is None and zeile.ist_kraft:
-                moment = zeile.quelle.moment_Nmm
-            for i, feld in enumerate(self.momente):
-                form.setRowVisible(
-                    feld, zeigt("moment") or (zeigt("kraft") and bool(np.any(moment)))
-                )
-                feld.setze_intern(0.0 if moment is None else moment[i])
-            self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
-            form.setRowVisible(self.offset, zeile.offset_mm is not None)
-            self.offset.setze_intern(zeile.offset_mm or 0.0)
-            self.eigenschaften.show()
-            self.eigenschaftrolle.show()
-        else:
-            self._ausgewaehlt = None
-
-    def _eintrag_stand(self, schluessel) -> str | None:
-        """Der Stand eines Eintrags (Art, Name) als Text, `None`, wenn es ihn nicht gibt."""
-        if schluessel is None or self.f.konfiguration is None:
-            return None
-        for z in zeilen_aus(self.f.aktuelle_konfiguration()):
-            if (z.art, z.name) == schluessel:
-                return repr(z)
-        return None
-
-    def _eigenschaften_uebernehmen(self) -> None:
-        if self._ausgewaehlt is None:
-            return
-        k = self.f.aktuelle_konfiguration()
-        # Nur der gewählte Eintrag zählt; eine Änderung anderswo (Voxelkante, anderer Eintrag)
-        # verwarf sonst die Eingabe hier (Audit B24).
-        if self._eintrag_stand(self._ausgewaehlt) != self._editor_kennung:
-            QtWidgets.QMessageBox.information(
-                self.f,
-                uebersetze("Eigenschaften"),
-                uebersetze("Die Aufgabe wurde geändert. Wähle den Eintrag erneut aus."),
-            )
-            return
-        zeilen = deepcopy(zeilen_aus(k))
-        zeile = next(z for z in zeilen if (z.art, z.name) == self._ausgewaehlt)
-        alter_name = zeile.name
-        zeile.name = self.name.text().strip()
-        # Die zugeordneten Zonen (`<Name>_zone*`) wandern mit, wie beim Bearbeiten im Fenster
-        # (Audit B18, 04.12.2026: sonst wechselte ihre Farbe auf Grün und sie blieben beim
-        # späteren Löschen übrig).
-        if zeile.name != alter_name and zeile.art in ("lager", "feder", "kraft"):
-            zugeordnet = set(zonen_zu(alter_name, (z.name for z in zeilen if z.ist_zone)))
-            for z in zeilen:
-                if z.ist_zone and z.name in zugeordnet:
-                    z.name = zeile.name + z.name[len(alter_name) :]
-        if zeile.masse_g is not None:
-            zeile.masse_g = round(self.masse.intern() / eh.GRAMM_IN_T, 9)
-            zeile.angriffspunkt_mm = np.asarray([feld.intern() for feld in self.schwerpunkt])
-            zeile.verbindet_starr = self.starr.isChecked()
-        elif zeile.ist_kraft:
-            zeile.lastfall = self.lastfall.value()
-            zeile.kraft_N = np.asarray([feld.intern() for feld in self.komponenten])
-            zeile.druck_MPa = self.druck.intern() or None
-            zeile.torsion_Nmm = self.torsion.intern() or None
-            zeile.moment_Nmm = np.asarray([feld.intern() for feld in self.momente])
-        if zeile.art == "lager":
-            zeile.richtungen = self.lagerwahl.richtungen()
-        if zeile.ist_feder:
-            zeile.steifigkeit_N_mm = np.asarray([feld.value() for feld in self.federwerte])
-        if zeile.offset_mm is not None:
-            zeile.offset_mm = self.offset.intern()
-        try:
-            neu = uebernimm(k, zeilen)
-        except ValueError as fehler:
-            QtWidgets.QMessageBox.warning(
-                self.f, uebersetze("Eigenschaften"), uebersetze(str(fehler))
-            )
-            return
-        self.f.konfiguration = neu
-        self.f._neue.clear()
-        self.f._veraltet = True
-        self.f._definitionen_neu_zeigen()
-        self._ausgewaehlt = (zeile.art, zeile.name)
-        self._editor_kennung = self._eintrag_stand(self._ausgewaehlt)
-        self._kennung = None
-        self.aktualisiere()
-
-    def _eintrag_oeffnen(self, eintrag: QtWidgets.QTreeWidgetItem, spalte: int) -> None:
+    def _eintrag_oeffnen(self, eintrag: QtWidgets.QTreeWidgetItem, spalte: int = 0) -> None:
+        """Dasselbe Fenster wie beim Festlegen, mit allen Werten (Nutzer, 27.12.2026)."""
         if eintrag.data(0, ROLLE_LAUF) is not None:
             self._lauf_angeklickt(eintrag)
             return
         allgemein = eintrag.data(0, ROLLE_ALLGEMEIN)
-        if allgemein is not None:
-            # Erst nach dem Klick: Der Dialog baut den Baum neu auf, samt diesem Eintrag.
-            if allgemein.startswith(BESCHLEUNIGUNG):
-                name = allgemein.removeprefix(BESCHLEUNIGUNG)
-                QtCore.QTimer.singleShot(0, lambda: self.f._beschleunigung_festlegen(name))
-            else:
-                QtCore.QTimer.singleShot(0, getattr(self.f, f"_{allgemein}_festlegen"))
+        zeile = eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole)
+        if allgemein is None and zeile is None:
             return
-        if eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole) is not None:
-            self._auswahl(eintrag, None)
-            self.name.setFocus()
-            self.name.selectAll()
+
+        def oeffne() -> None:
+            # Ein Doppelklick meldet sich zweimal; das zweite Mal ist das Fenster schon offen.
+            if QtWidgets.QApplication.activeModalWidget() is not None:
+                return
+            if zeile is not None:
+                self.f._bearbeite_aus_liste(zeile.art, zeile.name)
+            elif allgemein.startswith(BESCHLEUNIGUNG):
+                self.f._beschleunigung_festlegen(allgemein.removeprefix(BESCHLEUNIGUNG))
+            else:
+                getattr(self.f, f"_{allgemein}_festlegen")()
+
+        # Erst nach dem Klick: Der Dialog baut den Baum neu auf, samt diesem Eintrag.
+        QtCore.QTimer.singleShot(0, oeffne)
 
     def _auswahl_loeschen(self) -> None:
         gewaehlt = {

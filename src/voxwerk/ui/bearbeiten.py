@@ -29,9 +29,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voxwerk.config.lesen import auswahlen_von
+from voxwerk.config.lesen import AuswahlAngabe, auswahlen_von
 from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
-from voxwerk.ui.klick import SEITEN
+from voxwerk.ui.klick import BEGRENZUNG_DICKE_MM, BEGRENZUNG_RAND_MM, SEITEN
 
 SCHRITT_ZONE = 0.5
 """Wie weit (in Voxelkanten) neben den Klickpunkt gesucht wird, ob er in einer Zone liegt.
@@ -60,6 +60,49 @@ def zonen_zu(name: str, zonennamen) -> tuple[str, ...]:
     """Die Zonen, die beim Anlegen von `name` entstanden: `name_zone`, `name_zone1`, ..."""
     muster = re.compile(rf"^{re.escape(name)}_zone\d*$")
     return tuple(z for z in zonennamen if muster.match(z))
+
+
+def zonenplatz(name: str, zonenname: str) -> int:
+    """An welcher Stelle (ab 0) von `name` eine zugehörige Zone liegt: `_zone` und `_zone1` an der
+    ersten, `_zone2` an der zweiten."""
+    return max(int(zonenname.removeprefix(f"{name}_zone") or 1) - 1, 0)
+
+
+def flaechen_der_zone(zone: AuswahlAngabe) -> tuple[AuswahlAngabe, ...]:
+    """Die Flächen, aus denen eine Zone entstanden sein kann, die wahrscheinlichste zuerst.
+
+    Der Weg zurück von `ui/klick.py`: die Innenseite einer Schale, bei einem Quader seine Mitte
+    (symmetrisch) oder eine der beiden Seiten quer zur Dicke. Leer bei Formen, die nicht aus einer
+    angeklickten Fläche stammen, und beim Zapfen, dessen Zone den Radius nicht mehr verrät.
+    """
+    w = zone.werte
+    if zone.art == "hohlzylinder":
+        kern = {k: w[k] for k in ("mittelpunkt_mm", "achse", "laenge_mm")}
+        return (AuswahlAngabe("zylinder", {**kern, "radius_mm": w["innen_radius_mm"]}),)
+    if zone.art == "hohlkegel":
+        kern = {k: w[k] for k in ("mittelpunkt_mm", "achse", "laenge_mm")}
+        radien = {f"radius_{e}_mm": w[f"innen_radius_{e}_mm"] for e in ("anfang", "ende")}
+        return (AuswahlAngabe("kegel", {**kern, **radien}),)
+    if zone.art == "flaechenschale":
+        return (AuswahlAngabe("flaechenstueck", {k: w[k] for k in ("eckpunkte_mm", "dreiecke")}),)
+    if zone.art == "quader" and "kanten_mm" in w and "achsen" in w:
+        mitte = np.asarray(w["mittelpunkt_mm"], dtype=float)
+        achsen = np.asarray(w["achsen"], dtype=float)
+        kanten = np.asarray(w["kanten_mm"], dtype=float)
+        normale = achsen[2] / float(np.linalg.norm(achsen[2]))
+        rand = np.array([*(kanten[:2] + 2.0 * BEGRENZUNG_RAND_MM), BEGRENZUNG_DICKE_MM])
+        return tuple(
+            AuswahlAngabe(
+                "ebene",
+                {
+                    "punkt_mm": punkt,
+                    "normale": normale,
+                    "begrenzung": {"mittelpunkt_mm": punkt, "achsen": achsen, "kanten_mm": rand},
+                },
+            )
+            for punkt in (mitte + s * 0.5 * kanten[2] * normale for s in (0.0, 1.0, -1.0))
+        )
+    return ()
 
 
 def _trifft_flaeche(angabe, system, ort: np.ndarray, toleranz_mm: float) -> bool:

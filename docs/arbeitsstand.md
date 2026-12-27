@@ -14748,3 +14748,32 @@ den Wert, das Feld folgt über `sliderChange`, auch bei gesperrten Signalen. Rec
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** Neu `test_ui_linke_seite.py`; alle Testdateien mit Fenster, Übersetzung oder Dokumenten bestanden. Volle Suite nicht gelaufen. ruff check und
 format sauber. Der Handtest des Nutzers ist bestanden (27.12.2026).
+
+### Lesbare Namen in der Projektübersicht (27.12.2026)
+
+Anlass: „kraft4“ und „kraft4_zone1“ sagten nicht, was gemeint ist und wie groß es ist. Regel im Konzept, Abschnitt Oberfläche, „Projektübersicht“.
+
+**1. Analyse.** *Geändert:* Neu `ui/uebersichtsnamen.py` (ohne Qt): Name in Worten, Wert in der eingestellten Einheit, Schutzbereiche unter ihrem Besitzer. Nur die
+Anzeige ist neu; Projektdatei, Bericht, Meldungen und Beschriftung am Bauteil nennen weiter den gespeicherten Namen, er steht auch im Tooltip und im Namensfeld.
+*Verworfen (Nutzer):* andere Farben für Lasten, Lager und Symmetrie; sie bleiben wie bisher. *Bekannte Grenze:* Rot für Lasten liegt nahe am Rot der Fehler, die Symbole
+von Lager und Lasten haben auf der dunklen Leiste nur etwa 3:1 Kontrast (gemessen).
+*Angenommen:* dass Name und Wert genügen, um einen Eintrag wiederzuerkennen. *Frühere Befunde, die nicht mehr gelten:* keine.
+**2. Aufräumen.** Die Zuordnung der Zonen nutzt das vorhandene `bearbeiten.zonen_zu`.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neu `test_uebersichtsnamen.py`, dazu ein Test für die eingerückten Schutzbereiche; alle Testdateien mit Fenster, Übersetzung oder Dokumenten
+bestanden. Volle Suite nicht gelaufen. ruff check und format sauber. Vom Nutzer freigegeben (27.12.2026).
+
+### Klick in der Projektübersicht öffnet das Fenster vom Festlegen (27.12.2026)
+
+Anlass (Nutzer): Rechts ließ sich nur ein Teil der Werte ändern. Regel im Konzept, Abschnitt Oberfläche, „Projektübersicht“.
+
+**1. Analyse.** *Geändert:* Ein Klick auf Lager, Last, Schutzbereich oder allgemeine Einwirkung öffnet denselben Dialog wie beim Festlegen. Was sonst der Mausklick liefert
+(Punkt und Normale auf der Fläche), sucht `szene.stelle_auf` am Netz; bei einem Schutzbereich nennt `bearbeiten.flaechen_der_zone` die Fläche, aus der er entstand.
+Der Offset gilt jetzt für alle Schutzbereiche einer Definition. Eine Kraft mit zusätzlichem Moment zeigt auch das Moment. Symmetrie: nur der Name.
+*Gemessen:* an Fontblock und Motorhalter alle 17 Einträge angeklickt: jeder öffnet in unter 1 s, der Offset ist überall änderbar, Abbrechen ändert nichts.
+*Bekannte Grenzen:* Schutzbereiche verschiedener Größe und Formen ohne passende Fläche (Zapfen einer Welle) sind im Offset gesperrt, der Tooltip sagt es. Ohne geladenes
+Bauteil und bei mehreren Lasten in einem Eintrag öffnet sich die Liste. *Frühere Befunde, die nicht mehr gelten:* „Offset bei mehreren Zonen nicht änderbar“; die
+Prüfungen des Eigenschaftsfelds (Audit B1, B18, B24) entfallen mit ihm.
+**2. Aufräumen.** Das Feld „Eigenschaften“ samt Texten und Tests ist entfernt; Bearbeiten hat nur noch einen Weg (`fenster._bearbeite`).
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neue Tests in `test_ui_bearbeiten.py`, `test_ui_varianten.py` und `test_ui_punktmassen.py`; 3451 Tests in 18 Gruppen bestanden, volle Suite nicht gelaufen. ruff check und format sauber. Vom Nutzer freigegeben (27.12.2026).

@@ -187,7 +187,14 @@ KATALOG: dict[str, str] = {
     "Aktives Profil": ("Active profile"),
     "Material auswählen ...": ("Select material ..."),
     "Projektübersicht": "Project overview",
-    "Wähle einen Eintrag in der Projektübersicht.": "Select an item in the project overview.",
+    "Klicke einen Eintrag an, um ihn zu ändern.": "Click an item to change it.",
+    (
+        "Hier nicht änderbar: Die Schutzbereiche sind verschieden groß oder passen zu keiner "
+        "Fläche. Klicke sie in der Projektübersicht einzeln an."
+    ): (
+        "Cannot be changed here: the protected regions differ in size or match no face. "
+        "Click them one by one in the project overview."
+    ),
     "Berechnung": "Calculation",
     "Ergebnisauswertung": "Result evaluation",
     "Optimierungsziel": "Optimisation target",
@@ -233,11 +240,6 @@ KATALOG: dict[str, str] = {
     "Aufbau aktuell": "Model setup is up to date",
     "Bauteil vorbereiten": "Prepare the part",
     "Geschützte Bereiche": "Protected regions",
-    "Eigenschaften": "Properties",
-    "Eigenschaften übernehmen": "Apply properties",
-    "Die Aufgabe wurde geändert. Wähle den Eintrag erneut aus.": (
-        "The study has changed. Select the item again."
-    ),
     "Vorbereiten": "Prepare",
     "Maßgebende Versagensart": "Governing failure mode",
     "Die Auslastung stammt aus der Prüfung am Voxelmodell.": (
@@ -480,6 +482,7 @@ KATALOG: dict[str, str] = {
     "Senkrecht": "Perpendicular",
     "Durch Linie": "Through line",
     "Symmetrie": "Symmetry",
+    "Schutzbereich": "Protected region",
     "Ebene durch Linie": "Plane through line",
     (
         "Zwei Flächen anklicken: Die Symmetrieebene liegt genau in der Mitte dazwischen. "

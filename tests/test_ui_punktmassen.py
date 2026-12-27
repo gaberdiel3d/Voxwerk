@@ -164,7 +164,7 @@ class TestUebersicht:
         _beschleunige(fenster, monkeypatch)
         a, eintraege = self._gruppen(fenster)
         namen = [e.text(0) for e in eintraege]
-        assert "punktmasse1" in namen and "beschleunigung1" in namen
+        assert "Punktmasse 1 · 60 g" in namen and "Beschleunigung 1 · 10 g" in namen
         (b,) = [e for e in eintraege if e.data(0, ROLLE_ALLGEMEIN)]
         assert b.data(0, ROLLE_ALLGEMEIN) == BESCHLEUNIGUNG + "beschleunigung1"
         assert "10 g" in b.toolTip(0)
@@ -173,14 +173,19 @@ class TestUebersicht:
         k = fenster.aktuelle_konfiguration()
         assert k.beschleunigungen == () and len(k.kraefte) == 1
 
-    def test_eigenschaften_aendern_die_masse(self, fenster, monkeypatch):  # noqa: F811
+    def test_ein_klick_oeffnet_masse_und_beschleunigung(self, fenster, monkeypatch):  # noqa: F811
+        from PySide6 import QtTest
+
         _setze_masse(fenster, monkeypatch)
+        _beschleunige(fenster, monkeypatch)
         a, eintraege = self._gruppen(fenster)
-        a.baum.setCurrentItem(next(e for e in eintraege if e.text(0) == "punktmasse1"))
-        a.masse.setze_intern(80 * GRAMM_IN_T)
-        a._eigenschaften_uebernehmen()
-        (masse,) = fenster.aktuelle_konfiguration().kraefte
-        assert masse.masse_g == pytest.approx(80.0) and masse.lastfall == ALLE_LASTFAELLE
+        offen = []
+        for name in ("_bearbeite_aus_liste", "_beschleunigung_festlegen"):
+            monkeypatch.setattr(type(fenster), name, lambda _s, *w: offen.append(w))
+        for e in eintraege:
+            a.baum.itemClicked.emit(e, 0)
+            QtTest.QTest.qWait(20)
+        assert sorted(offen) == [("beschleunigung1",), ("kraft", "punktmasse1")]
 
     def test_die_liste_laesst_massen_in_ruhe(self, fenster, monkeypatch):  # noqa: F811
         from voxwerk.ui.qt.lastendialog import LastenDialog
@@ -274,21 +279,6 @@ class TestVerbindetStarr:
         _klicke(fenster, monkeypatch, OBEN, setze)
         (masse,) = fenster.aktuelle_konfiguration().kraefte
         assert masse.verbindet_starr
-
-    def test_der_haken_in_den_eigenschaften(self, fenster, monkeypatch):  # noqa: F811
-        _setze_masse(fenster, monkeypatch)
-        (masse,) = fenster.aktuelle_konfiguration().kraefte
-        assert not masse.verbindet_starr
-        a, eintraege = TestUebersicht()._gruppen(fenster)
-        a.baum.setCurrentItem(next(e for e in eintraege if e.text(0) == "punktmasse1"))
-        a.starr.setChecked(True)
-        a._eigenschaften_uebernehmen()
-        (masse,) = fenster.aktuelle_konfiguration().kraefte
-        assert masse.verbindet_starr
-        a.baum.setCurrentItem(None)
-        _, eintraege = TestUebersicht()._gruppen(fenster)
-        a.baum.setCurrentItem(next(e for e in eintraege if e.text(0) == "punktmasse1"))
-        assert a.starr.isChecked()
 
     def test_beim_bearbeiten_steht_der_haken_vom_letzten_mal(self, anwendung):  # noqa: F811
         from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
