@@ -391,7 +391,8 @@ def plane_streben(
         feld: Das geglättete Dichtefeld, Form (nel,); Material ist `feld > schwelle`.
         gitter: Das Voxelgitter (Druckkoordinaten, z = Druckrichtung).
         schwelle: Die Schwelle des Netzes.
-        leer: Leere Elemente (nel,): Dort entsteht keine Strebe.
+        leer: Leere Elemente (nel,): Dort entsteht keine Strebe. Hindernis
+            sind sie ab der Bettlage.
         winkel_grad: Der wirksame Überhangwinkel ab der Druckrichtung.
         d_min_mm: Die wirksame Mindestdicke.
         inseln: Die Startinseln als (Voxellage, Maske); ohne Angabe die der Voxellagen
@@ -418,6 +419,10 @@ def plane_streben(
     if not belegt.any() or not inseln:
         return Strebenbefund((), 0, 0)
     bett = int(np.argmax(belegt))
+    # Hindernis ist nur, was ab der Bettlage leer ist. Die leeren Lagen darunter gehören nicht zum
+    # Bauteil; als Hindernis verwarfen sie jeden Fuß dicht über dem Bett (behoben 27.12.2026).
+    hindernis = leer3.copy()
+    hindernis[:bett] = False
     # Getragen: Material, das (26er-Nachbarschaft) mit der Bettlage zusammenhängt.
     marken, _ = ndimage.label(b, structure=np.ones((3, 3, 3), bool))
     am_bett = np.unique(marken[bett][marken[bett] > 0])
@@ -430,7 +435,7 @@ def plane_streben(
     scheibe = _scheibe(radius)
     r_zeichnen = 0.5 * (zeichendurchmesser_mm or durchmesser) / h
     mitten = gitter.elementmittelpunkte().reshape(nz, ny, nx, 3)
-    frei3 = ndimage.distance_transform_edt(~leer3) >= radius + 1.0 if leer3.any() else None
+    frei3 = ndimage.distance_transform_edt(~hindernis) >= radius + 1.0 if hindernis.any() else None
 
     streben: list[Strebe] = []
     # Welche Strebe eine Zelle belegt (-1: keine), damit ein Ast seinen Stamm kennt.
@@ -443,7 +448,7 @@ def plane_streben(
     # darunter Material liegt: Inseln des Netzes sitzen oft genau dort; dann findet die Suche das
     # Material sofort, und die Verbindung wird kurz und kräftig.
     def ansatz_von(k: int, insel: np.ndarray) -> np.ndarray:
-        return _ansatz(insel, leer3[k : k + math.ceil(r_zeichnen) + 1].any(axis=0), radius)
+        return _ansatz(insel, hindernis[k : k + math.ceil(r_zeichnen) + 1].any(axis=0), radius)
 
     yy, xx = np.ogrid[:ny, :nx]
 
@@ -479,7 +484,7 @@ def plane_streben(
             continue
         z, vy, vx = v
         iy, ix = int(round(vy)), int(round(vx))
-        if b[z, iy, ix] or leer3[z, iy, ix]:
+        if b[z, iy, ix] or hindernis[z, iy, ix]:
             continue
         # Hat eine der Inseln schon oberhalb des Verzweigungspunkts Halt, ist ihre eigene Strebe
         # kürzer: nicht zusammenführen.
@@ -507,7 +512,9 @@ def plane_streben(
         if art == "paar":
             a, c, gabel = was
             gabel_p = np.array(gabel)
-            if any((arm_zellen(punkte[i][0], punkte[i][2], gabel_p) & leer3).any() for i in (a, c)):
+            if any(
+                (arm_zellen(punkte[i][0], punkte[i][2], gabel_p) & hindernis).any() for i in (a, c)
+            ):
                 einzeln(a, c)
                 continue
             insel = np.zeros((ny, nx), dtype=bool)
@@ -541,7 +548,7 @@ def plane_streben(
             versuch = _stab(form, unten if ast else unten - u * r_zeichnen, oben, radius)
             if art != "paar":
                 versuch |= _stab(form, oben, oben + np.array([r_zeichnen, 0.0, 0.0]), radius)
-            if not (versuch & leer3).any():
+            if not (versuch & hindernis).any():
                 ziel, pruef = (j, ty, tx), versuch
                 break
         iy, ix = np.argwhere(insel).mean(axis=0)

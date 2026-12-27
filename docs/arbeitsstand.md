@@ -14663,7 +14663,7 @@ Der Gewinn ist das Druckbild (dicker Fuß, dünne Spitze), nicht Steifigkeit ode
 *Angenommen:* alle `KERN_*`-Konstanten; `KERN_MESSABZUG_MM` stammt vom Fontblock (0,65 mm). Gedruckt ist nichts.
 *Nicht gemessen:* flache Flächen am U-Halter (Messung brach ab), Strebendicken an Halter1 und U-Halter.
 *Offen:* An der Spitze unter dem kleinen Auge des Fontblocks bleibt ein kleiner Knubbel (rund 14 mm³); dafür gibt es keine Regel. `plane_streben` zählt leere Zellen unter dem
-Druckbett als Hindernis (gefunden 23.12.2026), am U-Halter bleiben deshalb vermutlich Inseln ohne Strebe; nicht Teil dieser Änderung. Das lose Teil am U-Halter besteht mit beiden Kernen.
+Druckbett als Hindernis (gefunden 23.12.2026), am U-Halter bleiben deshalb vermutlich Inseln ohne Strebe; nicht Teil dieser Änderung. (Behoben 27.12.2026, eigener Abschnitt.) Das lose Teil am U-Halter besteht mit beiden Kernen.
 *Frühere Befunde, die nicht mehr unbesehen gelten:* „Kegel im Kern kostet +13 % Nachgiebigkeit“ galt für 0,1 mm je mm ohne Obergrenze.
 **2. Aufräumen.** Der zylindrische Kern ist aus dem Ablauf entfernt; `zeichne_streben` zeichnet nur noch die Hülle (und die Strebenprobe unter `spikes/`).
 **3. Optimierung.** Keine.
@@ -14777,3 +14777,26 @@ Prüfungen des Eigenschaftsfelds (Audit B1, B18, B24) entfallen mit ihm.
 **2. Aufräumen.** Das Feld „Eigenschaften“ samt Texten und Tests ist entfernt; Bearbeiten hat nur noch einen Weg (`fenster._bearbeite`).
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** Neue Tests in `test_ui_bearbeiten.py`, `test_ui_varianten.py` und `test_ui_punktmassen.py`; 3451 Tests in 18 Gruppen bestanden, volle Suite nicht gelaufen. ruff check und format sauber. Vom Nutzer freigegeben (27.12.2026).
+
+### Leere Lagen unter dem Druckbett sind kein Hindernis (27.12.2026)
+
+**1. Analyse.** *Geändert:* `plane_streben` hält Abstand nur noch zu leeren Zellen ab der Bettlage; vorher verwarfen die leeren Gitterlagen darunter jeden Fuß dicht über dem Bett.
+*Gemessen* (aus den gespeicherten Entwürfen neu fertiggestellt, mit Nachweis; vorher = Läufe vom 26.12.):
+
+| Bauteil | | Verformung mm | Auslastung | Startinseln | Strebenrunden | zu dünn mm² |
+|---|---|---|---|---|---|---|
+| U-Halter, 1,2 mm | vorher | 4,20 | 0,97 | 1 (178 mm³) | 3 | nicht gemeldet |
+| | nachher | 4,20 | 0,94 | 0 | 1 | nicht gemeldet |
+| Fontblock, 0,65 mm | vorher | 0,262 | 0,34 | 0 | 3 | 185 |
+| | nachher | 0,263 | 0,36 | 2 gemeldet, siehe unten | 2 | 208 |
+
+U-Halter: In der ersten Runde bekommen alle 9 Inseln eine Strebe (vorher 6). Die Masse bleibt jeweils im Ziel.
+*Fontblock, die zwei gemeldeten Inseln:* (a) Höhe 7,5 mm: **Fehlalarm der Prüfung.** Das Netz ist dort voll (Strahltest), aber `schichtschnitte` verliert im Schnitt genau bei 7,5001 mm 49 mm²; bei 7,5
+und 7,501 mm ist die Fläche da. (b) Höhe 23,1 mm: 0,1 mm² in einer einzigen Schicht, eine echte, aber winzige Stelle. Solche Stellen hat auch der alte Stand, je nach Schichthöhe
+(0,16 / 0,18 / 0,22 mm: 18,8 mm hoch, 0,5 bis 0,7 mm²).
+*Offen:* der Fehler in `schichtschnitte` (`SCHNITT_VERSATZ_MM`); er betrifft die Startinseln und die Mindestdicke. Nicht Teil dieser Änderung. Das lose Teil am U-Halter besteht weiter.
+*Frühere Befunde, die nicht mehr unbesehen gelten:* Startinseln ohne Strebe mit Grund „hindernis“ in älteren Läufen; dazu Inselmeldungen, deren Höhe auf der Kante einer Bohrung liegt.
+**2. Aufräumen.** Keines nötig.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Drei neue Tests (zwei scheiterten vorher, einer hält die Bohrung als Hindernis fest). Alle Testdateien mit Streben oder Fertigstellen bestanden. Volle Suite nicht
+gelaufen. ruff check und format sauber.

@@ -666,3 +666,46 @@ class TestKegeligerKern:
         quer = np.ones((3, 3), bool)
         for z in range(8, 14):
             assert not (neu[z] & ~ndimage.binary_dilation(mat[z - 1], quer)).any()
+
+
+class TestUnterDemBett:
+    """Leere Lagen unter dem Druckbett sind kein Hindernis (gefunden 23.12.2026): Am U-Halter
+    blieben sonst Inseln über einer dünnen Sohle ohne Strebe."""
+
+    LAGEN = 3
+
+    def _sohle(self, unter_dem_bett: int):
+        f, g = _feld(nz=20 + unter_dem_bett)
+        leer = np.zeros(f.shape, bool)
+        leer[:unter_dem_bett] = True
+        f[unter_dem_bett : unter_dem_bett + 2, 3:18, 3:18] = 1.0  # Sohle, zwei Lagen dick
+        f[unter_dem_bett + 12, 10, 10] = 1.0
+        return f, g, leer
+
+    def test_strebe_auf_duenner_sohle(self):
+        f, g, leer = self._sohle(self.LAGEN)
+        befund = _plane(f, g, leer=leer)
+        assert len(befund.streben) == 1 and befund.fuer_den_slicer == 0
+        fertig = _mit_streben(f, g, befund, leer=leer) > SCHWELLE
+        assert _gestuetzt(fertig) and not fertig[: self.LAGEN].any()
+
+    def test_leere_lagen_darunter_aendern_den_plan_nicht(self):
+        f, g, leer = self._sohle(0)
+        (ohne,) = _plane(f, g, leer=leer).streben
+        f, g, leer = self._sohle(self.LAGEN)
+        (mit,) = _plane(f, g, leer=leer).streben
+        assert mit.unten == (ohne.unten[0] + self.LAGEN, *ohne.unten[1:])
+        assert mit.oben == (ohne.oben[0] + self.LAGEN, *ohne.oben[1:])
+
+    def test_leere_bohrung_ueber_dem_bett_bleibt_hindernis(self):
+        f, g, leer = self._sohle(self.LAGEN)
+        leer[self.LAGEN :, 8:13, 8:13] = True
+        f[leer] = 0.0
+        befund = _plane(f, g, leer=leer, inseln=[(self.LAGEN + 12, _punkt(10, 10))])
+        assert not befund.streben and befund.fuer_den_slicer == 1
+
+
+def _punkt(y, x):
+    m = np.zeros((21, 21), bool)
+    m[y, x] = True
+    return m
