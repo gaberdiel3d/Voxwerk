@@ -11,6 +11,7 @@ Voxel. Inseln werden am Netz in Druckschichten gesucht, wie im Slicer.
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -511,6 +512,56 @@ class TestSchnittAufTangente:
         z = [s.z_mm for s in schichtschnitte(netz, 0.2)]
         assert 0.0 < SCHNITT_VERSATZ_MM < 1e-3
         assert z[0] == pytest.approx(0.1 + SCHNITT_VERSATZ_MM, abs=1e-12)
+
+    @pytest.mark.parametrize("gedreht", [False, True])
+    def test_umriss_der_sich_beruehrt_behaelt_beide_haelften(self, gedreht):
+        """Fontblock, 27.12.2026: Auch mit Versatz berührte sich ein Umriss im Schnitt selbst (eine
+        Acht); trimesh behielt nur die größere Hälfte, 49 mm² fehlten."""
+        from voxwerk.manufacturing.mindestdurchmesser import schnittflaechen
+
+        links = [[0.0, 0.0], [-3.0, 2.0], [-3.0, -2.0]]
+        rechts = [[0.0, 0.0], [2.0, 1.0], [2.0, -1.0]]
+        if gedreht:
+            rechts = [rechts[0], rechts[2], rechts[1]]
+        acht = np.array([*links, *rechts, links[0]])
+        flaechen = schnittflaechen(SimpleNamespace(discrete=[acht]))
+        assert sorted(f.area for f in flaechen) == pytest.approx([2.0, 6.0])
+
+    def test_loch_bleibt_loch_neben_einem_beruehrten_umriss(self):
+        from voxwerk.manufacturing.mindestdurchmesser import schnittflaechen
+
+        def quadrat(x, y, a):
+            return np.array([[x, y], [x + a, y], [x + a, y + a], [x, y + a], [x, y]], dtype=float)
+
+        acht = np.vstack([quadrat(0, 0, 4)[:-1], quadrat(-2, -2, 2)[[2, 3, 0, 1, 2]]])
+        flaechen = schnittflaechen(
+            SimpleNamespace(discrete=[quadrat(1, 1, 1), acht, quadrat(10, 0, 1)])
+        )
+        assert sorted(f.area for f in flaechen) == pytest.approx([1.0, 4.0, 15.0])
+
+    def test_schnitt_mit_beruehrtem_umriss_ist_vollstaendig(self, monkeypatch):
+        from trimesh.path import Path2D
+
+        from voxwerk.manufacturing.mindestdurchmesser import schichtschnitte
+
+        netz = trimesh.creation.box(extents=[4.0, 4.0, 0.2])
+        acht = np.array([[0, 0], [-3, 2], [-3, -2], [0, 0], [2, 1], [2, -1], [0, 0]], dtype=float)
+        monkeypatch.setattr(Path2D, "discrete", property(lambda _s: [acht]))
+        (schnitt,) = schichtschnitte(netz, 0.2)
+        assert sum(p.area for p in schnitt.polygone) == pytest.approx(8.0)
+
+        from voxwerk.manufacturing.brueckenpruefung import _schichtpolygone
+
+        _, (flaeche,) = _schichtpolygone(netz, 0.2)
+        assert flaeche.area == pytest.approx(8.0) and flaeche.is_valid
+
+    def test_offene_linien_zaehlen_nicht(self):
+        from voxwerk.manufacturing.mindestdurchmesser import schnittflaechen
+
+        acht = np.array([[0, 0], [-3, 2], [-3, -2], [0, 0], [2, 1], [2, -1], [0, 0]], dtype=float)
+        offen = np.array([[5, 0], [6, 0], [6, 1], [5, 1]], dtype=float)
+        flaechen = schnittflaechen(SimpleNamespace(discrete=[acht, offen]))
+        assert sum(f.area for f in flaechen) == pytest.approx(8.0)
 
 
 class TestFussMitWandabstand:

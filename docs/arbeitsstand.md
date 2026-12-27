@@ -14794,9 +14794,22 @@ U-Halter: In der ersten Runde bekommen alle 9 Inseln eine Strebe (vorher 6). Die
 *Fontblock, die zwei gemeldeten Inseln:* (a) Höhe 7,5 mm: **Fehlalarm der Prüfung.** Das Netz ist dort voll (Strahltest), aber `schichtschnitte` verliert im Schnitt genau bei 7,5001 mm 49 mm²; bei 7,5
 und 7,501 mm ist die Fläche da. (b) Höhe 23,1 mm: 0,1 mm² in einer einzigen Schicht, eine echte, aber winzige Stelle. Solche Stellen hat auch der alte Stand, je nach Schichthöhe
 (0,16 / 0,18 / 0,22 mm: 18,8 mm hoch, 0,5 bis 0,7 mm²).
-*Offen:* der Fehler in `schichtschnitte` (`SCHNITT_VERSATZ_MM`); er betrifft die Startinseln und die Mindestdicke. Nicht Teil dieser Änderung. Das lose Teil am U-Halter besteht weiter.
+Der Fehler in `schichtschnitte` ist behoben (nächster Abschnitt). Das lose Teil am U-Halter besteht weiter.
 *Frühere Befunde, die nicht mehr unbesehen gelten:* Startinseln ohne Strebe mit Grund „hindernis“ in älteren Läufen; dazu Inselmeldungen, deren Höhe auf der Kante einer Bohrung liegt.
 **2. Aufräumen.** Keines nötig.
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** Drei neue Tests (zwei scheiterten vorher, einer hält die Bohrung als Hindernis fest). Alle Testdateien mit Streben oder Fertigstellen bestanden. Volle Suite nicht
 gelaufen. ruff check und format sauber.
+
+### Fehlalarm der Startinselprüfung: Umriss, der sich selbst berührt (27.12.2026)
+
+**1. Analyse.** *Ursache:* Trifft ein Schnitt die Tangente einer Bohrung, berührt sich der Umriss an einem Punkt (eine Acht). `trimesh` behält davon beim Reparieren nur das größte Stück.
+`SCHNITT_VERSATZ_MM` machte den Fall nur seltener. *Geändert:* `schnittflaechen` zerlegt solche Umrisse vollständig (`shapely.make_valid`, ungerade Zahl umschließender Umrisse);
+gültige Schnitte gehen wie bisher durch trimesh. Genutzt von `schichtschnitte` (Startinseln, Mindestdicke) und von der Brückenprüfung.
+*Gemessen* an vier fertigen Netzen (Fontblock und U-Halter, je vor und nach der Bettkorrektur), je 250 Schichten: Nur die Schicht 7,5 mm der beiden Fontblöcke ändert sich, alle anderen
+höchstens um 10⁻⁴ mm². Fontblock neu: 706,0 → 754,9 mm², gemeldete Startinseln 2 → 1 (die echte mit 0,1 mm² bleibt). Dünne Stellen ohne Schutz- und Kantenregel gezählt:
+123 → 120 und 109 → 107. U-Halter vorher: Die echte Insel wird weiter gemeldet. Brückenprüfung: an allen vier Netzen unverändert, sie war dort nicht betroffen.
+*Angenommen:* `SPLITTER_MM2`. *Frühere Befunde, die nicht mehr unbesehen gelten:* gemeldete Startinseln und dünne Stellen in Schichten, die eine Bohrungskante treffen.
+**2. Aufräumen.** Eine gemeinsame Funktion für beide Prüfungen; der Versatz bleibt, weil sonst alle Schnitte wandern.
+**3. Optimierung.** Keine. Kosten am Fontblock je Prüfung etwa 0,4 bis 1,5 s bei rund 10 s.
+**4. Richtigkeit.** Fünf neue Testfälle; 23 betroffene Testdateien, 735 Tests bestanden. Volle Suite nicht gelaufen. ruff check und format sauber.

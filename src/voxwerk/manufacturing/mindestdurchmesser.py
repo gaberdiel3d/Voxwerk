@@ -139,7 +139,36 @@ class Schichtschnitt(NamedTuple):
 SCHNITT_VERSATZ_MM = 1e-4
 """Die Schnitthöhe liegt so viel über der Schichtmitte. Runde CAD-Maße treffen die Schichtmitte
 sonst genau (Fontblock: Bohrungsunterkante bei z = 7,5 mm), und der Schnitt durch eine Tangente
-lieferte nur die halbe Fläche (71 statt 120 mm²; Messung 02.12.2026). [A]"""
+lieferte nur die halbe Fläche (71 statt 120 mm²; Messung 02.12.2026). Der Versatz macht den Fall nur
+seltener; vollständig wird die Fläche durch `schnittflaechen`. [A]"""
+
+SPLITTER_MM2 = 1e-6
+"""Kleinere Stücke eines zerlegten Umrisses sind Rundung und fallen weg. [A]"""
+
+
+def schnittflaechen(pfad) -> list:
+    """Die Flächen (shapely) eines ebenen Schnitts (`Path2D`), auch wenn sich ein Umriss berührt.
+
+    An der Tangente einer Bohrung berührt sich ein Umriss selbst (eine Acht). trimesh behält davon
+    nur das größte Stück; am Fontblock fehlten so 49 mm² bei z = 7,5001 mm, und die Schicht darüber
+    galt als Insel in der Luft (27.12.2026). Hier bleibt jedes Stück. Innen liegt, was von einer
+    ungeraden Zahl von Umrissen umschlossen ist; Löcher bleiben damit Löcher.
+    """
+    import shapely
+
+    umrisse = [
+        shapely.Polygon(u) for u in pfad.discrete if len(u) >= 4 and np.allclose(u[0], u[-1])
+    ]
+    if all(u.is_valid for u in umrisse):
+        return list(pfad.polygons_full)
+    flaeche = shapely.Polygon()
+    for umriss in umrisse:
+        flaeche = flaeche.symmetric_difference(shapely.make_valid(umriss))
+    return [
+        teil
+        for teil in shapely.get_parts(flaeche)
+        if teil.geom_type == "Polygon" and teil.area > SPLITTER_MM2
+    ]
 
 
 def schichtschnitte(netz, schichthoehe_mm: float) -> list[Schichtschnitt]:
@@ -166,7 +195,7 @@ def schichtschnitte(netz, schichthoehe_mm: float) -> list[Schichtschnitt]:
         if schnitt is None:
             continue
         eben, nach_3d = schnitt.to_2D()
-        schnitte.append(Schichtschnitt(i, z, list(eben.polygons_full), np.asarray(nach_3d)))
+        schnitte.append(Schichtschnitt(i, z, schnittflaechen(eben), np.asarray(nach_3d)))
     return schnitte
 
 

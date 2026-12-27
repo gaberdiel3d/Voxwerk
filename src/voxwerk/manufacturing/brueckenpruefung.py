@@ -40,6 +40,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from voxwerk.manufacturing.mindestdurchmesser import schnittflaechen
+
 # Wie fein die Hauptrichtung gesucht wird, wenn die Flaeche nicht rundum
 # verankert ist. PrusaSlicer probiert ebenfalls einen Satz Winkel durch; 15
 # Grad sind fein genug, um die vier Achsrichtungen und die Diagonalen zu
@@ -130,7 +132,7 @@ def _schichtpolygone(netz, schichthoehe_mm: float):
             flaechen.append(MultiPolygon())
             continue
         pfad = trimesh.load_path(satz)
-        polygone = [p for p in pfad.polygons_full if p.area > 0.0]
+        polygone = [p for p in schnittflaechen(pfad) if p.area > 0.0]
         flaechen.append(MultiPolygon(polygone) if polygone else MultiPolygon())
     return list(hoehen), flaechen
 
