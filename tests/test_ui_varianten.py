@@ -276,7 +276,7 @@ def test_lager_direkt_bearbeiten_oeffnet_keine_liste(fenster, monkeypatch):
     v._eintrag_oeffnen(item, 0)
     assert v.definitionen.isAncestorOf(v.eigenschaften)
     assert not v.inspektor.isAncestorOf(v.eigenschaften)
-    v.richtungen["z"].setChecked(False)
+    v.lagerwahl.kaesten["z"].setChecked(False)
     v._eigenschaften_uebernehmen()
     assert fenster.konfiguration.lager[0].richtungen == ("x", "y")
 

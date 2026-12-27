@@ -130,6 +130,7 @@ from voxwerk.ui.klick import (
     wandung_aus_fund,
     zone_aus_ebene,
 )
+from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
@@ -4584,6 +4585,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             lastfall=max(1, hoechster),
             lastfaelle=hoechster,
             nur_bohrungen=all(a.art == "zylinder" for a in auswahlen),
+            gleitachse=gleitachse(auswahlen),
             druckkraft_N_je_MPa=(
                 self._druckkraft_je_MPa(auswahlen) if unterart == "druck" else None
             ),
@@ -4953,6 +4955,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 default=0,
             ),
             nur_bohrungen=zeile.ist_bohrungslager,
+            gleitachse=gleitachse(auswahlen_von(zeile.quelle)),
             druckkraft_N_je_MPa=druckkraft,
             **(self._massenbezug(auswahlen_von(zeile.quelle)) if unterart == "punktmasse" else {}),
         )

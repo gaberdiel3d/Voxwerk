@@ -24,9 +24,9 @@ from dataclasses import replace
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
+from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.lasten import (
     ART_NAMEN,
     OFFSET_BEDEUTUNG,
@@ -39,6 +39,7 @@ from voxwerk.ui.lasten import (
 )
 from voxwerk.ui.qt.bausteine import RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.lagerwahl import Lagerwahl
 from voxwerk.ui.qt.lastdetails import (
     FliehkraftDialog,
     KraftDetailDialog,
@@ -55,7 +56,7 @@ SPALTEN = (
     "Fz",
     "Druck",
     "Torsion",
-    "Gesperrt in",
+    "Lagerung",
     "Offset",
     "Drehung",
     "Auswahl",
@@ -76,51 +77,6 @@ def vektortext(werte: np.ndarray, laenge: eh.Einheit) -> str:
     """Ein Punkt in der Längeneinheit, mit dem eingestellten Dezimalzeichen (Audit B37)."""
     zahl = zahlen.listentrenner().join(zahlen.kurz(float(x) / laenge.faktor) for x in werte)
     return f"({zahl}) {laenge.name}"
-
-
-BOLZEN_TIPP = (
-    "Bolzenlager: sperrt relativ zur Achse der Bohrung. Radial hält die Wand gegen den "
-    "Bolzen, axial gegen Verschieben entlang der Achse, tangential gegen Drehen um den Bolzen. "
-    "Ohne tangential dreht sich das Bauteil frei um den Bolzen."
-)
-
-
-def richtungskaesten(
-    reihe: QtWidgets.QBoxLayout, bohrung: bool, gross: bool = False
-) -> dict[str, QtWidgets.QCheckBox]:
-    """Die Kästchen der gesperrten Richtungen eines Lagers, in `reihe` eingefügt.
-
-    Jedes Kästchen trägt seine Richtung als Eigenschaft "richtung". Bei `bohrung` kommen
-    radial, axial, tangential dazu; ein Haken in der einen Gruppe nimmt die der anderen weg.
-    `gross` beschriftet die Achsen mit X, Y, Z statt x, y, z.
-    """
-    kaesten: dict[str, QtWidgets.QCheckBox] = {}
-    for r in ("x", "y", "z"):
-        kasten = QtWidgets.QCheckBox(r.upper() if gross else r)
-        kasten.setToolTip(
-            uebersetze("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei.")
-        )
-        kaesten[r] = kasten
-    if bohrung:
-        for r in BOLZEN_RICHTUNGEN:
-            kasten = QtWidgets.QCheckBox(uebersetze(r))
-            kasten.setToolTip(uebersetze(BOLZEN_TIPP))
-            kaesten[r] = kasten
-    for r, kasten in kaesten.items():
-        kasten.setProperty("richtung", r)
-        reihe.addWidget(kasten)
-    if bohrung:
-
-        def gruppe_wechseln(richtung: str, an: bool) -> None:
-            if not an:
-                return
-            andere = ("x", "y", "z") if richtung in BOLZEN_RICHTUNGEN else BOLZEN_RICHTUNGEN
-            for r in andere:
-                kaesten[r].setChecked(False)
-
-        for r, kasten in kaesten.items():
-            kasten.toggled.connect(lambda an, r=r: gruppe_wechseln(r, an))
-    return kaesten
 
 
 class LastenDialog(QtWidgets.QDialog):
@@ -204,7 +160,7 @@ class LastenDialog(QtWidgets.QDialog):
         # gemeint ist.
         for spalte in (3, 4, 5, DRUCK, TORSION):
             self.tabelle.setColumnWidth(spalte, 95)
-        self.tabelle.setColumnWidth(RICHTUNGEN, 120)
+        self._lagerspalte_anpassen()
         self.tabelle.setColumnWidth(OFFSET, 95)
         self.tabelle.setColumnWidth(DREHUNG, 95)
         self.tabelle.horizontalHeader().setSectionResizeMode(
@@ -433,26 +389,26 @@ class LastenDialog(QtWidgets.QDialog):
             # Missverstaendnis.
             for spalte in (2, 3, 4, 5, DRUCK, TORSION, OFFSET, DREHUNG):
                 self._leer(nummer, spalte)
-            self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._richtungskaesten(zeile))
+            self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._lagerwahl(zeile))
 
         auswahl = QtWidgets.QTableWidgetItem(uebersetze(zeile.beschreibung))  # Audit 3.3
         auswahl.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, AUSWAHL, auswahl)
 
-    def _richtungskaesten(self, zeile: Zeile) -> QtWidgets.QWidget:
-        """Kästchen x, y, z: Welche Richtungen das Lager sperrt (CAD-Koordinaten).
+    def _lagerwahl(self, zeile: Zeile) -> Lagerwahl:
+        """Die Lagerung in einer Zelle; bei „Eigene Richtungen“ wächst die Spalte mit den Haken."""
+        wahl = Lagerwahl(kompakt=True)
+        wahl.setze(zeile.richtungen, zeile.ist_bohrungslager, gleitachse(zeile.quelle.auswahlen))
+        wahl.umgestellt.connect(self._lagerspalte_anpassen)
+        return wahl
 
-        Ein Lager nur auf Bohrungen bekommt dazu radial, axial, tangential (Bolzenlager).
-        Ein Haken in der einen Gruppe nimmt die der anderen weg, denn ein Lager sperrt
-        entweder Achsen des Bauteils oder Richtungen zur Bohrungsachse.
-        """
-        behaelter = QtWidgets.QWidget()
-        reihe = QtWidgets.QHBoxLayout(behaelter)
-        reihe.setContentsMargins(4, 0, 4, 0)
-        kaesten = richtungskaesten(reihe, zeile.ist_bohrungslager)
-        for r, kasten in kaesten.items():
-            kasten.setChecked(r in zeile.richtungen)
-        return behaelter
+    def _lagerspalte_anpassen(self) -> None:
+        breiten = [
+            zelle.sizeHint().width()
+            for nummer in range(self.tabelle.rowCount())
+            if (zelle := self.tabelle.cellWidget(nummer, RICHTUNGEN)) is not None
+        ]
+        self.tabelle.setColumnWidth(RICHTUNGEN, max(breiten, default=120))
 
     def _leer(self, nummer: int, spalte: int) -> None:
         """Ein Strich statt eines Feldes, das nichts tun wuerde."""
@@ -604,13 +560,9 @@ class LastenDialog(QtWidgets.QDialog):
                 )
                 continue
             if not zeile.ist_kraft:
-                behaelter = self.tabelle.cellWidget(nummer, RICHTUNGEN)
-                if behaelter is not None:
-                    zeile.richtungen = tuple(
-                        k.property("richtung")
-                        for k in behaelter.findChildren(QtWidgets.QCheckBox)
-                        if k.isChecked()
-                    )
+                wahl = self.tabelle.cellWidget(nummer, RICHTUNGEN)
+                if wahl is not None:
+                    zeile.richtungen = wahl.richtungen()
                 continue
             if zeile.masse_g is not None:
                 continue

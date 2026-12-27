@@ -36,7 +36,7 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
-from voxwerk.ui.qt.lastendialog import richtungskaesten
+from voxwerk.ui.qt.lagerwahl import Lagerwahl
 from voxwerk.ui.sprache import uebersetze
 from voxwerk.ui.zahlen import zahl
 
@@ -198,6 +198,8 @@ class Rahmen:
     nicht, denn die Nummern müssen fortlaufend sein."""
     nur_bohrungen: bool = False
     """Alle Stellen sind Bohrungen oder Wellen: Ein Lager kann auch radial und axial sperren."""
+    gleitachse: str | None = None
+    """Die CAD-Achse quer zu den Flächen, wenn ein Lager darauf gleiten kann (`lagerung`)."""
     druckkraft_N_je_MPa: float | None = None
     """Die Gesamtkraft von 1 MPa auf den gewählten Flächen."""
     flaechenmitte_mm: np.ndarray | None = None
@@ -335,7 +337,7 @@ class MarkierDialog(QtWidgets.QDialog):
         self._schwerpunkt: list[EinheitenFeld] = []
         self._abstand: EinheitenFeld | None = None
         self._rahmen = rahmen
-        self._richtungen: dict[str, QtWidgets.QCheckBox] = {}
+        self._lagerwahl: Lagerwahl | None = None
         self._gegen: QtWidgets.QCheckBox | None = None
         self._gegenwert: EinheitenFeld | None = None
         self._gegenprozent: QtWidgets.QDoubleSpinBox | None = None
@@ -398,14 +400,11 @@ class MarkierDialog(QtWidgets.QDialog):
                 self._federfelder.append(kasten)
                 maske.addRow(f"k{achse}", kasten)
         if self._unterart == "lager":
-            zeile = QtWidgets.QWidget()
-            reihe = QtWidgets.QHBoxLayout(zeile)
-            reihe.setContentsMargins(0, 0, 0, 0)
-            self._richtungen = richtungskaesten(reihe, bohrung=rahmen.nur_bohrungen, gross=True)
+            self._lagerwahl = Lagerwahl()
             gesperrt = ("x", "y", "z") if vorbelegung is None else vorbelegung.richtungen
-            for r, haken in self._richtungen.items():
-                haken.setChecked(r in gesperrt)
-            maske.addRow(uebersetze("Gesperrt in"), zeile)
+            self._lagerwahl.setze(gesperrt, rahmen.nur_bohrungen, rahmen.gleitachse)
+            self._lagerwahl.umgestellt.connect(self._groesse_anpassen)
+            maske.addRow(uebersetze("Lagerung"), self._lagerwahl)
 
         # **Der Lastfall** (Nutzer, 21.12.2026: wechselnde Kräfte): Er war nur in der Liste und in
         # der Projektübersicht zu ändern.
@@ -652,7 +651,11 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def richtungen(self) -> tuple[str, ...]:
         """Die gesperrten Richtungen eines Lagers."""
-        return tuple(r for r, haken in self._richtungen.items() if haken.isChecked())
+        return () if self._lagerwahl is None else self._lagerwahl.richtungen()
+
+    def _groesse_anpassen(self) -> None:
+        """Erst nach dem Umstellen: Dann kennt das Layout die ein- oder ausgeblendeten Haken."""
+        QtCore.QTimer.singleShot(0, self.adjustSize)
 
     def lastfall(self) -> int:
         """Der Lastfall einer Last (1 bei allem anderen)."""

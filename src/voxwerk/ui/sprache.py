@@ -526,9 +526,41 @@ KATALOG: dict[str, str] = {
         "Total stiffness of the spring in this direction (CAD coordinates), spread evenly over "
         "the surface; zero means: no spring."
     ),
-    "Gesperrt in": "Fixed in",
-    ("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei."): (
-        "Locked directions of the fixture (CAD coordinates). Unchecked: free."
+    "Fest verschraubt": "Bolted tight",
+    "Drehbar auf Bolzen": "Rotates on a bolt",
+    "Gleitet auf der Fläche": "Slides on the face",
+    "Eigene Richtungen": "Custom directions",
+    "Bewegung in X": "Movement in X",
+    "Bewegung in Y": "Movement in Y",
+    "Bewegung in Z": "Movement in Z",
+    "Bewegung quer zum Bolzen": "Movement across the bolt",
+    "Bewegung entlang des Bolzens": "Movement along the bolt",
+    "Drehung um den Bolzen": "Rotation about the bolt",
+    ("Hält nach allen Seiten, nichts bewegt sich. Zum Beispiel eine feste Schraube."): (
+        "Holds in every direction, nothing moves. For example a tight screw."
+    ),
+    (
+        "Dreht sich frei um den Bolzen und kann nicht abrutschen. Zum Beispiel ein "
+        "Gelenk. Der Bolzen drückt nur, er zieht nicht."
+    ): (
+        "Rotates freely about the bolt and cannot slip off. For example a hinge. The "
+        "bolt only pushes, it does not pull."
+    ),
+    (
+        "Rutscht in der Fläche frei, hebt aber nicht ab und sinkt nicht ein. Braucht "
+        "ein weiteres Lager, das das Rutschen verhindert."
+    ): (
+        "Slides freely within the face but neither lifts off nor sinks in. Needs "
+        "another fixture that prevents the sliding."
+    ),
+    ("Noch nichts angehakt: Das Lager hält so nichts."): (
+        "Nothing ticked yet: the fixture does not hold anything."
+    ),
+    ("Ein Haken verhindert die Bewegung. Gemessen an der Achse der Bohrung."): (
+        "A tick prevents the movement. Measured from the axis of the hole."
+    ),
+    ("Ein Haken verhindert die Bewegung. X, Y und Z sind die Achsen des CAD-Modells."): (
+        "A tick prevents the movement. X, Y and Z are the axes of the CAD model."
     ),
     "Druck": "Pressure",
     "Torsion": "Torsion",
@@ -4578,15 +4610,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "on the Fontblock"
     ),
     # Bolzenlager (12.12.2026)
-    (
-        "Bolzenlager: sperrt relativ zur Achse der Bohrung. Radial hält die Wand gegen den "
-        "Bolzen, axial gegen Verschieben entlang der Achse, tangential gegen Drehen um den "
-        "Bolzen. Ohne tangential dreht sich das Bauteil frei um den Bolzen."
-    ): (
-        "Pin fixture: fixes relative to the axis of the hole. Radial holds the wall against "
-        "the pin, axial against sliding along the axis, tangential against turning about the "
-        "pin. Without tangential the part turns freely about the pin."
-    ),
     "Unerwartete Nummerierung der Freiheitsgrade: je Punkt x, y, z hintereinander erwartet.": (
         "Unexpected numbering of the degrees of freedom: x, y, z per point in a row expected."
     ),

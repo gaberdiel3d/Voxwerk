@@ -16,12 +16,13 @@ from voxwerk.config import projektdatei as pdatei
 from voxwerk.report.kennzahlen import lies_kennzahlen
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui.bearbeiten import zonen_zu
+from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.lasten import ART_NAMEN, uebernimm, unterart_von, zeilen_aus
 from voxwerk.ui.laufanzeige import laufname
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.ergebniskarte import Ergebniskarte
-from voxwerk.ui.qt.lastendialog import richtungskaesten
+from voxwerk.ui.qt.lagerwahl import Lagerwahl
 from voxwerk.ui.qt.markierdialog import TIPP_STARR
 from voxwerk.ui.sprache import uebersetze
 
@@ -135,13 +136,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
             feld = EinheitenFeld("kraft", self.f._einheiten.einheit("kraft"), 0.001, -1e12, 1e12)
             self.komponenten.append(feld)
             eigenschaften.addRow(achse, feld)
-        richtungen = QtWidgets.QWidget()
-        reihe = QtWidgets.QHBoxLayout(richtungen)
-        reihe.setContentsMargins(0, 0, 0, 0)
-        # Alle sechs einmal; radial, axial, tangential nur bei Lagern auf Bohrungen sichtbar
-        self.richtungen = richtungskaesten(reihe, bohrung=True, gross=True)
-        self.richtungsfeld = richtungen
-        eigenschaften.addRow("Gesperrt in", richtungen)
+        self.lagerwahl = Lagerwahl()
+        eigenschaften.addRow("Lagerung", self.lagerwahl)
         self.federwerte = []
         for achse in ("X", "Y", "Z"):
             feld = QtWidgets.QDoubleSpinBox()
@@ -407,6 +403,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             feld.setze_einheit(self.f._einheiten.einheit("kraft"))
         self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
         self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
+        self.lagerwahl.beschrifte_neu()
         self.aktualisiere()
 
     def _bericht_oeffnen(self) -> None:
@@ -574,11 +571,11 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 feld.setze_einheit(self.f._einheiten.einheit("kraft"))
                 form.setRowVisible(feld, zeigt("kraft"))
                 feld.setze_intern(0.0 if zeile.kraft_N is None else zeile.kraft_N[i])
-            form.setRowVisible(self.richtungsfeld, zeile.art == "lager")
-            for achse, haken in self.richtungen.items():
-                haken.setChecked(achse in zeile.richtungen)
-                if achse not in ("x", "y", "z"):
-                    haken.setVisible(zeile.ist_bohrungslager)
+            form.setRowVisible(self.lagerwahl, zeile.art == "lager")
+            if zeile.art == "lager":
+                self.lagerwahl.setze(
+                    zeile.richtungen, zeile.ist_bohrungslager, gleitachse(zeile.quelle.auswahlen)
+                )
             for i, feld in enumerate(self.federwerte):
                 form.setRowVisible(feld, zeile.ist_feder)
                 feld.setValue(0 if zeile.steifigkeit_N_mm is None else zeile.steifigkeit_N_mm[i])
@@ -650,9 +647,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             zeile.torsion_Nmm = self.torsion.intern() or None
             zeile.moment_Nmm = np.asarray([feld.intern() for feld in self.momente])
         if zeile.art == "lager":
-            zeile.richtungen = tuple(
-                achse for achse, haken in self.richtungen.items() if haken.isChecked()
-            )
+            zeile.richtungen = self.lagerwahl.richtungen()
         if zeile.ist_feder:
             zeile.steifigkeit_N_mm = np.asarray([feld.value() for feld in self.federwerte])
         if zeile.offset_mm is not None:

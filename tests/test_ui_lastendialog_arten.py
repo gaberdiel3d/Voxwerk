@@ -334,8 +334,13 @@ class TestLagerRichtungenImDialog:
         dialog = _dialog(anwendung, konfiguration(lager=lager))
         try:
             kaesten = self._kaesten(dialog, 0)
-            assert [k.text() for k in kaesten] == ["x", "y", "z"]
-            assert all(k.isChecked() for k in kaesten)
+            # Die Bolzenrichtungen gibt es nur bei Bohrungen: keine Vorwahl, keine Haken.
+            wahl = kaesten[0].parent()
+            assert wahl.wahl.findData("bolzen") < 0
+            wahl.wahl.setCurrentIndex(wahl.wahl.findData("eigene"))
+            sichtbar = [k for k in kaesten if k.isVisibleTo(wahl)]
+            assert [k.text() for k in sichtbar] == ["x", "y", "z"]
+            assert all(k.isChecked() for k in sichtbar)
         finally:
             dialog.close()
 

@@ -205,9 +205,11 @@ class TestEingaben:
     def test_lager_nur_in_einer_richtung(self, fenster, monkeypatch):  # noqa: F811
         def tun(dialog, _bild):
             assert dialog.richtungen() == ("x", "y", "z")
-            assert set(dialog._richtungen) == {"x", "y", "z"}  # radial nur an Bohrungen
+            wahl = dialog._lagerwahl
+            assert wahl.wahl.findData("bolzen") < 0  # nur an Bohrungen
+            assert wahl.wahl.findData("gleiten") >= 0  # die Oberseite ist eben und achsparallel
             for r in ("x", "y"):
-                dialog._richtungen[r].setChecked(False)
+                wahl.kaesten[r].setChecked(False)
 
         fenster._markiermodus_lager()
         _klicke(fenster, monkeypatch, OBEN, tun)

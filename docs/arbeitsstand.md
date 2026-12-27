@@ -14691,3 +14691,17 @@ Alter Hinweistext im Reiter Ergebnis samt Übersetzung entfernt, ebenso die Ja/N
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** Neu `test_kennzahlen.py` und `test_ui_ergebnis.py`. Betroffene Testdateien (65, darunter alle Fenstertests): 1567 bestanden. Volle Suite nicht gelaufen.
 ruff check und format sauber. Handtest des Nutzers bestanden (27.12.2026).
+
+### Lagerung in Worten (27.12.2026)
+
+Anlass: Die Haken x, y, z, radial, axial, tangential waren nicht selbsterklärend (Nutzer). Regel im Konzept, Abschnitt Oberfläche, „Lagerung in Worten“.
+
+**1. Analyse.** *Geändert:* Vorwahl mit erklärendem Satz im Markierdialog, in den Eigenschaften und in der Tabelle „Alle Definitionen“ (`ui/lagerung.py`,
+`ui/qt/lagerwahl.py`). Die Haken erscheinen nur bei „Eigene Richtungen“ und sind ausgeschrieben („Bewegung in X“). Dateiformat und Rechnung sind unverändert.
+*Grenze:* „Gleitet auf der Fläche“ gibt es nur bei ebenen Flächen quer zu einer CAD-Achse; ein Lager sperrt Achsen, keine schrägen Normalen. Es hält auch gegen Abheben,
+das steht im Satz. *Angenommen:* dass die vier Namen ohne Erklärung im Handbuch verstanden werden.
+*Frühere Befunde, die nicht mehr gelten:* keine.
+**2. Aufräumen.** `richtungskaesten` und `BOLZEN_TIPP` samt Übersetzungen entfernt; eine Stelle statt drei Fassungen.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neu `test_ui_lagerwahl.py`; betroffene Testdateien: 678 bestanden. Volle Suite nicht gelaufen. ruff check und format sauber. Der Handtest
+des Nutzers ist bestanden (27.12.2026).
