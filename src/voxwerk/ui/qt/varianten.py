@@ -24,6 +24,7 @@ from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.ergebniskarte import Ergebniskarte
 from voxwerk.ui.qt.lagerwahl import Lagerwahl
 from voxwerk.ui.qt.markierdialog import TIPP_STARR
+from voxwerk.ui.qt.startseite import Startseite
 from voxwerk.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
@@ -257,7 +258,13 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.protokoll = QtWidgets.QCheckBox("Protokoll anzeigen")
         self.protokoll.toggled.connect(self.f._protokoll.setVisible)
         rechts.addWidget(self.protokoll)
-        layout.addWidget(self.teilung, 1)
+        self.startseite = Startseite(
+            self.f._neu_aus_modell, self.f._oeffnen_waehlen, self.f._oeffne_zuletzt, self.f._zuletzt
+        )
+        self.flaeche = QtWidgets.QStackedWidget()
+        self.flaeche.addWidget(self.startseite)
+        self.flaeche.addWidget(self.teilung)
+        layout.addWidget(self.flaeche, 1)
         self.phasen.currentChanged.connect(self._phase)
         # Die Regeln für Baum und Reiter stehen seit 05.12.2026 in `stil.py`; die Checkboxen
         # sehen hier aus wie überall (Audit Paket C, Punkte 1 und 3).
@@ -359,6 +366,13 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.anwenden.setVisible(index != 2)
         self._zeige_meldungen()
 
+    def zeige_start(self, an: bool) -> None:
+        """Ohne Bauteil die Startseite, sonst der Arbeitsplatz mit Ansicht und Seitenleisten."""
+        self.flaeche.setCurrentWidget(self.startseite if an else self.teilung)
+        self.zustand.setVisible(not an)
+        for phase in (1, 2):
+            self.phasen.setTabEnabled(phase, not an)
+
     def _zeige_meldungen(self) -> None:
         """Warnungen als eine Zeile zum Aufklappen, Hinweise grau; im Reiter Ergebnis beides nicht:
         Sie betreffen die nächste Rechnung, nicht das gezeigte Ergebnis."""
@@ -404,6 +418,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
         self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
         self.lagerwahl.beschrifte_neu()
+        self.startseite.beschrifte_neu()
         self.aktualisiere()
 
     def _bericht_oeffnen(self) -> None:

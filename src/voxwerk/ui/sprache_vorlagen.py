@@ -558,6 +558,10 @@ VORLAGEN: dict[str, str] = {
         "The run could not be added to the project file: {0}. It stays in the "
         "working folder and is added at the next save."
     ),
+    (
+        "Der Name ließ sich nicht in die Projektdatei übernehmen: {0}. Er kommt beim nächsten "
+        "Speichern hinein."
+    ): "The name could not be added to the project file: {0}. It is added at the next save.",
     "Die Werte ließen sich nicht in den Lauf kopieren: {0}": (
         "The values could not be copied into the run: {0}"
     ),

@@ -14705,3 +14705,17 @@ das steht im Satz. *Angenommen:* dass die vier Namen ohne Erklärung im Handbuch
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** Neu `test_ui_lagerwahl.py`; betroffene Testdateien: 678 bestanden. Volle Suite nicht gelaufen. ruff check und format sauber. Der Handtest
 des Nutzers ist bestanden (27.12.2026).
+
+### Startseite (27.12.2026)
+
+Anlass: Ohne Bauteil zeigte das Fenster leere Felder und Werte, die zu nichts gehörten. Regel im Konzept, Abschnitt Oberfläche, „Startseite“.
+
+**1. Analyse.** *Geändert:* Ohne Bauteil steht die Startseite statt des Arbeitsplatzes (`ui/start.py`, `ui/qt/startseite.py`). Die Knöpfe zum Speichern,
+Markieren, für Einwirkungen, Symmetrie, Lage und Messen sowie die Reiter Rechnen und Ergebnis sind bis dahin gesperrt. Rechnung und Dateiformat sind unverändert.
+*Grenze:* Die Liste zeigt höchstens fünf vorhandene Dateien; der Tag ist der der letzten Änderung der Datei, nicht der des letzten Öffnens.
+*Angenommen:* dass die fünf Schritte ohne Handbuch genügen. *Frühere Befunde, die nicht mehr gelten:* keine.
+**2. Aufräumen.** Statuszeile beim Start: vorhandener Satz „Es ist kein Bauteil geladen.“ statt „Keine Konfiguration geöffnet.“, dessen Übersetzung ist entfernt.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neu `test_ui_startseite.py`; alle Testdateien mit Fenster oder Übersetzung bestanden. Dabei gefunden: zwei Übersetzungslücken aus dem Umbau
+des Reiters Ergebnis („Größte Verformung“, Name nicht in die Projektdatei übernommen), behoben. Volle Suite nicht gelaufen. ruff check und format sauber.
+Handtest des Nutzers bestanden (27.12.2026).

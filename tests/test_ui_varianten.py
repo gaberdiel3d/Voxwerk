@@ -27,6 +27,7 @@ def test_arbeitsbereichswechsel_erhaelt_eingaben_und_ansicht(fenster):
     f._reduktion.setValue(47)
     f._glaettung.setValue(13)
     f.show()
+    v.zeige_start(False)  # wie nach dem Öffnen eines Bauteils
     for phase in (1, 2, 0):
         v.phasen.setCurrentIndex(phase)
         assert f.centralWidget() is v.modern
@@ -139,6 +140,7 @@ def test_entf_loescht_lager_mit_seinen_zugeordneten_zonen(fenster):
     fenster.konfiguration = k
     fenster._fuelle_felder()
     v = fenster._arbeitsoberflaeche
+    v.zeige_start(False)
     fenster.show()
     item = v.baum.topLevelItem(0).child(0)
     name = item.text(0)

@@ -287,6 +287,17 @@ SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
 }
 """Je Symmetrie-Markierart: der Satz beim Einschalten und der nach dem ersten Klick."""
 
+BRAUCHT_BAUTEIL = (
+    "datei.speichern",
+    "markieren.",
+    "einwirkung.",
+    "symmetrie.",
+    "lage.",
+    "messen.",
+    "rechnen.pruef",
+)
+"""Anfänge der Kennungen aller Knöpfe, die ohne geöffnetes Bauteil gesperrt sind."""
+
 SYMMETRIE_PUNKTMODI = ("symmetrie.senkrecht", "symmetrie.linie")
 """Hier zählen Punkte, nicht Flächen: Die Fläche unter dem Zeiger wird nicht eingefärbt."""
 
@@ -490,7 +501,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             setze_sprache(str(gemerkt))
         self._uebersetzer.anwenden()
         # Erst nach der Sprache: Vorher blieb sie beim Start auf Englisch deutsch (Audit 3.3).
-        self.statusBar().showMessage(uebersetze("Keine Konfiguration geöffnet."))
+        self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."))
         anwendung = QtWidgets.QApplication.instance()
         if anwendung is not None:
             self._dialoguebersetzer = DialogUebersetzer(self)
@@ -2329,6 +2340,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             knopf = self._knoepfe.get(kennung)
             if knopf is not None:
                 knopf.setEnabled(wert)
+        # Ohne Bauteil gibt es nichts zu markieren; ein Lauf (an=False) ändert daran nichts.
+        offen = self.konfiguration is not None
+        for kennung, knopf in self._knoepfe.items():
+            if kennung.startswith(BRAUCHT_BAUTEIL):
+                knopf.setEnabled(offen)
+        self._arbeitsoberflaeche.zeige_start(not offen)
         self._arbeitsoberflaeche.anwenden.setEnabled(an)
         if an:
             self._neu_fertig_anbieten()
@@ -6868,6 +6885,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         liste.insert(0, str(pfad))
         self._einstellungen.setValue("zuletzt", liste[: self.MAX_ZULETZT])
         self._baue_zuletzt_menue()
+        self._arbeitsoberflaeche.startseite.fuelle()
 
     def _baue_zuletzt_menue(self) -> None:
         self._zuletzt_menue.clear()
@@ -6890,6 +6908,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             self._einstellungen.setValue("zuletzt", [p for p in self._zuletzt() if p != pfad])
             self._baue_zuletzt_menue()
+            self._arbeitsoberflaeche.startseite.fuelle()
             return
         self.oeffne(Path(pfad))
 

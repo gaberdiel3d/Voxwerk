@@ -11,14 +11,14 @@ from voxwerk.report.kennzahlen import Kennzahlen
 from voxwerk.ui.sprache import sprache, uebersetze
 from voxwerk.ui.zahlen import zahl
 
-_MONATE = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+MONATE = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def zeitpunkt(zeit: datetime) -> str:
     """Tag und Uhrzeit, kurz genug für die Projektübersicht."""
     if sprache() == "de":
         return f"{zeit.day}.{zeit.month}. {zeit:%H:%M}"
-    return f"{zeit.day} {_MONATE[zeit.month - 1]} {zeit:%H:%M}"
+    return f"{zeit.day} {MONATE[zeit.month - 1]} {zeit:%H:%M}"
 
 
 def gramm(wert_g: float) -> str:

@@ -216,8 +216,8 @@ def test_messung_schneiden_sich(englisch) -> None:
 
 def test_ausnahmename_vor_der_meldung(englisch) -> None:
     """3.3: Die Rechenfäden schreiben `Typ: Meldung`; der Satz dahinter blieb deutsch."""
-    text = sprache.uebersetze("ValueError: Keine Konfiguration geöffnet.")
-    assert text == "ValueError: No configuration opened."
+    text = sprache.uebersetze("ValueError: Es ist kein Bauteil geladen.")
+    assert text == "ValueError: No part is loaded."
 
 
 def test_aufzaehlung_mit_gewoelbter_flaeche(englisch) -> None:

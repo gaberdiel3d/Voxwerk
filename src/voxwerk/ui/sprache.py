@@ -1279,6 +1279,7 @@ KATALOG: dict[str, str] = {
     "eingehalten": "met",
     "nicht eingehalten": "not met",
     "Verformung an den Lastflächen": "Deformation at the loaded faces",
+    "Größte Verformung": "Largest deformation",
     "Größte Verformung an den Lastflächen": "Largest deformation at the loaded faces",
     "Die Verformungsgrenze lässt sich nur mit dem Nachweis am fertigen Netz prüfen.": (
         "The deformation limit can only be checked with the verification on the finished mesh."
@@ -1429,6 +1430,20 @@ KATALOG: dict[str, str] = {
     "Gespeichert": "Saved",
     "(leer)": "(empty)",
     "Zuletzt geöffnet": "Recent",
+    "Womit fängst du an?": "Where do you want to start?",
+    "Bauteil öffnen (STEP oder STL) ...": "Open a part (STEP or STL) ...",
+    "Projekt öffnen ...": "Open a project ...",
+    "Zuletzt benutzt": "Recently used",
+    "So geht es": "How it works",
+    "Der Raum, in dem Material stehen darf": "The space that material may fill",
+    "Wo das Teil befestigt ist": "Where the part is held",
+    "Was daran zieht oder drückt": "What pulls or pushes on it",
+    "Womit du druckst und auf welcher Fläche es liegt": (
+        "What you print with and which face lies on the bed"
+    ),
+    "Ziel wählen und starten": "Choose a goal and start",
+    "heute": "today",
+    "gestern": "yesterday",
     "Die Datei gibt es nicht mehr": "The file no longer exists",
     "Ergebnis &exportieren ...": "&Export result ...",
     "Ergebnis exportieren": "Export result",
@@ -1520,7 +1535,6 @@ KATALOG: dict[str, str] = {
     ("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer."): (
         "No face recognised -- a plane through the hit point will be marked."
     ),
-    "Keine Konfiguration geöffnet.": "No configuration opened.",
     "Komma: 1.234,56": "comma: 1.234,56",
     (
         "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
