@@ -162,10 +162,10 @@ def test_masseziel_wird_nach_dem_aufbau_umgerechnet(fenster):
     fenster._uebernehmen()
     ausgang_g = fenster.aufbau.aufgabe.entwurfsraum_masse_t() * 1e6
     _kragarm_mit_ziel(fenster, ZielAngabe(einheit="gramm", wert=0.3 * ausgang_g))
-    assert fenster._reduktionstext.text() == f"{fenster._reduktion.value()} %"  # Audit B13
+    assert fenster._reduktion.feld.text() == f"{fenster._reduktion.value()} %"  # Audit B13
     fenster._uebernehmen()
     assert fenster._reduktion.value() == 30
-    assert fenster._reduktionstext.text() == "30 %"
+    assert fenster._reduktion.feld.text() == "30 %"
     assert fenster.aktuelle_konfiguration().ziel == ZielAngabe(einheit="prozent", wert=30.0)
 
 

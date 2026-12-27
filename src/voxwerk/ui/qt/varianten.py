@@ -249,6 +249,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.laufphase.setProperty("rolle", "hinweis")
         rechts.addWidget(self.laufphase)
         self.anwenden = QtWidgets.QPushButton("Übernehmen")
+        self.anwenden.setObjectName("uebernehmen")
+        self.anwenden.setProperty("offen", False)
         self.anwenden.clicked.connect(self.f._uebernehmen)
         rechts.addWidget(self.anwenden)
         self.start = self.f._knopf_rechnen
@@ -289,7 +291,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             return "Prüfungen"
         # Der zweite Rundungsschieber gehört zum Reiter Rechnen (05.12.2026), der Knopf
         # "Neu fertigstellen" bleibt bei der Nachbearbeitung im Reiter Ergebnis.
-        if feld in (f._feldglaettung_rechnen, f._feldglaettung_anzeige_rechnen):
+        if feld in (f._feldglaettung_rechnen.zeile, f._feldglaettung_anzeige_rechnen):
             return "Auflösung"
         if feld is f._knopf_neu_fertig:
             return "Nachbearbeitung"
@@ -388,6 +390,14 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.warnungen.setVisible(eingabe and text and (offen or anzahl == 0))
         self.hinweise.setVisible(eingabe and bool(self.hinweise.text()))
 
+    def _hebe_uebernehmen_hervor(self, offen: bool) -> None:
+        """Orange umrandet, solange Änderungen nicht angewendet sind (Regel in `stil.py`)."""
+        if self.anwenden.property("offen") == offen:
+            return  # läuft im Takt des Zeitgebers; neu gezeichnet wird nur beim Wechsel
+        self.anwenden.setProperty("offen", offen)
+        self.anwenden.style().unpolish(self.anwenden)
+        self.anwenden.style().polish(self.anwenden)
+
     def aktualisiere(self) -> None:
         f = self.f
         self.zustand.setText(
@@ -397,6 +407,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 else ("Aufbau aktuell" if f.aufbau is not None else "Bauteil vorbereiten")
             )
         )
+        self._hebe_uebernehmen_hervor(f._veraltet)
         self._zeige_meldungen()
         self.laufphase.setVisible(not f._balken.isHidden())
         self.laufphase.setText(f._protokoll.document().lastBlock().text())

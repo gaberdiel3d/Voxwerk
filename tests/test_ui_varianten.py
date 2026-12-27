@@ -194,7 +194,7 @@ def test_material_hinzufuegen_speichert_und_waehlt_neues_profil(fenster, monkeyp
             return qt.QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(modul, "MaterialDialog", Dialog)
-    fenster._knopf_material_hinzufuegen.click()
+    fenster._aktion_material_hinzufuegen.trigger()
     assert fenster.konfiguration.material_name == "Mein Material"
     assert fenster._materialauswahl.text().strip() == "Mein Material"
     assert "Mein Material" in fenster._profile

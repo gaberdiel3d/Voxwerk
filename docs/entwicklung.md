@@ -316,8 +316,8 @@ die Konfiguration `richtung_wahl: kurzsimulation`, wird nichts geraten:
 Das Menü steht auf "(noch nicht gewählt)", und erst nach der Wahl wird
 voxelisiert. Einen Vorschlag rechnet `voxwerk ausrichtung`.
 
-**Die Materialwerte** lassen sich über "Werte ändern ..." vollständig
-überschreiben. Gerechnet wird weiter mit dem Profil aus der Datei, bis
+**Die Materialwerte** lassen sich über "Werte ändern ..." (Menü mit den drei
+Punkten neben dem Profil) vollständig überschreiben. Gerechnet wird weiter mit dem Profil aus der Datei, bis
 "Profil speichern" die Werte dorthin schreibt -- ein Materialprofil
 gehört nicht in die Studie.
 
@@ -412,7 +412,7 @@ aufklappbaren Auswahlfeld. Das Menü gruppiert die Profile nach Hersteller.
 Klammerzusätze zu Prüfzustand und Annahmen lassen sich per Mauszeiger anzeigen.
 Das mitgelieferte Beispielprofil PLA Basic steht unter **Generisch**.
 Ein anderes Material wird durch die Auswahl eines Profils übernommen.
-**Material hinzufügen ...** erstellt ein eigenes Profil auf Basis der aktuell
+**Material hinzufügen ...** (Menü mit den drei Punkten daneben) erstellt ein eigenes Profil auf Basis der aktuell
 angezeigten Werte. Nach der Namenswahl lassen sich die Kennwerte bearbeiten.
 Das neue Profil steht anschließend in allen Projekten zur Auswahl.
 Im Menü **Aktives Profil** speichert **Aktives Profil exportieren ...** die aktuell

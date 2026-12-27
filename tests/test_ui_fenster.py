@@ -650,10 +650,10 @@ class TestDasMaterialMenue:
 
 class TestDieMaterialmaske:
     def test_ohne_konfiguration_ist_der_knopf_abgeschaltet(self, fenster):
-        assert fenster._knopf_material.isEnabled() is False
+        assert fenster._aktion_material.isEnabled() is False
 
     def test_mit_konfiguration_ist_er_an(self, geladen):
-        assert geladen._knopf_material.isEnabled() is True
+        assert geladen._aktion_material.isEnabled() is True
 
     def test_die_maske_zeigt_die_werte_des_profils(self, geladen):
         from voxwerk.ui.qt.materialdialog import MaterialDialog
@@ -701,7 +701,7 @@ class TestDieMaterialmaske:
             replace(geladen.konfiguration.material, sicherheitsfaktor=2.5)
         )
         assert geladen._material_entwurf is not None
-        assert geladen._knopf_profil.isEnabled() is True
+        assert geladen._aktion_profil.isEnabled() is True
         assert geladen._sicherheit.value() == pytest.approx(2.5)
         # Die Rechnung selbst ist unberuehrt.
         assert geladen.konfiguration.material.sicherheitsfaktor == pytest.approx(2.0)
@@ -711,7 +711,7 @@ class TestDieMaterialmaske:
         nichts zum Speichern draengen."""
         geladen._setze_material_entwurf(geladen.konfiguration.material)
         assert geladen._material_entwurf is None
-        assert geladen._knopf_profil.isEnabled() is False
+        assert geladen._aktion_profil.isEnabled() is False
 
     def test_der_rundweg_durch_die_maske_ist_kein_entwurf(self, geladen):
         """Dasselbe ueber die Maske selbst: Werte auslesen, Profil daraus
@@ -754,7 +754,7 @@ class TestDieMaterialmaske:
         assert lies_profil(geschrieben).sicherheitsfaktor == pytest.approx(2.5)
         assert geladen.konfiguration.material_name == "pla_eigen"
         assert geladen._material_entwurf is None
-        assert geladen._knopf_profil.isEnabled() is False
+        assert geladen._aktion_profil.isEnabled() is False
 
 
 ZWEI_LAGEN = PROJEKT.replace(

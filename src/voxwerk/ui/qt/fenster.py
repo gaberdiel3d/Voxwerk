@@ -151,6 +151,7 @@ from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbe
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.programmdialog import ProgrammDialog, programmlogo
 from voxwerk.ui.qt.resonanztafel import Bewegungstafel, Knicktafel, Resonanztafel, Schwinger
+from voxwerk.ui.qt.schieber import Schieber, menueknopf, nebeneinander
 from voxwerk.ui.qt.stil import festbreite
 from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
@@ -690,24 +691,34 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._optimierungswahl = QtWidgets.QComboBox()
         uebersetzter_eintrag(self._optimierungswahl, "(aus dem Projekt)")
         self._optimierungswahl.currentTextChanged.connect(self._optimierung_gewaehlt)
-        bereich.zeile("Einstellung", self._optimierungswahl)
-        self._knopf_opt_speichern = QtWidgets.QPushButton("Einstellung speichern ...")
-        self._knopf_opt_speichern.clicked.connect(self._optimierung_speichern)
-        self._knopf_opt_loeschen = QtWidgets.QPushButton("Einstellung löschen")
-        self._knopf_opt_loeschen.setEnabled(False)
-        self._knopf_opt_loeschen.clicked.connect(self._optimierung_loeschen)
-        reihe_opt = QtWidgets.QHBoxLayout()
-        reihe_opt.setContentsMargins(0, 0, 0, 0)
-        reihe_opt.addWidget(self._knopf_opt_speichern)
-        reihe_opt.addWidget(self._knopf_opt_loeschen)
-        huelle_opt = QtWidgets.QWidget()
-        huelle_opt.setLayout(reihe_opt)
-        bereich.zeile("", huelle_opt)
+        self._einstellungsbefehle, (self._aktion_opt_speichern, self._aktion_opt_loeschen) = (
+            menueknopf(
+                "Einstellung speichern oder löschen",
+                (
+                    ("Einstellung speichern ...", self._optimierung_speichern),
+                    ("Einstellung löschen", self._optimierung_loeschen),
+                ),
+            )
+        )
+        self._aktion_opt_loeschen.setEnabled(False)
+        bereich.zeile(
+            "Einstellung", nebeneinander(self._optimierungswahl, self._einstellungsbefehle)
+        )
 
-        self._voxel = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
-        self._voxel.setRange(int(KLEINSTE_KANTE_MM * SCHIEBER_JE_MM), 200)
+        self._voxel = Schieber(
+            EinheitenFeld(
+                "laenge",
+                self._einheiten.einheit("laenge"),
+                1.0 / SCHIEBER_JE_MM,
+                KLEINSTE_KANTE_MM,
+                VOXEL_MAX_MM,
+            ),
+            SCHIEBER_JE_MM,
+            int(KLEINSTE_KANTE_MM * SCHIEBER_JE_MM),
+            200,
+        )
         self._voxel.valueChanged.connect(self._voxel_geaendert)
-        bereich.zeile("Voxelgröße", self._voxel)
+        bereich.zeile("Voxelgröße", self._voxel.zeile)
 
         self._voxeltext = QtWidgets.QLabel("—")
         self._voxeltext.setWordWrap(True)
@@ -728,17 +739,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_kalibrieren.clicked.connect(self._kalibrieren)
         bereich.zeile("", self._knopf_kalibrieren)
 
-        self._reduktion = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
-        self._reduktion.setRange(5, 95)
+        prozentfeld = QtWidgets.QDoubleSpinBox()
+        prozentfeld.setDecimals(0)
+        prozentfeld.setSuffix(" %")
+        self._reduktion = Schieber(prozentfeld, 1, 5, 95)
         self._reduktion.setValue(60)
         self._reduktion.valueChanged.connect(self._reduktion_geaendert)
-        bereich.zeile("Gewichtsreduktion", self._reduktion)
-
-        # Ein Schieber ohne seinen Wert zwingt zum Schaetzen. Der Wert steht
-        # zwar in der eingeklappten Zusammenfassung -- aber gerade wer den
-        # Bereich offen hat, sieht sie nicht.
-        self._reduktionstext = QtWidgets.QLabel("60 %")
-        bereich.zeile("", self._reduktionstext)
+        bereich.zeile("Gewichtsreduktion", self._reduktion.zeile)
 
         self._ausgangsmasse = QtWidgets.QLabel("—")
         bereich.zeile("Ausgangsmasse", self._ausgangsmasse)
@@ -826,30 +833,28 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("", self._glaettungstext)
         # **Rundung** (Nutzer, 28.11.2026): Breite der Feldglättung vor der Isofläche, in Zehnteln
         # einer Voxelkante. Gespeichert in `experte.feldglaettung_voxel`.
-        self._feldglaettung = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
-        self._feldglaettung.setRange(0, int(round(FELDGLAETTUNG_MAX * FELDGLAETTUNG_JE_VOXEL)))
+        self._feldglaettung = self._rundungsschieber()
         self._feldglaettung.setValue(int(round(FELDGLAETTUNG_STANDARD * FELDGLAETTUNG_JE_VOXEL)))
         self._feldglaettung.setPageStep(5)
         self._feldglaettung.setToolTip(
             "Wie stark das Bauteil vor dem Netz gerundet wird. Mehr Rundung wirkt organischer, "
             "kann aber kleine Überhänge an Kanten erzeugen. Voreinstellung 1,5 Voxelkanten."
         )
+        self._feldglaettung.feld.setToolTip(self._feldglaettung.toolTip())
         self._feldglaettung.valueChanged.connect(self._feldglaettung_geaendert)
-        bereich.zeile("Rundung", self._feldglaettung)
+        bereich.zeile("Rundung", self._feldglaettung.zeile)
         self._feldglaettung_anzeige = QtWidgets.QLabel("")
         self._feldglaettung_anzeige.setWordWrap(True)
         bereich.zeile("", self._feldglaettung_anzeige)
         # Derselbe Schieber noch einmal für den Reiter Rechnen (Nutzer, 05.12.2026): Die Rundung
         # legt man vor dem Lauf fest. Er stellt nur `_feldglaettung`; gespeichert wird von dort.
-        self._feldglaettung_rechnen = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
-        self._feldglaettung_rechnen.setRange(
-            self._feldglaettung.minimum(), self._feldglaettung.maximum()
-        )
+        self._feldglaettung_rechnen = self._rundungsschieber()
         self._feldglaettung_rechnen.setValue(self._feldglaettung.value())
         self._feldglaettung_rechnen.setPageStep(self._feldglaettung.pageStep())
         self._feldglaettung_rechnen.setToolTip(self._feldglaettung.toolTip())
+        self._feldglaettung_rechnen.feld.setToolTip(self._feldglaettung.toolTip())
         self._feldglaettung_rechnen.valueChanged.connect(self._feldglaettung.setValue)
-        bereich.zeile("Rundung", self._feldglaettung_rechnen)
+        bereich.zeile("Rundung", self._feldglaettung_rechnen.zeile)
         self._feldglaettung_anzeige_rechnen = QtWidgets.QLabel("")
         self._feldglaettung_anzeige_rechnen.setWordWrap(True)
         bereich.zeile("", self._feldglaettung_anzeige_rechnen)
@@ -979,19 +984,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._druckerprofil = QtWidgets.QComboBox()
         uebersetzter_eintrag(self._druckerprofil, "(aus der Datei)")
         self._druckerprofil.currentTextChanged.connect(self._druckerprofil_gewaehlt)
-        bereich.zeile("Maschine", self._druckerprofil)
-        self._knopf_masch_speichern = QtWidgets.QPushButton("Maschine speichern ...")
-        self._knopf_masch_speichern.clicked.connect(self._maschine_speichern)
-        self._knopf_masch_loeschen = QtWidgets.QPushButton("Maschine löschen")
-        self._knopf_masch_loeschen.setEnabled(False)
-        self._knopf_masch_loeschen.clicked.connect(self._maschine_loeschen)
-        reihe_masch = QtWidgets.QHBoxLayout()
-        reihe_masch.setContentsMargins(0, 0, 0, 0)
-        reihe_masch.addWidget(self._knopf_masch_speichern)
-        reihe_masch.addWidget(self._knopf_masch_loeschen)
-        huelle_masch = QtWidgets.QWidget()
-        huelle_masch.setLayout(reihe_masch)
-        bereich.zeile("", huelle_masch)
+        self._maschinenbefehle, (self._aktion_masch_speichern, self._aktion_masch_loeschen) = (
+            menueknopf(
+                "Maschine speichern oder löschen",
+                (
+                    ("Maschine speichern ...", self._maschine_speichern),
+                    ("Maschine löschen", self._maschine_loeschen),
+                ),
+            )
+        )
+        self._aktion_masch_loeschen.setEnabled(False)
+        bereich.zeile("Maschine", nebeneinander(self._druckerprofil, self._maschinenbefehle))
 
         self._schichthoehe = self._laenge(0.01, 5.0, 2)
         # Von der Waagerechten wie Bambu Studio, OrcaSlicer, PrusaSlicer (Nutzer, 05.12.2026);
@@ -1067,11 +1070,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._materialauswahl.setMenu(self._materialmenue)
         self._materialauswahl.setText("Material auswählen ...")
-        bereich.zeile("Aktives Profil", self._materialauswahl)
-        self._knopf_material_hinzufuegen = QtWidgets.QPushButton("Material hinzufügen ...")
-        self._knopf_material_hinzufuegen.setEnabled(False)
-        self._knopf_material_hinzufuegen.clicked.connect(self._material_hinzufuegen)
-        bereich.zeile("", self._knopf_material_hinzufuegen)
+        # Konzept: "Profildatei **oder Material-Dialog der GUI**". Die uebrigen fuenfzehn Werte
+        # passen nicht in den schmalen Dialog; "Werte ändern" oeffnet die Maske dafuer.
+        (
+            self._materialbefehle,
+            (self._aktion_material_hinzufuegen, self._aktion_material, self._aktion_profil),
+        ) = menueknopf(
+            "Material hinzufügen, ändern oder speichern",
+            (
+                ("Material hinzufügen ...", self._material_hinzufuegen),
+                ("Werte ändern ...", self._material_aendern),
+                ("Profil speichern ...", self._profil_speichern),
+            ),
+        )
+        for aktion in self._materialbefehle.menu().actions():
+            aktion.setEnabled(False)
+        bereich.zeile("Aktives Profil", nebeneinander(self._materialauswahl, self._materialbefehle))
         # Die Filter verwalten weiterhin die Profilliste für bestehende Aufrufe.
         # Sichtbar ist die gemeinsame Auswahl mit dem Herstellermenü.
         self._hersteller = QtWidgets.QComboBox(bereich)
@@ -1087,26 +1101,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Konzept: "deren Werte sich ueberschreiben lassen (beim Material
         # auch der Sicherheitsfaktor)". Er gehoert aber **ins Profil** und
         # nicht in die Studie ("gehoert nicht zu den Eingaben der Studie");
-        # geaendert wird er deshalb ueber den Knopf darunter, der die
+        # geaendert wird er deshalb ueber "Profil speichern", das die
         # Profildatei schreibt.
         self._sicherheit = self._zahl("", 1.0, 20.0, 2)
         self._sicherheit.valueChanged.connect(self._material_geaendert)
         bereich.zeile("Sicherheitsfaktor", self._sicherheit)
-
-        # Konzept: "Profildatei **oder Material-Dialog der GUI**". Die
-        # uebrigen fuenfzehn Werte passen nicht in den schmalen Dialog;
-        # der Knopf oeffnet die Maske dafuer.
-        self._knopf_material = QtWidgets.QPushButton("Werte ändern ...")
-        self._knopf_material.setEnabled(False)
-        self._knopf_material.clicked.connect(self._material_aendern)
-        bereich.zeile("", self._knopf_material)
-
-        self._knopf_profil = QtWidgets.QPushButton("Profil speichern ...")
-        self._knopf_profil.setEnabled(False)
-        self._knopf_profil.clicked.connect(self._profil_speichern)
-        bereich.zeile("", self._knopf_profil)
         self._material = bereich
         return bereich
+
+    def _rundungsschieber(self) -> Schieber:
+        """Die Rundung in Voxelkanten; steht in den Reitern Rechnen und Ergebnis."""
+        feld = QtWidgets.QDoubleSpinBox()
+        feld.setDecimals(1)
+        feld.setSingleStep(1.0 / FELDGLAETTUNG_JE_VOXEL)
+        feld.setSuffix(" Voxel")
+        gross = int(round(FELDGLAETTUNG_MAX * FELDGLAETTUNG_JE_VOXEL))
+        return Schieber(feld, FELDGLAETTUNG_JE_VOXEL, 0, gross)
 
     def _zahl(self, einheit: str, klein: float, gross: float, stellen: int):
         feld = QtWidgets.QDoubleSpinBox()
@@ -2225,19 +2235,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if k.ziel.einheit == "prozent":
             self._reduktion.setValue(int(round(k.ziel.wert)))
         self._ziel_offen = None if k.ziel.einheit == "prozent" else k.ziel
-        self._reduktionstext.setText(f"{self._reduktion.value()} %")  # Audit B13
         self._verformung_an.setChecked(k.ziel.verformung_mm is not None)
         self._verformung_mm.setze_intern(k.ziel.verformung_mm or VERFORMUNG_STANDARD_MM)
         self._zeige_original_schalter()
         self._sicherheit.blockSignals(True)
         self._sicherheit.setValue(k.material.sicherheitsfaktor)
         self._sicherheit.blockSignals(False)
-        self._knopf_profil.setEnabled(False)
+        self._aktion_profil.setEnabled(False)
 
         self._profile_einlesen()
         self._profilliste_filtern()
-        self._knopf_material.setEnabled(True)
-        self._knopf_material_hinzufuegen.setEnabled(True)
+        self._aktion_material.setEnabled(True)
+        self._aktion_material_hinzufuegen.setEnabled(True)
         self._knopf_lasten.setEnabled(True)
         self._material_entwurf = None
 
@@ -2359,7 +2368,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _reduktion_geaendert(self) -> None:
         self._ziel_offen = None  # der Nutzer hat entschieden
         self._aenderung()
-        self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._zeige_massen()
 
     def _einheit_gewechselt(self) -> None:
@@ -2392,7 +2400,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._reduktion.blockSignals(True)
         self._reduktion.setValue(int(round(prozent)))
         self._reduktion.blockSignals(False)
-        self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._zeige_massen()
 
     def _voxel_geaendert(self) -> None:
@@ -2506,7 +2513,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sicherheit.blockSignals(False)
 
         offen = self._material_entwurf is not None
-        self._knopf_profil.setEnabled(offen)
+        self._aktion_profil.setEnabled(offen)
         self._material.aktualisiere()
         if offen:
             self.statusBar().showMessage(
@@ -2756,7 +2763,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sicherheit.blockSignals(True)
         self._sicherheit.setValue(profil.sicherheitsfaktor)
         self._sicherheit.blockSignals(False)
-        self._knopf_profil.setEnabled(False)
+        self._aktion_profil.setEnabled(False)
         self._veraltet = True
         self._material.aktualisiere()
         self._profilliste_filtern()
@@ -2857,7 +2864,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Neu einlesen: Die Liste und die sichtbare Auswahl zeigen das neue Profil (Audit B25).
         self._profile_einlesen()
         self._profilliste_filtern()
-        self._knopf_profil.setEnabled(False)
+        self._aktion_profil.setEnabled(False)
         self._veraltet = True
         self._material.aktualisiere()
         self.statusBar().showMessage(
@@ -2925,10 +2932,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aktualisiere_loeschknoepfe()
 
     def _aktualisiere_loeschknoepfe(self) -> None:
-        self._knopf_masch_loeschen.setEnabled(
+        self._aktion_masch_loeschen.setEnabled(
             self._druckerprofil.currentText() in bib.liste_eintraege(bib.ART_MASCHINE)
         )
-        self._knopf_opt_loeschen.setEnabled(
+        self._aktion_opt_loeschen.setEnabled(
             self._optimierungswahl.currentText() in bib.liste_eintraege(bib.ART_OPTIMIERUNG)
         )
 
@@ -3104,11 +3111,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             text = uebersetze("aus (Netz direkt aus den Voxeln)")
         else:
             mm = breite * self._voxel.value() / SCHIEBER_JE_MM
-            text = vorlage(
-                "{breite} Voxelkanten (etwa {laenge})",
-                breite=zahlen.zahl(breite, 1),
-                laenge=self._laenge_text(mm),
-            )
+            text = vorlage("etwa {laenge}", laenge=self._laenge_text(mm))
         self._feldglaettung_anzeige.setText(text)
         anzeige = getattr(self, "_feldglaettung_anzeige_rechnen", None)
         if anzeige is not None:
@@ -3502,16 +3505,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._protokolliere(f"FEHLER: {meldung}")
 
     def _zeige_voxel(self) -> None:
+        """Die Zeilen unter dem Voxelschieber; der Wert selbst steht im Feld daneben."""
         h = self._voxel.value() / SCHIEBER_JE_MM
-        if self._dicke_an.isChecked():
+        zeilen = []
+        if self._dicke_an.isChecked():  # ohne Forderung gibt es keine Empfehlung dazu
             grenze = groesste_voxelgroesse_mm(self._durchmesser.intern())
-            empfohlen = uebersetze("empfohlen höchstens")
-            text = f"{self._laenge_text(h)} ({empfohlen} {self._laenge_text(grenze)})"
-        else:
-            text = self._laenge_text(h)  # ohne Forderung gibt es keine Empfehlung dazu
+            zeilen.append(f"{uebersetze('empfohlen höchstens')} {self._laenge_text(grenze)}")
         if self.aufbau is not None and self._veraltet:
-            text += f" — {uebersetze(VERALTET)}"
-        self._voxeltext.setText(text)
+            zeilen.append(uebersetze(VERALTET))
+        self._voxeltext.setText("\n".join(zeilen))
+        self._voxeltext.setVisible(bool(zeilen))
 
         if self.aufbau is not None:
             from voxwerk.optimize import Konstanten
@@ -3840,7 +3843,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._reduktion.blockSignals(True)
         self._reduktion.setValue(int(round(vorgabe.gewichtsreduktion_prozent)))
         self._reduktion.blockSignals(False)
-        self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._ziel_offen = None
 
     def _ergebnis_vergessen(self) -> None:

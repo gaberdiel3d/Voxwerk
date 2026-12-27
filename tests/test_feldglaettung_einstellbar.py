@@ -189,7 +189,7 @@ class TestImFenster:
         _dialoge(monkeypatch)
         fenster.oeffne(self._projekt(tmp_path))
         fenster._feldglaettung.setValue(20)
-        assert "2" in fenster._feldglaettung_anzeige.text()
+        assert fenster._feldglaettung.feld.value() == 2.0
         fenster._feldglaettung.setValue(0)
         assert "aus" in fenster._feldglaettung_anzeige.text()
 

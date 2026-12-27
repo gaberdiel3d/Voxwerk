@@ -14733,3 +14733,18 @@ Deutsch und Englisch. *Grenze:* Bei größerer Schrift oder Skalierung erscheint
 **3. Optimierung.** Keine.
 **4. Richtigkeit.** Tests für Menü, Anzeige der aktiven Wahl und Ein- und Ausschalten ergänzt; alle Testdateien mit Fenster, Leiste oder Übersetzung bestanden.
 Volle Suite nicht gelaufen. ruff check und format sauber. Der Handtest des Nutzers ist bestanden (27.12.2026).
+
+### Linke Seite aufgeräumt (27.12.2026)
+
+Anlass: Fünf Knöpfe für seltene Befehle schoben die Druckwerte aus dem Bild, die Schieber ließen sich nicht genau einstellen, und „Übernehmen“ sah immer gleich aus.
+Regel im Konzept, Abschnitt Oberfläche, „Linke Seite“.
+
+**1. Analyse.** *Geändert:* Neu `ui/qt/schieber.py` mit `Schieber` (Schieber und Zahlenfeld in einer Zeile) und `menueknopf` (drei Punkte mit Menü). Der Schieber führt
+den Wert, das Feld folgt über `sliderChange`, auch bei gesperrten Signalen. Rechnung, Dateiformat, Schrittweiten und Grenzen sind unverändert.
+*Gemessen* (Windows, 100 %, Fenster 1280 x 960, Motorhalter): Der Reiter Vorbereiten passt ohne Bildlauf, vorher nicht; der Reiter Rechnen braucht ihn weiter.
+*Grenze:* Eingetipptes wird auf den Schritt des Schiebers gerundet (1 %, 0,01 mm, 0,1 Voxel).
+*Angenommen:* dass die Befehle hinter den drei Punkten gefunden werden. *Frühere Befunde, die nicht mehr gelten:* keine.
+**2. Aufräumen.** Eigene Textzeile für die Prozentzahl entfernt; die Texte unter Voxelgröße und Rundung wiederholen den Wert nicht mehr.
+**3. Optimierung.** Keine.
+**4. Richtigkeit.** Neu `test_ui_linke_seite.py`; alle Testdateien mit Fenster, Übersetzung oder Dokumenten bestanden. Volle Suite nicht gelaufen. ruff check und
+format sauber. Der Handtest des Nutzers ist bestanden (27.12.2026).

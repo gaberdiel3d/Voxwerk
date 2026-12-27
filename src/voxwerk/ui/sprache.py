@@ -98,6 +98,7 @@ KATALOG: dict[str, str] = {
     "Es ist kein Programm gewählt.": "No program is selected.",
     "STEP-Export": "STEP export",
     " U/min": " rpm",
+    " Voxel": " voxels",
     "U/min": "rpm",
     "Ich messe stattdessen feiner.": "Measuring on a finer grid instead.",
     "aus (Support)": "off (supports)",
@@ -115,7 +116,7 @@ KATALOG: dict[str, str] = {
     "\nF = {f} am Gitter {gitter}; Kurzläufe auf {kante} ({n} Elemente), {s} s.": (
         "\nF = {f} on the grid {gitter}; short runs at {kante} ({n} elements), {s} s."
     ),
-    "{breite} Voxelkanten (etwa {laenge})": "{breite} voxel edges (about {laenge})",
+    "etwa {laenge}": "about {laenge}",
     (
         "Der normale Modus kann die Werte dieses Materials nicht schätzen: {grund} Der "
         "Experten-Modus bleibt an."
@@ -149,6 +150,9 @@ KATALOG: dict[str, str] = {
         "Applies to the interface, reports and calculation messages."
     ),
     "Material hinzufügen ...": "Add material ...",
+    "Material hinzufügen, ändern oder speichern": "Add, change or save material",
+    "Maschine speichern oder löschen": "Save or delete machine",
+    "Einstellung speichern oder löschen": "Save or delete setting",
     "Materialprofil importieren ...": "Import material profile ...",
     "Aktives Profil exportieren ...": "Export active profile ...",
     "Materialprofil (*.yaml *.yml)": "Material profile (*.yaml *.yml)",

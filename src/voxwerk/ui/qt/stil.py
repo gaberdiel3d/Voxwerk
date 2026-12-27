@@ -110,6 +110,9 @@ QPushButton#hauptknopf:disabled {{
     background: {f["erhoben"]}; color: {f["gedaempft"]}; border: 1px solid {f["rand"]};
     font-weight: bold;
 }}
+QPushButton#uebernehmen[offen="true"]:enabled {{
+    border: 2px solid {f["akzent"]}; color: {f["akzent"]}; font-weight: bold;
+}}
 QPushButton:focus, QToolButton:focus {{ outline: none; }}
 QPushButton:focus {{ border-color: {f["akzent"]}; }}
 QLineEdit, QAbstractSpinBox, QComboBox, QPlainTextEdit, QTextEdit {{
@@ -197,6 +200,9 @@ QWidget#befehlsleiste QToolButton {{ padding: 3px 1px; }}
 QWidget#befehlsleiste QToolButton::menu-indicator {{
     subcontrol-origin: padding; subcontrol-position: top right; top: 6px; right: 3px;
 }}
+QToolButton#menuepunkte {{ background: {f["erhoben"]}; border-color: {f["rand"]}; }}
+QToolButton#menuepunkte::menu-indicator {{ image: none; }}
+QToolButton#menuepunkte:hover, QToolButton#menuepunkte:focus {{ border-color: {f["akzent"]}; }}
 QToolButton:hover {{ background: {f["erhoben"]}; border-color: {f["rand"]}; }}
 QToolButton:checked {{ background: {f["rand"]}; border-color: {f["akzent"]}; }}
 QPushButton#materialauswahl {{
