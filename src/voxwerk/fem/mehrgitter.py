@@ -140,6 +140,54 @@ if _NUMBA:
             daten[k] = s
 
     @njit(parallel=True, cache=True)
+    def _erste_stufe_kern(  # pragma: no cover - Numba
+        gewichte, vorlagen, zusatz_nr, zusatz, quellen, zeiger, daten
+    ):
+        """Wie `_sammle`, aber der Elementeintrag entsteht erst hier: Summe_c gewichte[e, c] *
+        vorlagen[eintrag, c], dazu `zusatz[zusatz_nr[e]]` bei Grobelementen mit Lagern."""
+        for k in prange(daten.size):
+            s = 0.0
+            for j in range(zeiger[k], zeiger[k + 1]):
+                e, eintrag = divmod(quellen[j], 576)
+                wert = 0.0
+                for c in range(8):
+                    wert += gewichte[e, c] * vorlagen[eintrag, c]
+                if zusatz_nr[e] >= 0:
+                    wert += zusatz[zusatz_nr[e], eintrag]
+                s += wert
+            daten[k] = s
+
+    @njit(parallel=True, cache=True)
+    def _summiere_rand(gewicht, vorlage, folge, grenzen, zusatz):  # pragma: no cover - Numba
+        """zusatz[g] = Summe gewicht[f] * vorlage[f] fuer f in folge[grenzen[g]:grenzen[g + 1]]"""
+        for g in prange(zusatz.shape[0]):
+            for j in range(grenzen[g], grenzen[g + 1]):
+                f = folge[j]
+                for a in range(24):
+                    for b in range(24):
+                        zusatz[g, a, b] += gewicht[f] * vorlage[f, a, b]
+
+    @njit(parallel=True, cache=True)
+    def _zaehle_zeilen(daten, zeiger, zahl):  # pragma: no cover - Numba
+        """zahl[i + 1] = Einträge ungleich null in Zeile i"""
+        for i in prange(zeiger.size - 1):
+            n = 0
+            for k in range(zeiger[i], zeiger[i + 1]):
+                if daten[k] != 0.0:
+                    n += 1
+            zahl[i + 1] = n
+
+    @njit(parallel=True, cache=True)
+    def _verdichte(daten, indizes, zeiger, neu_zeiger, neu_daten, neu_indizes):  # pragma: no cover
+        for i in prange(zeiger.size - 1):
+            n = neu_zeiger[i]
+            for k in range(zeiger[i], zeiger[i + 1]):
+                if daten[k] != 0.0:
+                    neu_daten[n] = daten[k]
+                    neu_indizes[n] = indizes[k]
+                    n += 1
+
+    @njit(parallel=True, cache=True)
     def _grobe_elemente_kern(fein, tabelle, w):  # pragma: no cover - Numba
         """Je Grobelement Summe ueber die Kinder c von T_c^T E_kind T_c (Form (ng, 24, 24)).
 
@@ -982,6 +1030,76 @@ def _restriktionen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ...
     return tuple(p.T.tocsr() for p in _prolongationen_der(struktur))
 
 
+def ohne_nullen(a: sp.csr_matrix) -> sp.csr_matrix:
+    """Dieselbe Matrix ohne gespeicherte Nullen, als neue Felder (`a` und sein Muster bleiben).
+
+    Gleich `a.eliminate_zeros()`, das an Ort und Stelle und auf einem Kern verdichtet; Index und
+    Zeiger gehören aber dem festen Muster und müssten dafür vorher kopiert werden.
+    """
+    if not _NUMBA:
+        neu = sp.csr_matrix((a.data, a.indices.copy(), a.indptr.copy()), shape=a.shape)
+        neu.eliminate_zeros()
+        return neu
+    zeiger = np.zeros_like(a.indptr)
+    _zaehle_zeilen(a.data, a.indptr, zeiger)
+    np.cumsum(zeiger, out=zeiger)
+    daten = np.empty(int(zeiger[-1]), dtype=a.data.dtype)
+    indizes = np.empty(int(zeiger[-1]), dtype=a.indices.dtype)
+    _verdichte(a.data, a.indices, a.indptr, zeiger, daten, indizes)
+    return sp.csr_matrix((daten, indizes, zeiger), shape=a.shape)
+
+
+def _erste_stufen(
+    struktur: MehrgitterStruktur, skalierung: np.ndarray, rand: Randanteil
+) -> tuple[sp.csr_matrix, np.ndarray | None]:
+    """Die Matrix der ersten Grobstufe und die Elementmatrizen der zweiten, unmittelbar aus den
+    Skalierungen (28.12.2026).
+
+    Die Elementmatrix eines Grobelements ist Summe_c s_c M_c mit den acht festen Produkten
+    M_c = T_c^T K_e T_c, die der zweiten Stufe Summe_{c', c} s_{c', c} T_c'^T M_c T_c' mit 64
+    festen Produkten. Die Elementmatrizen der ersten Stufe (4,6 kB je Grobelement, 0,58 GB an
+    Halter1 0,7 mm) müssen dafür nicht entstehen. Lager-Elemente gehen als Zusatz ihres
+    Grobelements ein (`Randanteil`).
+    """
+    t = kinduebertragung()
+    stufe = struktur.stufen[0]
+    m = np.einsum("cia,ij,cjb->cab", t, struktur.elementmatrix, t)
+    gewichte = np.zeros((stufe.nel, 8))
+    gewichte[stufe.eltern, stufe.lage] = skalierung
+    betroffen = rand.elemente
+    gewichte[stufe.eltern[betroffen], stufe.lage[betroffen]] = 0.0
+    # s_e T_c^T (D K D) T_c: die Vorlage ist fest, je Iteration nur die Skalierung.
+    folge = np.argsort(stufe.eltern[betroffen], kind="stable")
+    grobe, anfang = np.unique(stufe.eltern[betroffen][folge], return_index=True)
+    zusatz = np.zeros((grobe.size, 24, 24))
+    grenzen = np.append(anfang, folge.size)
+    _summiere_rand(skalierung[betroffen], rand.vorlage, folge, grenzen, zusatz)
+    zusatz_nr = np.full(stufe.nel, -1, dtype=np.int64)
+    zusatz_nr[grobe] = np.arange(grobe.size)
+    muster = stufe.muster
+    daten = np.empty(muster.nnz)
+    _erste_stufe_kern(
+        gewichte,
+        np.ascontiguousarray(m.reshape(8, 576).T),
+        zusatz_nr,
+        zusatz.reshape(-1, 576),
+        muster.quellen,
+        muster.zeiger,
+        daten,
+    )
+    a = sp.csr_matrix((daten, muster.indices, muster.indptr), shape=(muster.ndof, muster.ndof))
+    if len(struktur.stufen) < 2:
+        return a, None
+    zweite = struktur.stufen[1]
+    m2 = np.einsum("dia,cij,djb->dcab", t, m, t, optimize=True).reshape(64, 576)
+    gewichte2 = np.zeros((zweite.nel, 8, 8))
+    gewichte2[zweite.eltern, zweite.lage] = gewichte
+    elemente = (gewichte2.reshape(-1, 64) @ m2).reshape(-1, 24, 24)
+    tc = t[zweite.lage[grobe]]
+    np.add.at(elemente, zweite.eltern[grobe], tc.transpose(0, 2, 1) @ zusatz @ tc)
+    return a, elemente
+
+
 def galerkin_grobmatrizen(
     struktur: MehrgitterStruktur, k: sp.spmatrix, skalierung: np.ndarray
 ) -> tuple[list[sp.csr_matrix], list[sp.csr_matrix]]:
@@ -995,7 +1113,8 @@ def galerkin_grobmatrizen(
     **Elementweise statt Sparse-Produkt**, siehe Modulkopf. Auf Stufe 1 traegt
     jedes Feinelement s_e T_c^T K_e T_c bei; die acht Produkte M_c = T_c^T
     K_e T_c sind fuer alle ungesperrten Elemente gleich, ihr Beitrag ist also
-    eine Matrixmultiplikation (nel_grob, 8) x (8, 576). Nur Elemente mit
+    eine Matrixmultiplikation (nel_grob, 8) x (8, 576); mit Numba entfallen
+    diese Elementmatrizen ganz (`_erste_stufen`). Nur Elemente mit
     gesperrten Freiheitsgraden rechnen einzeln mit D_e K_e D_e. Ab Stufe 2
     traegt jedes Element seine eigene Matrix weiter, je Lage c ein Produkt
     T_c^T K T_c fuer alle Elemente zugleich.
@@ -1013,6 +1132,8 @@ def galerkin_grobmatrizen(
     matrizen: list[sp.csr_matrix] = [k if _matrixfrei(k) else sp.csr_matrix(k)]
     prolongationen = list(_prolongationen_der(struktur))
     elemente: np.ndarray | None = None
+    zweite_elemente: np.ndarray | None = None
+    direkt = _NUMBA and bool(struktur.stufen) and struktur.stufen[0].muster.quellen is not None
     for nummer, stufe in enumerate(struktur.stufen):
         if nummer == 0:
             rand = struktur.rand
@@ -1025,6 +1146,10 @@ def galerkin_grobmatrizen(
                     struktur.aktiv,
                     struktur.schraeg,
                 )
+            if direkt:
+                a, zweite_elemente = _erste_stufen(struktur, skalierung, rand)
+                matrizen.append(_mit_diagonale(a, struktur, nummer))
+                continue
             betroffen = rand.elemente
             m = np.einsum("cia,ij,cjb->cab", t, ke, t).reshape(8, 576)
             gewichte = np.zeros((stufe.nel, 8))
@@ -1035,6 +1160,8 @@ def galerkin_grobmatrizen(
                 # s_e T_c^T (D K D) T_c: die Vorlage ist fest, je Iteration nur die Skalierung.
                 beitrag = skalierung[betroffen, None, None] * rand.vorlage
                 np.add.at(neu, stufe.eltern[betroffen], beitrag)
+        elif nummer == 1 and zweite_elemente is not None:
+            neu = zweite_elemente
         else:
             # Tote Freiheitsgrade der feineren Stufe haben in `elemente` schon
             # Zeile und Spalte null (Diagonale null bei positiv semidefiniten
@@ -1042,24 +1169,21 @@ def galerkin_grobmatrizen(
             assert elemente is not None
             neu = grobe_elemente(elemente, stufe)
         elemente = neu
-        a = stufe.muster.matrix(elemente)
-        if struktur.feder_stufen:
-            a = (a + struktur.feder_stufen[nummer]).tocsr()
-            diagonale = a.diagonal()
-            a = (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
-        else:
-            # Dasselbe wie `a + sp.diags(...)` ohne die zwei Kopien (10.12.2026): 1 auf die
-            # Diagonale toter Freiheitsgrade, dann die Nullen heraus, die die Addition von scipy
-            # ebenfalls verwirft. Struktur und Werte bitgleich.
-            plaetze = stufe.muster.diagonale
-            a.data[plaetze[a.data[plaetze] == 0.0]] = 1.0
-            # `eliminate_zeros` verdichtet an Ort und Stelle; Index und Zeiger gehoeren dem Muster
-            # und gelten fuer jede Iteration, also vorher eigene Kopien.
-            a.indices = a.indices.copy()
-            a.indptr = a.indptr.copy()
-            a.eliminate_zeros()
-        matrizen.append(a)
+        matrizen.append(_mit_diagonale(stufe.muster.matrix(elemente), struktur, nummer))
     return matrizen, prolongationen
+
+
+def _mit_diagonale(a: sp.csr_matrix, struktur: MehrgitterStruktur, nummer: int) -> sp.csr_matrix:
+    """Die Grobmatrix mit Federanteil, 1 auf der Diagonalen toter Freiheitsgrade, ohne Nullen."""
+    if struktur.feder_stufen:
+        a = (a + struktur.feder_stufen[nummer]).tocsr()
+        diagonale = a.diagonal()
+        return (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
+    # Dasselbe wie `a + sp.diags(...)` ohne die zwei Kopien (10.12.2026): Die Addition von scipy
+    # verwirft die Nullen ebenfalls. Struktur und Werte bitgleich.
+    plaetze = struktur.stufen[nummer].muster.diagonale
+    a.data[plaetze[a.data[plaetze] == 0.0]] = 1.0
+    return ohne_nullen(a)
 
 
 def grobe_elemente(fein: np.ndarray, stufe: Gitterstufe) -> np.ndarray:

@@ -14871,3 +14871,36 @@ Original" abgewählt, je Bauteil ein Lauf. Stapelproben des Hauptfadens alle 50 
 
 *Angenommen:* Eine gemeinsame Hierarchie für alle Kontaktmengen spart an Halter1 höchstens zwei Drittel des Aufbaus (rund 330 s); ob die
 CG-Iterationen dabei gleich bleiben, ist ungemessen. *Gilt nicht mehr unbesehen:* die Gesamtzeiten vom 18./19.12.
+
+### Löseraufbau ohne Elementmatrizen der ersten Grobstufe, Bolzenprüfung mit gemerkten Elementen (28.12.2026)
+
+**Was.** (1) `_erste_stufen` bildet die Matrix der ersten Grobstufe und die Elementmatrizen der zweiten unmittelbar aus den Skalierungen;
+die Elementmatrizen der ersten Stufe (0,58 GB an Halter1) entstehen mit Numba nicht mehr. `ohne_nullen` verdichtet parallel. (2) Die
+Elemente um die Bolzenknoten sucht `FEOperator.elemente_um` je Knotenliste einmal. (3) Knotenkoordinaten je Operator einmal.
+
+**1. Analyse.** *Gemessen*, je Aufruf:
+
+| | Halter1 vorher | nachher | U-Halter vorher | nachher |
+|---|---|---|---|---|
+| Löser aufbauen | 764 ms | 571 ms | 1246 ms | 931 ms |
+| Kontaktzustand | 123 ms | 21 ms | 198 ms | 37 ms |
+
+Gesamtlauf Halter1 (Knopfdruck bis Ergebnis, je ein Lauf): **1995 -> 1741 s**; Optimierung 1398 -> 1236, Nachbearbeitung 358 -> 293,
+Festigkeit 143 -> 128, Nachweis 86 -> 74 s; Speicher zugesagt, Spitze 7,7 -> 7,2 GB. Rund 70 s davon sind Zufall: Die Strebenrunde
+hielt nach 14 statt 19 Iterationen.
+
+*Ergebnis nicht bitgleich:* Die Summen laufen in anderer Folge, die Rundung schaukelt sich wie bei früheren Umbauten über den Lauf auf
+(0,8 % der Voxel anders). Nachgiebigkeit 100,783 -> 100,773 N*mm, Auslastung am Voxelmodell 1,140 in beiden, dünne Stellen 5 (6,6 mm²)
+in beiden, 6 Streben in beiden; Auslastung am Netz 1,914 -> 1,782, innerhalb der an Halter1 bekannten Netzstreuung von rund 20 %.
+
+*Verworfen, gemessen:* **ein gemeinsamer Löser je Entwurf für alle Kontaktmengen** (grobe Stufen des ersten Lastfalls für alle). Halter1,
+fertiger Entwurf, Toleranz 1e-4: 34 statt 20 und 30 statt 16 CG-Schritte (rund 2,3 s mehr je Lösung, 0,7 s Aufbau gespart); mit den
+Grobstufen der vollen Anlage 61 bis 70 Schritte.
+
+*Offen, nicht gemessen:* ganze Läufe von Fontblock und U-Halter mit diesem Stand.
+
+**2. Aufräumen.** Diagonale und Nullen der Grobmatrizen stehen an einer Stelle (`_mit_diagonale`). Der elementweise Weg bleibt für
+Rechner ohne Numba und ist im Test der Maßstab. **3. Optimierung.** Zahlen oben. `lambda_max` (109 s am Halter1) blieb unverändert.
+**4. Richtigkeit.** Neue Tests: alle Grobstufen gegen die NumPy-Fassung (Lager, leere Elemente, schräge Sperren, Federn), `ohne_nullen`
+gegen `eliminate_zeros`, Knotenkräfte gegen die Summe über alle Elemente. 62 betroffene Testdateien: 1372 bestanden, 23 übersprungen
+(CalculiX nur auf Verlangen); ruff sauber. Volle Suite und CalculiX-Eichsatz nicht gelaufen.

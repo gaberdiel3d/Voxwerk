@@ -154,17 +154,12 @@ def knotenkraefte(operator, skalierung: np.ndarray, u: np.ndarray, knoten: np.nd
     nichts. Das ist die Kraft, die das Bauteil an diesen Knoten aufnimmt; zieht man die Last ab,
     bleibt die Reaktion des Lagers.
     """
-    s = np.asarray(skalierung, dtype=np.float64)
-    if operator.aktiv is not None:
-        s = np.where(operator.aktiv, s, 0.0)
-    zuordnung = np.asarray(operator.dofzuordnung, dtype=np.int64)
-    ziel = np.zeros(operator.ndof // 3, dtype=bool)
-    ziel[knoten] = True
-    elemente = np.flatnonzero(ziel[zuordnung[:, ::3] // 3].any(axis=1) & (s > 0))
-    dofs = zuordnung[elemente]
-    beitrag = s[elemente, None] * (np.asarray(u, dtype=np.float64)[dofs] @ operator.elementmatrix)
-    gesamt = np.bincount(dofs.ravel(), weights=beitrag.ravel(), minlength=operator.ndof)
-    return gesamt.reshape(-1, 3)[knoten]
+    knoten = np.asarray(knoten, dtype=np.int64)
+    elemente, dofs, lokal = operator.elemente_um(knoten)
+    s = np.asarray(skalierung, dtype=np.float64)[elemente]
+    beitrag = s[:, None] * (np.asarray(u, dtype=np.float64)[dofs] @ operator.elementmatrix)
+    summe = np.bincount(lokal.ravel(), weights=beitrag.ravel(), minlength=3 * knoten.size + 1)
+    return summe[:-1].reshape(-1, 3)
 
 
 @dataclass(frozen=True)

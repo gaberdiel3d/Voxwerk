@@ -336,6 +336,9 @@ class FEOperator:
         # (`fem/mehrgitter.mit_sperren`): Gitterstufen und Muster sind geteilt.
         self._mehrgitter_vorlage: FEOperator | None = None
         self._freimaske: np.ndarray | None = None
+        # Hängen nur an Gitter und Elementmaske; Kopien (`mit_sperren`, `mit_werkstoff`) teilen sie.
+        self._elemente_um: dict[bytes, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        self._koordinaten: list[np.ndarray] = []
 
     def _maske_wirksam(
         self, eingabe: np.ndarray | None
@@ -521,6 +524,36 @@ class FEOperator:
         """Die 24 Freiheitsgrade je Element, Form (nel, 24)."""
         return self._dofzuordnung
 
+    def elemente_um(self, knoten: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Die Elemente im FE-System um `knoten`, je Knotenliste einmal gesucht.
+
+        Zurück kommen ihre Nummern (aufsteigend), ihre Freiheitsgrade (m, 24) und dazu die Stelle
+        `3 * i + richtung` in `knoten`; Freiheitsgrade anderer Knoten zeigen auf `3 * knoten.size`.
+
+        Gemessen an Halter1 0,7 mm (28.12.2026): Die Suche über alle Elemente kostete je Lastfall
+        und Auswertung 0,12 s, über den ganzen Lauf 70 s.
+        """
+        nummern = np.asarray(knoten, dtype=np.int64)
+        schluessel = nummern.tobytes()
+        if schluessel not in self._elemente_um:
+            stelle = np.full(self.ndof // 3, -1, dtype=np.int64)
+            stelle[nummern] = np.arange(nummern.size)
+            trifft = (stelle[self._dofzuordnung[:, ::3] // 3] >= 0).any(axis=1)
+            if self.aktiv is not None:
+                trifft &= self.aktiv
+            elemente = np.flatnonzero(trifft)
+            dofs = self._dofzuordnung[elemente].astype(np.int64)
+            lokal = stelle[dofs // 3]
+            lokal = np.where(lokal >= 0, 3 * lokal + dofs % 3, 3 * nummern.size)
+            self._elemente_um[schluessel] = (elemente, dofs, lokal)
+        return self._elemente_um[schluessel]
+
+    def knotenkoordinaten(self) -> np.ndarray:
+        """`Gitter.knotenkoordinaten`, einmal gerechnet; nur lesen."""
+        if not self._koordinaten:
+            self._koordinaten.append(self.gitter.knotenkoordinaten())
+        return self._koordinaten[0]
+
     def _pruefe_skalierung(self, skalierung: np.ndarray) -> np.ndarray:
         werte = np.asarray(skalierung, dtype=np.float64)
         if werte.shape != (self.nel,):
@@ -693,7 +726,7 @@ class FEOperator:
         ):
             mehrgitter = (self.mehrgitterstruktur(), self._pruefe_skalierung(skalierung))
         return waehle_loeser(
-            k, self.gitter.knotenkoordinaten(), verfahren, toleranz, mehrgitter=mehrgitter
+            k, self.knotenkoordinaten(), verfahren, toleranz, mehrgitter=mehrgitter
         )
 
     def mehrgitterstruktur(self):
@@ -880,7 +913,7 @@ class FEOperator:
         """Ob Lager, Federn und diese schrägen Sperren zusammen jede Starrkörperbewegung hemmen."""
         return (
             freie_starrkoerperbewegung(
-                self.gitter.knotenkoordinaten(),
+                self.knotenkoordinaten(),
                 np.union1d(self.gesperrte_dofs, self._feder_dofs),
                 sperren,
             )

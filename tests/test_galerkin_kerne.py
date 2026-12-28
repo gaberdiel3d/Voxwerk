@@ -173,3 +173,50 @@ def test_randanteil_gleich_der_rechnung_je_iteration(art, monkeypatch):
     a = neu[1]
     assert np.array_equal(a.indptr, alt.indptr) and np.array_equal(a.indices, alt.indices)
     assert np.allclose(a.data, alt.data, rtol=1e-12, atol=1e-12 * np.abs(alt.data).max())
+
+
+@pytest.mark.parametrize("art", ["lager", "maske", "schraeg", "feder"])
+def test_alle_grobstufen_ohne_elementmatrizen_der_ersten_stufe(art, monkeypatch):
+    """Mit Numba entstehen erste und zweite Grobstufe unmittelbar aus den Skalierungen
+    (28.12.2026); die Matrizen sind die der elementweisen NumPy-Fassung bis auf Rundung."""
+    monkeypatch.setattr(mg, "GROBSTE_NDOF", 60)
+    if art == "feder":
+        g = Gitter(12, 10, 9, h_mm=1.0)
+        xyz = g.knotenkoordinaten()
+        fest = g.freiheitsgrade(np.flatnonzero(xyz[:, 0] < 1e-9))
+        gefedert = g.freiheitsgrade(np.flatnonzero(xyz[:, 0] > 11.999))
+        federn = (gefedert, np.full(gefedert.size, 35.0))
+        op = FEOperator(g, steifigkeit(KENNWERTE), fest, federn=federn)
+    else:
+        g, op = _fall(art)
+    s = simp_skalierung(np.random.default_rng(7).uniform(0.0, 1.0, g.nel) ** 3, e_min=1e-9)
+    struktur = op.mehrgitterstruktur()
+    k = op.matrix_zum_loesen(s, "mehrgitter")
+    gerufen = []
+    echt = mg.grobe_elemente
+    monkeypatch.setattr(
+        mg, "grobe_elemente", lambda f, st: gerufen.append(f.shape[0]) or echt(f, st)
+    )
+    neu, _ = mg.galerkin_grobmatrizen(struktur, k, s)
+    assert struktur.stufen[0].nel not in gerufen
+    monkeypatch.setattr(mg, "_NUMBA", False)
+    alt, _ = mg.galerkin_grobmatrizen(struktur, k, s)
+    assert len(neu) == len(alt) >= 4
+    for a, b in zip(neu[1:], alt[1:], strict=True):
+        assert np.array_equal(a.indptr, b.indptr) and np.array_equal(a.indices, b.indices)
+        assert np.allclose(a.data, b.data, rtol=1e-11, atol=1e-12 * np.abs(b.data).max())
+
+
+def test_verdichten_gleich_eliminate_zeros():
+    rng = np.random.default_rng(3)
+    a = sp.random(400, 300, density=0.05, random_state=4, format="csr")
+    a.data[rng.uniform(size=a.nnz) < 0.4] = 0.0
+    a.data[a.indptr[17] : a.indptr[18]] = 0.0
+    vorher = a.copy()
+    b = mg.ohne_nullen(a)
+    erwartet = a.copy()
+    erwartet.eliminate_zeros()
+    assert np.array_equal(b.indptr, erwartet.indptr) and np.array_equal(b.indices, erwartet.indices)
+    assert np.array_equal(b.data, erwartet.data) and b.indices.dtype == a.indices.dtype
+    # Das Muster gehört der Struktur und gilt für jede Iteration: es bleibt unberührt.
+    assert np.array_equal(a.indices, vorher.indices) and np.array_equal(a.indptr, vorher.indptr)

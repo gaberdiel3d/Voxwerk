@@ -18,6 +18,7 @@ from voxwerk.fem.kontakt import (
     Bolzenkontakt,
     Kontaktzustand,
     gleiche_aus,
+    knotenkraefte,
     kontaktzustand,
     nachgefuehrt,
     zwischentoleranz,
@@ -538,3 +539,27 @@ class TestGrobAmVoxelgitter:
         ohne_grob = op2.loese_mehrere(s, [f], verfahren="mehrgitter", toleranz=1e-8)[0]
         assert np.array_equal(menge_mit, op2.kontaktmenge(0))
         assert np.linalg.norm(mit - ohne_grob) <= 1e-6 * np.linalg.norm(ohne_grob)
+
+
+def test_knotenkraefte_gleich_der_rechnung_ueber_alle_elemente():
+    """Die Elemente um die Bolzenknoten werden je Operator einmal gesucht (28.12.2026); das
+    Ergebnis ist bitgleich zu K u ohne Lager über alle Elemente, auch mit leeren."""
+    g = Gitter(7, 6, 5, h_mm=1.0)
+    aktiv = np.ones(g.nel, dtype=bool)
+    aktiv[:40] = False
+    fest = g.freiheitsgrade(np.flatnonzero(g.knotenkoordinaten()[:, 0] > 6.999))
+    op = FEOperator(g, C, fest, aktiv=aktiv)
+    rng = np.random.default_rng(8)
+    knoten = np.sort(rng.choice(np.arange(200, g.ndof // 3), 30, replace=False))
+    dofs = np.asarray(op.dofzuordnung, dtype=np.int64)
+    for _ in range(2):  # der zweite Aufruf nutzt die gemerkten Elemente
+        s, u = rng.uniform(0.0, 1.0, g.nel), rng.standard_normal(g.ndof)
+        wirksam = np.where(aktiv, s, 0.0)
+        beitrag = wirksam[:, None] * (u[dofs] @ op.elementmatrix)
+        voll = np.bincount(dofs.ravel(), weights=beitrag.ravel(), minlength=g.ndof)
+        ist = knotenkraefte(op, s, u, knoten)
+        assert np.allclose(ist, voll.reshape(-1, 3)[knoten], rtol=1e-12, atol=1e-13)
+    # Andere Knoten desselben Operators bekommen ihre eigenen Elemente.
+    andere = knoten[:5]
+    ist = knotenkraefte(op, s, u, andere)
+    assert np.allclose(ist, voll.reshape(-1, 3)[andere], rtol=1e-12, atol=1e-13)
