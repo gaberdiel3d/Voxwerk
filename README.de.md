@@ -59,7 +59,12 @@ voller Überhänge verschwindet unter Stützmaterial. Voxwerk ist um beide Probl
 - **Mindestdicke** aus deinen Düsen- und Wandeinstellungen, damit Streben druckbar bleiben.
 - **Vorschlag für die Drucklage.** Du nennst die Lagen, die für dich in Frage kommen, und Voxwerk ordnet
   sie danach, wie viel Last die Schichtverbindungen tragen müssen.
-- **Mehrere Lastfälle** mit Kräften, Druck, Torsion und Momenten.
+- **Mehrere Lastfälle** mit Kräften, Druck, Torsion, Momenten, Schwerkraft, Beschleunigung und Punktmassen
+  wie einem Motor oder Akku. Eine Last kann auch in beide Richtungen wirken.
+- **Lager in Worten**: fest verschraubt, drehbar auf Bolzen (der Bolzen drückt nur) oder gleitend auf der
+  Fläche.
+- **Verformung, Resonanz und Knicken** des fertigen Bauteils, dazu auf Wunsch eine Verformungsgrenze für
+  die Optimierung.
 - **39 Materialprofile**: Filamente von Bambu Lab und Polymaker nach ihren Datenblättern (PLA, PETG, ABS,
   ASA, PA, PET, PPS, auch mit CF/GF), dazu allgemeine Profile. Eigene Profile lassen sich ergänzen.
 - **Export** als eine wasserdichte STL oder als STEP, mit den geschützten Bereichen als exakter
@@ -105,18 +110,14 @@ wichtigsten Ziele für die nächsten Updates.
 
 Das sind Pläne, keine Versprechen, und es gibt keine festen Termine.
 
-- **Bolzenlager** *(in Arbeit)*: Eine Bohrung mit Bolzen verhält sich wie im echten Bauteil. Der Bolzen
-  drückt nur auf der Seite, an der er anliegt, und du wählst, ob sich das Bauteil entlang der Bolzenachse
-  verschieben und um sie drehen kann.
-- **Schnellere und sparsamere Rechnung** *(in Arbeit)*: kompilierte Rechenkerne, weniger Speicher je
-  Element und feinere Voxel nur dort, wo das Bauteil sie braucht (dünne Wände, Bohrungen,
-  Lasteinleitungen).
+- **Schnellere und sparsamere Rechnung** *(in Arbeit)*: weniger Speicher je Element und feinere
+  Voxel nur dort, wo das Bauteil sie braucht (dünne Wände, Bohrungen, Lasteinleitungen).
 - **Schnellere Festigkeitsprüfung** am fertigen Netz.
 - **Isotroper Modus**: Isotrope Werkstoffe wie Metalle lassen sich schon heute rechnen; dieser Modus wird
   weiterentwickelt.
 - **Infill**: Heute wird das Bauteil als voll gerechnet, drucke es also mit 100 % oder fast 100 % Infill.
   Später geht die Infill-Dichte in die Rechnung ein, mit Materialwerten, die von ihr abhängen.
-- **Weitere Lastarten**: vorgegebene Verschiebung, Schraubenvorspannung, Knicknachweis und eine
+- **Weitere Lastarten**: vorgegebene Verschiebung, Schraubenvorspannung und eine
   Mindest-Eigenfrequenz (für Teile in der Nähe von Motoren, die nicht in Resonanz geraten dürfen).
 - **Baugruppen**: mehrere Teile, die Lasten aneinander weitergeben, und du wählst, welche optimiert werden.
 - **Glatterer Export**: Glättung wählbar, bis hin zu glatten CAD-Flächen statt Dreiecken.
@@ -155,7 +156,7 @@ Lade **`Voxwerk-Setup-<Version>-linux.sh`** von der
 Terminal:
 
 ```bash
-bash Voxwerk-Setup-0.11.0-linux.sh
+bash Voxwerk-Setup-0.12.0-linux.sh
 ```
 
 Root-Rechte sind nicht nötig. Alles landet in `~/.local/share/voxwerk`, und Voxwerk erscheint in deinem

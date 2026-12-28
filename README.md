@@ -58,7 +58,11 @@ Voxwerk is built around both problems.
 - **Minimum thickness** from your nozzle and wall settings, so struts stay printable.
 - **Print orientation suggestion.** Give it the orientations you would consider; it ranks them by how
   much load the layer bonds have to carry.
-- **Multiple load cases**, with forces, pressure, torsion and moments.
+- **Multiple load cases**, with forces, pressure, torsion, moments, gravity, acceleration and point masses
+  such as a motor or battery. A load can also act in both directions.
+- **Fixtures in words**: bolted tight, rotates on a bolt (the bolt only pushes) or slides on the face.
+- **Deformation, resonance and buckling** of the finished part, and an optional deformation limit for the
+  optimization.
 - **39 material profiles**: Bambu Lab and Polymaker filaments from their datasheets (PLA, PETG, ABS, ASA,
   PA, PET, PPS, including CF/GF), plus generic profiles. Your own profiles can be added.
 - **Export** as one watertight STL, or as STEP with the protected areas as exact CAD geometry.
@@ -99,16 +103,14 @@ PC has. Making Voxwerk faster and less memory-hungry is one of my main goals for
 
 These are plans, not promises, and there are no fixed dates.
 
-- **Pin fixture** *(in progress)*: a hole with a pin behaves like in the real part. The pin only pushes on
-  the side it touches, and you choose whether the part can slide along the pin's axis and rotate around it.
-- **Faster and leaner calculation** *(in progress)*: compiled calculation kernels, less memory per element, and finer voxels
+- **Faster and leaner calculation** *(in progress)*: less memory per element, and finer voxels
   only where the part needs them (thin walls, holes, load areas).
 - **Faster strength check** on the finished mesh.
 - **Isotropic mode**: isotropic materials such as metals can already be calculated today; this mode will
   be developed further.
 - **Infill**: today the part is calculated as solid, so print it at or near 100 % infill. Later the infill
   density will be part of the calculation, with material values that depend on it.
-- **More load types**: enforced displacement, bolt preload, buckling check, and a minimum natural frequency
+- **More load types**: enforced displacement, bolt preload, and a minimum natural frequency
   (for parts near motors that must not resonate).
 - **Assemblies**: several parts that pass loads to each other, and you choose which ones get optimized.
 - **Smoother export**: choose the smoothing, up to smooth CAD surfaces instead of triangles.
@@ -144,7 +146,7 @@ Download **`Voxwerk-Setup-<version>-linux.sh`** from the
 [Releases page](https://github.com/gaberdiel3d/Voxwerk/releases/latest) and run it in a terminal:
 
 ```bash
-bash Voxwerk-Setup-0.11.0-linux.sh
+bash Voxwerk-Setup-0.12.0-linux.sh
 ```
 
 No root rights are needed. Everything goes to `~/.local/share/voxwerk`, and Voxwerk appears in your
