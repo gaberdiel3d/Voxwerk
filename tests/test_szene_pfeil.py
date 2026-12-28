@@ -85,7 +85,10 @@ class TestTiefenschattierungBleibtNichtHaengen:
         box.export(tmp_path / "n.stl")
         aufbau = SimpleNamespace(
             aufgabe=SimpleNamespace(
-                gitter=gitter, gesperrte_dofs=np.array([], dtype=int), lastfaelle=()
+                gitter=gitter,
+                gesperrte_dofs=np.array([], dtype=int),
+                lastfaelle=(),
+                zonen=SimpleNamespace(fest=np.zeros(gitter.nel, dtype=bool)),
             )
         )
         return pv.Plotter(off_screen=True), aufbau, szene

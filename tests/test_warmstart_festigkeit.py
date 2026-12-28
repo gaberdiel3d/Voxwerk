@@ -54,7 +54,9 @@ class TestLoeseMehrereMitStart:
         s = simp_skalierung(np.ones(aufgabe.gitter.nel))
         f = aufgabe.lastfaelle[0].kraft_N
         start = np.full(operator.ndof, 0.25)
-        operator.loese_mehrere(s, [f, f], starts=[start, None])
+        andere = f.copy()  # kein Vielfaches: das würde nicht noch einmal gelöst
+        andere[np.flatnonzero(f)[0]] *= 2.0
+        operator.loese_mehrere(s, [f, andere], starts=[start, None])
         assert gesehen[0] is start
         assert gesehen[1] is None
 

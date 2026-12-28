@@ -14813,3 +14813,10 @@ höchstens um 10⁻⁴ mm². Fontblock neu: 706,0 → 754,9 mm², gemeldete Star
 **2. Aufräumen.** Eine gemeinsame Funktion für beide Prüfungen; der Versatz bleibt, weil sonst alle Schnitte wandern.
 **3. Optimierung.** Keine. Kosten am Fontblock je Prüfung etwa 0,4 bis 1,5 s bei rund 10 s.
 **4. Richtigkeit.** Fünf neue Testfälle; 23 betroffene Testdateien, 735 Tests bestanden. Volle Suite nicht gelaufen. ruff check und format sauber.
+
+### Volle Testsuite vor 0.12.0 (27.12.2026)
+
+Stand `df0df25`, alle 319 Testdateien einzeln, vier gleichzeitig: 6861 Tests in 25 min, 6827 bestanden, 29 übersprungen, 5 fehlgeschlagen. Alle fünf waren veraltete Tests, kein Fehler im
+Programm: drei Testdateien ohne Lizenz-Kopfzeile (`test_lizenz.py`), Ersatzdaten ohne `zonen` in `test_szene_pfeil.py` (drei Tests), zweimal dieselbe Last in `test_warmstart_festigkeit.py`
+(ein Vielfaches wird seit 21.12. nicht noch einmal gelöst). Angepasst, danach bestanden. *Übersprungen:* der Eichsatz gegen CalculiX (nur mit `VOXWERK_EICHSATZ=1`), Tests für andere
+Betriebssysteme und für `pypardiso`. *Lehre:* Beim Prüfen nur der betroffenen Dateien fielen sie seit dem 21.12. nicht auf.

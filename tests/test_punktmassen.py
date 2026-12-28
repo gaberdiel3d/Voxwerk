@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Punktmassen und Beschleunigungen (Nutzer, 21.12.2026; docs/konzept.md, "Lager und Lasten").
 
 Maßstab ist die Fernkraft, die ein Nutzer von Hand ausrechnet.

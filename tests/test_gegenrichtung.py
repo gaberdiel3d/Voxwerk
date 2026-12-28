@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Lasten, die in beide Richtungen wirken (`gegenanteil`; Nutzer, 21.12.2026).
 
 Maßstab ist immer die Aufgabe, in der ein Nutzer den zweiten Lastfall von Hand anlegt.
