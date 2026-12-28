@@ -5023,4 +5023,14 @@ VORLAGEN: dict[str, str] = {
     "Grenze {0}: {1}": "Limit {0}: {1}",
     "{0}; im Lastfall {1}, {2}": "{0}; in load case {1}, {2}",
     "Verformung im Lauf {0} mm (Grenze {1} mm)": "Deformation in the run {0} mm (limit {1} mm)",
+    (
+        "Die Blockmatrix braucht eine quadratische Matrix mit drei Freiheitsgraden je Knoten, "
+        "angegeben ist {0}."
+    ): (
+        "The block matrix needs a square matrix with three degrees of freedom per node, "
+        "but {0} was given."
+    ),
+    "Vektor und Ergebnisfeld müssen {0} Werte haben, angegeben sind {1} und {2}.": (
+        "Vector and result array must have {0} values, but {1} and {2} were given."
+    ),
 }

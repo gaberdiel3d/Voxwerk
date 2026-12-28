@@ -14897,13 +14897,13 @@ in beiden, 6 Streben in beiden; Auslastung am Netz 1,914 -> 1,782, innerhalb der
 fertiger Entwurf, Toleranz 1e-4: 34 statt 20 und 30 statt 16 CG-Schritte (rund 2,3 s mehr je Lösung, 0,7 s Aufbau gespart); mit den
 Grobstufen der vollen Anlage 61 bis 70 Schritte.
 
-*Offen, nicht gemessen:* ganze Läufe von Fontblock und U-Halter mit diesem Stand.
+Ganze Läufe von Fontblock und U-Halter: in den beiden folgenden Abschnitten, zusammen mit dem schnelleren Lösen.
 
 **2. Aufräumen.** Diagonale und Nullen der Grobmatrizen stehen an einer Stelle (`_mit_diagonale`). Der elementweise Weg bleibt für
 Rechner ohne Numba und ist im Test der Maßstab. **3. Optimierung.** Zahlen oben. `lambda_max` (109 s am Halter1) blieb unverändert.
 **4. Richtigkeit.** Neue Tests: alle Grobstufen gegen die NumPy-Fassung (Lager, leere Elemente, schräge Sperren, Federn), `ohne_nullen`
 gegen `eliminate_zeros`, Knotenkräfte gegen die Summe über alle Elemente. 62 betroffene Testdateien: 1372 bestanden, 23 übersprungen
-(CalculiX nur auf Verlangen); ruff sauber. Volle Suite und CalculiX-Eichsatz nicht gelaufen.
+(CalculiX nur auf Verlangen); ruff sauber. Volle Suite und CalculiX-Eichsatz: siehe Abschlussprüfung unten.
 
 ### Schnelleres Lösen: Grobstufen in 3x3-Blöcken, feste Zwischenfelder (28.12.2026)
 
@@ -14929,9 +14929,40 @@ zu derselben STL verschiedene Netze. Fontblock gegen 0.12.0 (mit der Rundung aus
 59,88 -> 59,55 N*mm, Masse 69,36 g in beiden, Festigkeit 0,195 -> 0,204, zu dünn 196,0 -> 193,6 mm², 48 Streben in 3 Runden in beiden,
 Auslastung am Netz 0,506 -> 0,350 (andere Geometrie und anderes Netz, nicht werten).
 
-*Offen, nicht gemessen:* ganzer Lauf des U-Halters; Rechner mit mehr oder weniger Kernen.
+U-Halter: siehe Abschlussprüfung unten. *Offen, nicht gemessen:* Rechner mit mehr oder weniger Kernen.
 
 **2. Aufräumen.** `_skaliert` und `_minus` sind in den zusammengefassten Kernen aufgegangen. **3. Optimierung.** Zahlen oben.
 **4. Richtigkeit.** Neu `tests/test_blockprodukt.py`: Produkt, Zyklus (V und W) und ganze Lösung bitgleich zur Fassung mit CSR und neuen
 Feldern, mit Lagern, leeren Elementen und schrägen Sperren. Betroffene Testdateien: 3245 bestanden, 27 übersprungen; ruff sauber.
-Volle Suite und CalculiX-Eichsatz nicht gelaufen.
+Volle Suite und CalculiX-Eichsatz: siehe Abschlussprüfung unten.
+
+### Abschlussprüfung der beiden Tempo-Umbauten (28.12.2026, Stand 95d7e00)
+
+**Tests.** Volle Suite in drei Gruppen gleichzeitig: 6852 bestanden, 29 übersprungen, **1 gescheitert**: Zwei Fehlermeldungen aus
+`fem/blockprodukt.py` hatten keine englische Vorlage. In `ui/sprache_vorlagen.py` ergänzt; danach Sprach-, Übersetzungs- und
+Blockprodukt-Tests 114 bestanden, ruff sauber (die volle Suite lief danach nicht noch einmal). Eichsatz gegen CalculiX: 32 von 32
+bestanden, 36 min nacheinander (21.12.: 38 min; die 16 min vom Vormittag galten für vier Gruppen gleichzeitig).
+
+**U-Halter** (Knopfdruck bis Ergebnis, je ein Lauf):
+
+| Phase (s) | 0.12.0 | jetzt |
+|---|---|---|
+| Aufbau | 11 | 12 |
+| Optimierung | 1274 | 980 |
+| Nachbearbeitung | 233 | 212 |
+| Festigkeit | 183 | 156 |
+| Nachweis | 234 | 356 |
+| **Gesamt** | **1934** | **1716** |
+
+Speicher zugesagt, Spitze 9,5 -> 9,15 GB. Iterationen 105 -> 102 (rund 30 s der Ersparnis). Nachgiebigkeit nach den Streben
+1689,10 -> 1689,48 N*mm, Masse 337,0 -> 337,3 g, Festigkeit 0,755 in beiden, am Netz 0,964 -> 0,956, Verformung 4,21 -> 4,20 mm,
+9 Streben in 1 Runde in beiden, dünne Stellen an Anfangs- und Endkanten 31 -> 33. Urteil in beiden "beanstandet", aus demselben
+Grund (lager1_zone3 ist ein loses Teil).
+
+**Warum der Nachweis länger dauert.** Er wartet 163 statt 69 s auf den Vernetzer. Gemessen, nur die Vernetzung, ohne Nebenlast durch
+Voxwerk: neue STL 292 und 318 s, STL von 0.12.0 250 s, jeweils im ersten Versuch und ohne Mangel. Die Vernetzung dauert also länger
+als alles, was daneben läuft; rund 28 s mehr Wartezeit kommen daher, dass die Schritte daneben schneller wurden, der Rest vom
+Vernetzer selbst (andere STL, Streuung; die alte STL ist nur einmal gemessen). Weitere 28 s: 9 statt 8 Kontaktlösungen und 38 statt
+30 CG-Schritte am anderen Netz. Der Code des Nachweises ist in den Umbauten nicht geändert worden, bis auf die gemeinsamen Löserkerne.
+
+*Folge:* Am U-Halter begrenzt jetzt der Vernetzer das Ende des Laufs; schnellere Voxelschritte daneben bringen dort nichts mehr.
