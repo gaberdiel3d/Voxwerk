@@ -14820,3 +14820,7 @@ Stand `df0df25`, alle 319 Testdateien einzeln, vier gleichzeitig: 6861 Tests in 
 Programm: drei Testdateien ohne Lizenz-Kopfzeile (`test_lizenz.py`), Ersatzdaten ohne `zonen` in `test_szene_pfeil.py` (drei Tests), zweimal dieselbe Last in `test_warmstart_festigkeit.py`
 (ein Vielfaches wird seit 21.12. nicht noch einmal gelöst). Angepasst, danach bestanden. *Übersprungen:* der Eichsatz gegen CalculiX (nur mit `VOXWERK_EICHSATZ=1`), Tests für andere
 Betriebssysteme und für `pypardiso`. *Lehre:* Beim Prüfen nur der betroffenen Dateien fielen sie seit dem 21.12. nicht auf.
+
+Eichsatz gegen CalculiX (28.12.2026, Stand `dba9114`): 32 bestanden, 16 min in vier Gruppen gleichzeitig. Größte relative Abweichung über Verschiebung, Nachgiebigkeit,
+Spannung und Lagerkraft: lineare Fälle 4·10⁻⁷, mit Flächendruck am Netz 2,0·10⁻⁴ (Grenze 10⁻³), Bolzenkontakt im Voxelmodell 2,4·10⁻³ und am Netz 6,5·10⁻³ (Grenze 10⁻²).
+Kontaktmenge im Voxelmodell gleich, am Netz 6 bis 12 von gut 2000 Knoten verschieden, dort höchstens 3,2·10⁻³ der größten Kontaktkraft.
