@@ -14827,11 +14827,12 @@ Kontaktmenge im Voxelmodell gleich, am Netz 6 bis 12 von gut 2000 Knoten verschi
 
 ### Release 0.12.0 vorbereitet (28.12.2026)
 
-- Setups aus 6e93e4e: `dist/Voxwerk-Setup-0.12.0.exe` (3.061.472 Byte, SHA-256 1eb096f3…) und `-linux.sh` (1.350.635 Byte, 3a8e4386…). Noch nicht veröffentlicht.
+- Setups aus 6e93e4e: `dist/Voxwerk-Setup-0.12.0.exe` (3.061.472 Byte, SHA-256 1eb096f3…) und `-linux.sh` (1.350.635 Byte, 3a8e4386…).
 - **Windows** über 0.11.0 installiert: Rückgabe 0 nach 35 s, Version 0.12.0, C-Feinkern 3,01x/3,61x (f64/f32), Startseite und ein Projekt mit Ergebnis im Fenster geöffnet.
 - **Linux** (WSL, Ubuntu 24.04) über 0.11.0: Prüfung „ok“, Version 0.12.0, C-Feinkern 2,53x/3,48x. Das Fenster wurde dort nicht geöffnet.
 - **Gesamtläufe mit den installierten Fassungen**, beide gleichzeitig, mit Knicken und drei Resonanzfrequenzen. Motorhalter unter Windows: 0,409 mm, Knickfaktor 68,2, 51,7 Hz, 102,5 mm² zu dünn,
   wie in der Entwicklung (0,409 / 68,4 / 51,4 / 102,5); 365 s. `x_achse_lastarten.yaml` unter Linux: vollständig, 662 s. Urteil jeweils „beanstandet“ wegen dünner Stellen.
   Die Zeiten sind wegen der gegenseitigen Last nicht mit früheren vergleichbar.
 - Notizen: `docs/release_0.12.0.md`. Readme (Deutsch und Englisch): neue Funktionen ergänzt, Bolzenlager und Knicken aus den Plänen entfernt.
-- *Offen beim Veröffentlichen:* Hochladen, Release anlegen, Prüfsummen vergleichen, Discord-Anleitungen auf 0.12.0 bringen.
+- **Veröffentlicht am 28.12.2026** vom Nutzer: GitHub-Release v0.12.0 (Tag auf 28b0fbf; gegenüber 6e93e4e nur dieser Arbeitsstand geändert), Prüfsummen beider Dateien gleich denen in `dist/`.
+  Die Beschreibung fehlte zuerst und wurde nachgetragen, auf GitHub vom Nutzer, im Discord-Beitrag über den Webhook. Discord-Überblick und Anleitungen 2, 3, 5 bis 10 und 12 auf 0.12.0 gebracht.
