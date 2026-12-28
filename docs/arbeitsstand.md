@@ -14836,3 +14836,38 @@ Kontaktmenge im Voxelmodell gleich, am Netz 6 bis 12 von gut 2000 Knoten verschi
 - Notizen: `docs/release_0.12.0.md`. Readme (Deutsch und Englisch): neue Funktionen ergänzt, Bolzenlager und Knicken aus den Plänen entfernt.
 - **Veröffentlicht am 28.12.2026** vom Nutzer: GitHub-Release v0.12.0 (Tag auf 28b0fbf; gegenüber 6e93e4e nur dieser Arbeitsstand geändert), Prüfsummen beider Dateien gleich denen in `dist/`.
   Die Beschreibung fehlte zuerst und wurde nachgetragen, auf GitHub vom Nutzer, im Discord-Beitrag über den Webhook. Discord-Überblick und Anleitungen 2, 3, 5 bis 10 und 12 auf 0.12.0 gebracht.
+
+### Messung von Zeit und Speicher am Stand 0.12.0 (28.12.2026)
+
+Nur gemessen, am Programm nichts geändert. Knopfdruck bis Ergebnis, Produkt-Voreinstellungen, leerer Zwischenspeicher, "Spannung am
+Original" abgewählt, je Bauteil ein Lauf. Stapelproben des Hauptfadens alle 50 ms (Mehraufwand am Motorhalter rund 2 %).
+
+| Phase (s) | Motorhalter 1 mm | Halter1 0,7 mm | Fontblock 0,65 mm | U-Halter 1,2 mm |
+|---|---|---|---|---|
+| Aufbau | 4 | 10 | 8 | 11 |
+| Optimierung | 60 | 1398 | 725 | 1274 |
+| Nachbearbeitung (davon Strebenrunden) | 16 (4) | 358 (326) | 597 (539) | 233 (134) |
+| Festigkeit | 10 | 143 | 68 | 183 |
+| Nachweis | 35 | 86 | 127 | 234 |
+| **Gesamt** | **124** | **1995** | **1526** | **1934** |
+| Speicher zugesagt, Spitze (GB) | 4,9 | 7,7 | 7,3 | 9,5 |
+
+**1. Analyse.** *Gemessen*, Optimierung und Nachbearbeitung zusammen (s):
+
+| Anteil | Halter1 | Fontblock | U-Halter |
+|---|---|---|---|
+| Gleichungen lösen (Mehrgitter-CG) | 927 | 828 | 951 |
+| Löser aufbauen (Hierarchie, Struktur) | 455 | 194 | 216 |
+| Kontaktzustand | 94 | - | 48 |
+| Rest | 292 | 309 | 302 |
+
+- Mit Bolzenkontakt baut `_zustand_mit_kontakt` je verschiedener Kontaktmenge eine eigene Hierarchie. Halter1 (3 Lastfälle), erste
+  17 Iterationen: 51 Löser in 18 Auswertungen. Über den ganzen Lauf 504 s Aufbau (25 %).
+- Matrixprodukte in der zweiten Mehrgitterstufe (CSR, 4 Threads): 193, 176 und 169 s.
+- Warten auf den Vernetzer im Nachweis: Motorhalter 25 s, Fontblock 108 s.
+- Halter1 ist nicht langsamer geworden: Der Stand 1c88fa8 (19.12.) gibt mit derselben Datei in den ersten 11 Iterationen dieselben
+  Nachgiebigkeiten; seine Zeiten sind nicht vergleichbar, weil dort die C-Bibliothek fehlte (Numba-Kern). Die 1009 s vom 19.12.
+  stammen aus einem anderen Lauf (Endwert 99,54 statt 100,78 N*mm); worin er abwich, ist nicht geklärt.
+
+*Angenommen:* Eine gemeinsame Hierarchie für alle Kontaktmengen spart an Halter1 höchstens zwei Drittel des Aufbaus (rund 330 s); ob die
+CG-Iterationen dabei gleich bleiben, ist ungemessen. *Gilt nicht mehr unbesehen:* die Gesamtzeiten vom 18./19.12.
