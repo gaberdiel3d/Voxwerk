@@ -144,6 +144,22 @@ VORLAGEN: dict[str, str] = {
     "Massenanteil x {0} %, y {1} %, z {2} %": "Mass share x {0} %, y {1} %, z {2} %",
     "Bauteil {0} g, Punktmassen {1} g": "Part {0} g, point masses {1} g",
     "Größte Verformung im Lastfall {0}": "Largest deformation in load case {0}",
+    "ab {0} Grad": "from {0} degrees",
+    "Schiefstellung der Bohrung '{0}' im Lastfall {1}": "Tilt of hole '{0}' in load case {1}",
+    "Die Enden verschieben sich um {0} gegeneinander, bei {1} Länge": (
+        "The ends shift by {0} relative to each other, over a length of {1}"
+    ),
+    "Die Enden verschieben sich um {0} gegeneinander, bei {1} Länge. {2}": (
+        "The ends shift by {0} relative to each other, over a length of {1}. {2}"
+    ),
+    "an der Bohrung '{0}' im Lastfall {1}. {2}": "at hole '{0}' in load case {1}. {2}",
+    (
+        "  Lastfall {0}: Die Bohrung '{1}' stellt sich um {2} Grad schief, ihre Enden verschieben "
+        "sich um {3} mm gegeneinander."
+    ): (
+        "  Load case {0}: Hole '{1}' tilts by {2} degrees, its ends shift by {3} mm relative to "
+        "each other."
+    ),
     "Ort x {0}, y {1}, z {2} mm": "Position x {0}, y {1}, z {2} mm",
     "im Lastfall {0}; {1}": "in load case {0}; {1}",
     "Kraft auf das Lager '{0}' im Lastfall {1}": "Force on fixture '{0}' in load case {1}",

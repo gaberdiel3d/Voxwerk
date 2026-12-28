@@ -49,6 +49,11 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     from skfem import Basis
 
 from voxwerk.strength.auswertung import NACHBARLAGEN
+from voxwerk.validation.bohrungen import (
+    Schiefstellung,
+    lastbohrungen_am_netz,
+    schiefstellung_von,
+)
 from voxwerk.validation.knicken import Knickbefund, Knickfall
 from voxwerk.validation.lagerkraefte import (
     SUMME_STIMMT_NICHT,
@@ -385,6 +390,8 @@ class Netznachweis:
     lagerkraft_hinweis: str = ""
     lagerkraft_geteilt: bool = False
     """Ob sich zwei Lagerstellen berühren; die Aufteilung zwischen ihnen ist dann willkürlich."""
+    schiefstellungen: tuple[Schiefstellung, ...] = ()
+    """Je Lastfall und belasteter Bohrung (`validation/bohrungen.py`)."""
     resonanz: Resonanzbefund | None = None
     """Die Resonanzfrequenzen (`validation/resonanz.py`); None: nicht verlangt."""
     knicken: Knickbefund | None = None
@@ -991,11 +998,17 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
     """
     from voxwerk.fem.loeser import LOESER_KEIM, NACHWEIS_GLAETTUNGSGRAD, RESIDUUM_FAKTOR
     from voxwerk.validation import ftetwild
+    from voxwerk.validation.bohrungen import SCHIEF_AB_GRAD
     from voxwerk.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
 
     kante = nachweisnetzgroesse(voxelkante_mm, NACHWEIS_MINDESTKANTE_MM)
     grenze = ANTEIL_VOXELKANTE * voxelkante_mm
     return {
+        "Hinweis auf schiefe Bohrung": (
+            f"ab {SCHIEF_AB_GRAD:g} Grad",
+            "SCHIEF_AB_GRAD: Neigt sich eine belastete Bohrung stärker, steht im Bericht ein "
+            "Hinweis. Angenommen, kein Normwert; das Urteil ändert er nicht.",
+        ),
         "Warnschwelle Lager und Kräfte am Netz": (
             f"{ANTEIL_VOXELKANTE:g} x Voxelkante (hier {grenze:.3g} mm)",
             "ANTEIL_VOXELKANTE: Liegt eine Auswahl weiter vom fertigen Netz entfernt, "
@@ -1425,6 +1438,7 @@ def nachweis_am_netz(
         federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         bolzen = bolzen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM, gesperrt)
         stellen, geteilt = lagerstellen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        lastbohrungen = lastbohrungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         lastknoten = (
             None
             if aufgabe.ziel.verformung_mm is None
@@ -1439,6 +1453,7 @@ def nachweis_am_netz(
     punkte = doflagen(basis)[::3]
     an_lagern = reaktionspunkte(stellen)
     verformungen: list[Verformung] = []
+    schiefstellungen: list[Schiefstellung] = []
     lagerkraefte: list[Lagerkraft] = []
     lagerkraft_hinweis = ""
 
@@ -1551,6 +1566,13 @@ def nachweis_am_netz(
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {namen[nummer]}: Auslastung {dieser:.4f} am Netz")
             sag(f"  Lastfall {namen[nummer]}: Verformung {verformungen[-1].groesste_mm:.3g} mm")
+            for bohrung in lastbohrungen:
+                schief = schiefstellung_von(
+                    namen[nummer], bohrung, basis, ergebnis.verschiebung, system
+                )
+                schiefstellungen.append(schief)
+                if schief.deutlich:
+                    sag(schief.meldung())
             je_lastfall.append((namen[nummer], dieser))
     except MemoryError:
         # Der Nachweis ist die Speicherspitze des Laufs; ohne dies ginge der ganze Bericht verloren.
@@ -1616,6 +1638,7 @@ def nachweis_am_netz(
         iterationen=iterationen,
         residuum=residuum,
         verformungen=tuple(verformungen),
+        schiefstellungen=tuple(schiefstellungen),
         lagerkraefte=() if lagerkraft_hinweis else tuple(lagerkraefte),
         lagerkraft_hinweis=lagerkraft_hinweis,
         lagerkraft_geteilt=geteilt,

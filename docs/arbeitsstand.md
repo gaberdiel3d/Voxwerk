@@ -14966,3 +14966,33 @@ Vernetzer selbst (andere STL, Streuung; die alte STL ist nur einmal gemessen). W
 30 CG-Schritte am anderen Netz. Der Code des Nachweises ist in den Umbauten nicht geändert worden, bis auf die gemeinsamen Löserkerne.
 
 *Folge:* Am U-Halter begrenzt jetzt der Vernetzer das Ende des Laufs; schnellere Voxelschritte daneben bringen dort nichts mehr.
+
+### Schiefstellung belasteter Bohrungen (28.12.2026)
+
+**Was.** Frage des Nutzers am U-Halter: Sackt die Last ab, wenn das Material nur auf einer Seite der Bohrung bleibt? Der Nachweis gibt
+jetzt je Lastfall und belasteter Bohrung den Winkel an, um den sich ihre Achse neigt, und den Versatz ihrer Enden
+(`validation/bohrungen.py`, Konzept „Nachweis“). Im Bericht jede Bohrung, im Kurzbericht die größte; ab 0,5 Grad mit Hinweis, dann
+auch im Protokoll. Kein Urteil, keine neue Eingabe, der Rechengang ist unverändert.
+
+**1. Analyse.** *Gemessen* an gespeicherten Läufen:
+
+| Bauteil | größter Winkel | Versatz der Enden | Bohrungslänge | Hinweis |
+|---|---|---|---|---|
+| U-Halter (Lauf 0.12.0 und 95d7e00 gleich) | 0,16° | 0,14 mm | 50 mm | nein |
+| Fontblock | 0,23° | 0,04 mm | 10 mm | nein |
+| Halter1, Lastfall 2 | 1,29° | 0,11 mm | 5 mm | ja |
+| Motorhalter (ganzer Lauf, 112 s) | 1,11° | 0,27 mm | 14 mm | ja |
+
+Am Motorhalter neigt sich nur die äußerste der vier Bohrungen so stark (die anderen 0,11 bis 0,12°). An den Netzpunkten nachgesehen: Ihre
+Wand wandert von unten nach oben gleichmäßig um rund 0,25 mm, der Wert ist also echt.
+
+*Angenommen [A]:* die Schwelle 0,5° (kein Normwert; das zulässige Maß hängt am Bolzen und seinem Spiel); der Bolzen selbst ist nicht
+modelliert, die Kraft verteilt sich wie eingegeben, auch wenn die Bohrung schief steht. *Gilt nicht mehr unbesehen:* nichts.
+
+*Nicht enthalten:* Lagerbohrungen, Zapfen und Wellen, Senkungen (Kegel); Läufe ohne Nachweis.
+
+**2. Aufräumen.** Nichts zu entfernen. **3. Optimierung.** Keine; der Zusatz rechnet nur auf den Ecken der Bohrungswand.
+**4. Richtigkeit.** `tests/test_bohrungen_am_netz.py`: vorgegebene Drehung, Verschiebung, Drehung um die Achse und Ovaldrücken an einer
+Hülse; Zapfen; doppelte Auswahl; ganzer Nachweis einer Platte gegen die Kreise an den Bohrungsenden; Bericht deutsch und englisch.
+111 betroffene Testdateien (ohne Fenster): 2684 bestanden, 3 übersprungen; ruff sauber. Fenstertests, volle Suite und
+CalculiX-Eichsatz nicht gelaufen.

@@ -178,6 +178,7 @@ from voxwerk.validation.am_netz import (
 from voxwerk.validation.am_netz import (
     warnungen as erreichbarkeitswarnungen,
 )
+from voxwerk.validation.bohrungen import groesste as groesste_schiefstellung
 from voxwerk.validation.ftetwild import ftetwild_benutzbar
 
 CHECKPOINT_NPZ = "checkpoint.npz"
@@ -835,6 +836,7 @@ def _schreibe_kurzbericht(
         lagerkraft=max(
             nachweis.lagerkraefte if am_netz else (), key=lambda k: k.betrag_N, default=None
         ),
+        schiefstellung=groesste_schiefstellung(nachweis.schiefstellungen if am_netz else ()),
         resonanz=nachweis.resonanz if am_netz else None,
         knicken=nachweis.knicken if am_netz else None,
     )

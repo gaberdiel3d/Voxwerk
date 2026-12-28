@@ -444,6 +444,25 @@ def ort_text(ort_mm) -> str:
     return f"Ort {werte} mm"
 
 
+SCHIEF_HINWEIS = (
+    "Klemmt dadurch der Bolzen oder trägt nur noch ein Ende, ein Moment quer zur Bohrung als "
+    "eigenen Lastfall angeben oder weniger Gewicht einsparen."
+)
+
+
+def winkel_text(wert_grad: float) -> str:
+    return f"{_geltend(wert_grad)}°"
+
+
+def schiefstellung_text(s) -> str:
+    """Was der Winkel an den Enden der Bohrung ausmacht, mit Hinweis, wenn er deutlich ist."""
+    text = (
+        f"Die Enden verschieben sich um {laenge_text(s.versatz_mm)} gegeneinander, bei "
+        f"{laenge_text(s.laenge_mm)} Länge"
+    )
+    return f"{text}. {SCHIEF_HINWEIS}" if s.deutlich else text
+
+
 GRENZEN_VERFORMUNG = (
     "Aus dem Nachweis am fertigen Netz, in CAD-Koordinaten. Gilt für kurze Belastung bei "
     "Raumtemperatur; unter Dauerlast oder Wärme gibt Kunststoff weiter nach. Die Lager sind starr "
@@ -459,7 +478,7 @@ def verformungsgrenze_text(v, grenze_mm: float) -> str:
 
 
 def _verformung_in_bericht(bericht: Bericht, nachweis, grenze_mm: float | None = None) -> None:
-    """Größte Verformung je Lastfall und Kraft je Lagerstelle (`validation/lagerkraefte.py`).
+    """Größte Verformung je Lastfall, Schiefstellung je Bohrung und Kraft je Lagerstelle.
 
     Ein Urteil gibt es nur mit der Verformungsgrenze des Nutzers. Ohne Nachweis fehlt der
     Abschnitt; warum es keinen gibt, steht schon beim Nachweis.
@@ -483,6 +502,14 @@ def _verformung_in_bericht(bericht: Bericht, nachweis, grenze_mm: float | None =
                 "Größte Verformung an den Lastflächen",
                 laenge_text(v.an_lasten_mm),
                 f"{verformungsgrenze_text(v, grenze_mm)}; {ort_text(v.ort_lasten_mm)}",
+            )
+        )
+    for s in nachweis.schiefstellungen:
+        abschnitt.zeilen.append(
+            Zeile(
+                f"Schiefstellung der Bohrung '{s.stelle}' im Lastfall {s.lastfall}",
+                winkel_text(s.winkel_grad),
+                schiefstellung_text(s),
             )
         )
     if nachweis.lagerkraft_hinweis:

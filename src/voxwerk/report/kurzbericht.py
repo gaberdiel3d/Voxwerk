@@ -36,10 +36,13 @@ from voxwerk.report.bericht import (
     laenge_text,
     lagerkraft_text,
     ort_text,
+    schiefstellung_text,
     verformungsgrenze_text,
+    winkel_text,
 )
 
 if TYPE_CHECKING:
+    from voxwerk.validation.bohrungen import Schiefstellung
     from voxwerk.validation.knicken import Knickbefund
     from voxwerk.validation.lagerkraefte import Lagerkraft, Verformung
     from voxwerk.validation.resonanz import Resonanzbefund
@@ -89,6 +92,8 @@ class Kurzangaben:
     """Der Lastfall mit der größten Verformung an den Lastflächen, nur mit Verformungsgrenze."""
     lagerkraft: Lagerkraft | None = None
     """Die größte Lagerkraft über alle Stellen und Lastfälle."""
+    schiefstellung: Schiefstellung | None = None
+    """Die größte Schiefstellung einer belasteten Bohrung; None ohne Bohrung oder Nachweis."""
     resonanz: Resonanzbefund | None = None
     knicken: Knickbefund | None = None
     """None, wenn nicht verlangt oder ohne Nachweis am Netz."""
@@ -206,6 +211,15 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                 laenge_text(v.an_lasten_mm),
                 f"{verformungsgrenze_text(v, a.verformungsgrenze_mm)}; im Lastfall {v.lastfall}, "
                 f"{ort_text(v.ort_lasten_mm)}",
+            )
+        )
+    s = a.schiefstellung
+    if s is not None:
+        steifigkeit.zeilen.append(
+            Zeile(
+                "größte Schiefstellung einer Bohrung",
+                winkel_text(s.winkel_grad),
+                f"an der Bohrung '{s.stelle}' im Lastfall {s.lastfall}. {schiefstellung_text(s)}",
             )
         )
     if a.lagerkraft is not None:

@@ -1192,6 +1192,22 @@ KATALOG: dict[str, str] = {
     "Lagerkräfte": "Fixture forces",
     "größte Verformung": "largest deformation",
     "größte Lagerkraft": "largest fixture force",
+    "größte Schiefstellung einer Bohrung": "largest tilt of a hole",
+    "Hinweis auf schiefe Bohrung": "Note on tilted hole",
+    (
+        "SCHIEF_AB_GRAD: Neigt sich eine belastete Bohrung stärker, steht im Bericht ein "
+        "Hinweis. Angenommen, kein Normwert; das Urteil ändert er nicht."
+    ): (
+        "SCHIEF_AB_GRAD: If a loaded hole tilts further, the report shows a note. Assumed, not a "
+        "standard value; it does not change the verdict."
+    ),
+    (
+        "Klemmt dadurch der Bolzen oder trägt nur noch ein Ende, ein Moment quer zur Bohrung als "
+        "eigenen Lastfall angeben oder weniger Gewicht einsparen."
+    ): (
+        "If this makes the bolt jam or leaves only one end carrying, add a moment across the hole "
+        "as a separate load case or save less weight."
+    ),
     "Moment um die Mitte der Lagerstelle": "Moment about the centre of the fixture",
     "Lagerstellen berühren sich": "Fixtures touch each other",
     (
