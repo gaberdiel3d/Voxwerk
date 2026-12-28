@@ -60,6 +60,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import scipy.sparse as sp
 
+from voxwerk.fem.blockprodukt import Blockmatrix
 from voxwerk.fem.hexaeder import LOKALE_KNOTEN
 from voxwerk.fem.loeser import (
     LOESER_KEIM,
@@ -90,24 +91,45 @@ except ImportError:  # pragma: no cover - hängt von der Umgebung ab
 if _NUMBA:
 
     @njit(parallel=True, cache=True)
-    def _skaliert(d, dinv, r, theta):  # pragma: no cover - Numba
-        """d = dinv * r / theta"""
+    def _tscheb_null(d, x, r, dinv, b, theta):  # pragma: no cover - Numba
+        """Der erste Schritt ab null: r = b; d = dinv * r / theta; x = d"""
         for i in prange(d.size):
+            r[i] = b[i]
             d[i] = dinv[i] * r[i] / theta
+            x[i] = d[i]
 
     @njit(parallel=True, cache=True)
-    def _tscheb_schritt(d, x, dinv, r, c1, c2):  # pragma: no cover - Numba
-        """d = c1 * d + c2 * (dinv * r); x += d"""
+    def _tscheb_start(d, x, r, dinv, b, x0, q, theta):  # pragma: no cover - Numba
+        """Der erste Schritt ab x0, q = A x0: r = b - q; d = dinv * r / theta; x = x0 + d"""
         for i in prange(d.size):
+            r[i] = b[i] - q[i]
+            d[i] = dinv[i] * r[i] / theta
+            x[i] = x0[i] + d[i]
+
+    @njit(parallel=True, cache=True)
+    def _tscheb_schritt(d, x, r, dinv, q, c1, c2):  # pragma: no cover - Numba
+        """q = A d: r -= q; d = c1 * d + c2 * (dinv * r); x += d"""
+        for i in prange(d.size):
+            r[i] = r[i] - q[i]
             di = c1 * d[i] + c2 * (dinv[i] * r[i])
             d[i] = di
             x[i] = x[i] + di
 
     @njit(parallel=True, cache=True)
-    def _minus(r, q):  # pragma: no cover - Numba
-        """r -= q"""
-        for i in prange(r.size):
-            r[i] = r[i] - q[i]
+    def _differenz(aus, b, q):  # pragma: no cover - Numba
+        for i in prange(aus.size):
+            aus[i] = b[i] - q[i]
+
+    @njit(parallel=True, cache=True)
+    def _dazu(x, q):  # pragma: no cover - Numba
+        for i in prange(x.size):
+            x[i] = x[i] + q[i]
+
+    @njit(parallel=True, cache=True)
+    def _wandle(aus, x):  # pragma: no cover - Numba
+        """Kopie in den Zahlentyp von `aus`, gerundet wie `astype`"""
+        for i in prange(x.size):
+            aus[i] = x[i]
 
     @njit(parallel=True, cache=True)
     def _cg_schritt(x, r, p, q, alpha):  # pragma: no cover - Numba
@@ -1438,6 +1460,14 @@ def _als_csr(a: object) -> sp.csr_matrix:
     )
 
 
+def _einfache_matrix(a: object) -> object:
+    """Eine Grobmatrix in float32: in 3x3-Blöcken, ohne Numba als CSR-Matrix auf Threads."""
+    csr = _als_csr(a)
+    if _NUMBA:
+        return Blockmatrix(csr)
+    return parallelisiere(csr.astype(np.float32), THREAD_SCHWELLE_LOESER)
+
+
 def einfache_hierarchie(h: Hierarchie) -> Hierarchie | None:
     """Die Hierarchie in float32 (`EINFACHER_ZYKLUS`), oder None, wo das nicht geht.
 
@@ -1455,13 +1485,41 @@ def einfache_hierarchie(h: Hierarchie) -> Hierarchie | None:
         return parallelisiere(_als_csr(a).astype(np.float32), schwelle)
 
     return Hierarchie(
-        matrizen=[fein32, *(f32(a) for a in h.matrizen[1:-1]), h.matrizen[-1]],
+        matrizen=[fein32, *(_einfache_matrix(a) for a in h.matrizen[1:-1]), h.matrizen[-1]],
         prolongationen=[f32(p) for p in h.prolongationen],  # type: ignore[misc]
         restriktionen=[f32(r) for r in h.restriktionen],  # type: ignore[misc]
         diagonalen_inv=[d.astype(np.float32) for d in h.diagonalen_inv],
         lambda_max=h.lambda_max,
         grob_lu=_GrobLoesungEinfach(h.grob_lu),
     )
+
+
+@dataclass(frozen=True)
+class Felder:
+    """Die Zwischenfelder einer Stufe des Zyklus, einmal angelegt statt in jedem Schritt neu.
+
+    Ein neues großes Feld kostet unter Windows je Speicherseite einen Seitenfehler; das und das
+    einfädige Rechnen von NumPy war rund ein Viertel eines Lösungsschritts (28.12.2026, Halter1
+    0,7 mm und Fontblock 0,65 mm).
+    """
+
+    r: np.ndarray
+    d: np.ndarray
+    q: np.ndarray
+    x: np.ndarray
+
+    @classmethod
+    def fuer(cls, b: np.ndarray) -> Felder:
+        """Vier Felder in Länge und Zahlentyp von `b`."""
+        return cls(*(np.empty(b.shape, dtype=b.dtype) for _ in range(4)))
+
+
+def _mal(a: object, x: np.ndarray, aus: np.ndarray) -> np.ndarray:
+    """`a @ x` in `aus`; ohne eigenen Weg dafür (scipy) über ein neues Feld."""
+    if hasattr(a, "mal"):
+        return a.mal(x, aus)
+    aus[:] = a @ x  # type: ignore[operator]
+    return aus
 
 
 def tschebyschow(
@@ -1471,19 +1529,22 @@ def tschebyschow(
     b: np.ndarray,
     x: np.ndarray | None,
     grad: int,
+    felder: Felder | None = None,
 ) -> np.ndarray:
     """`grad` Schritte Tschebyschow auf D^-1 A im Intervall [lmax / 30, lmax].
 
     Saad, *Iterative Methods for Sparse Linear Systems*, Algorithmus 12.1, mit
     D^-1 als Vorkonditionierer. `x = None` heisst Start bei null (spart ein
-    Matrix-Vektor-Produkt).
+    Matrix-Vektor-Produkt). Mit `felder` ist das Ergebnis `felder.x` und gilt bis zum nächsten
+    Gebrauch; `x` darf dann selbst `felder.x` sein. `b` bleibt immer unberührt, darf aber keines
+    der Felder sein.
     """
     lmin = lmax * TSCHEBYSCHOW_UNTEN
     theta, delta = 0.5 * (lmax + lmin), 0.5 * (lmax - lmin)
     sigma = theta / delta
     rho = 1.0 / sigma
-    r = b.copy() if x is None else b - a @ x
     if not _NUMBA:  # pragma: no cover - hängt von der Umgebung ab
+        r = b.copy() if x is None else b - a @ x
         d = dinv * r / theta
         x = d.copy() if x is None else x + d
         for _ in range(grad - 1):
@@ -1493,28 +1554,39 @@ def tschebyschow(
             x += d
             rho = rho_neu
         return x
-    d = np.empty_like(r)
-    _skaliert(d, dinv, r, theta)
-    x = d.copy() if x is None else x + d
+    f = Felder.fuer(b) if felder is None else felder
+    if x is None:
+        _tscheb_null(f.d, f.x, f.r, dinv, b, theta)
+    else:
+        _tscheb_start(f.d, f.x, f.r, dinv, b, x, _mal(a, x, f.q), theta)
     for _ in range(grad - 1):
-        _minus(r, a @ d)
         rho_neu = 1.0 / (2.0 * sigma - rho)
-        _tscheb_schritt(d, x, dinv, r, rho_neu * rho, 2.0 * rho_neu / delta)
+        c1, c2 = rho_neu * rho, 2.0 * rho_neu / delta
+        _tscheb_schritt(f.d, f.x, f.r, dinv, _mal(a, f.d, f.q), c1, c2)
         rho = rho_neu
-    return x
+    return f.x
 
 
 def v_zyklus(h: Hierarchie, r: np.ndarray, grad: int) -> np.ndarray:
     """Ein V-Zyklus als Vorkonditionierer: z = M^-1 r (`mehrgitterzyklus` mit einem Grobzyklus)."""
-    return _stufe(h, 0, r, grad, 1)
+    return mehrgitterzyklus(h, r, grad, 1)
 
 
-def mehrgitterzyklus(h: Hierarchie, r: np.ndarray, grad: int, grobzyklen: int) -> np.ndarray:
+def mehrgitterzyklus(
+    h: Hierarchie,
+    r: np.ndarray,
+    grad: int,
+    grobzyklen: int,
+    felder: list[Felder] | None = None,
+) -> np.ndarray:
     """Ein Mehrgitterzyklus als Vorkonditionierer, `grobzyklen` Grobkorrekturen je Grobstufe.
 
     1 ist der V-Zyklus, 2 der W-Zyklus. Jede Grobkorrektur ist in der Energienorm
     symmetrisch, und vor und nach ihr glaettet derselbe Tschebyschow-Glaetter; der
     Zyklus bleibt damit symmetrisch und positiv, wie CG es verlangt.
+
+    `felder` (`felder_fuer`) hält die Zwischenfelder über die Aufrufe; das Ergebnis gilt dann nur
+    bis zum nächsten Aufruf. Ohne sie ist es ein eigenes Feld.
 
     Raises:
         ValueError: wenn `grobzyklen` kleiner als 1 ist.
@@ -1523,10 +1595,17 @@ def mehrgitterzyklus(h: Hierarchie, r: np.ndarray, grad: int, grobzyklen: int) -
         raise ValueError(
             f"Die Zahl der Grobzyklen muss mindestens 1 sein, angegeben ist {grobzyklen}."
         )
-    return _stufe(h, 0, r, grad, grobzyklen)
+    return _stufe(h, 0, r, grad, grobzyklen, felder_fuer(h, r) if felder is None else felder)
 
 
-def _stufe(h: Hierarchie, nummer: int, b: np.ndarray, grad: int, grobzyklen: int) -> np.ndarray:
+def felder_fuer(h: Hierarchie, r: np.ndarray) -> list[Felder]:
+    """Die Zwischenfelder aller Stufen außer der gröbsten, im Zahlentyp von `r`."""
+    return [Felder.fuer(np.empty(d.size, dtype=r.dtype)) for d in h.diagonalen_inv]
+
+
+def _stufe(
+    h: Hierarchie, nummer: int, b: np.ndarray, grad: int, grobzyklen: int, felder: list[Felder]
+) -> np.ndarray:
     """Stufe `nummer` des Zyklus, rekursiv bis zur groebsten.
 
     **Bewusst eine Funktion auf Modulebene und keine innere.** Eine innere
@@ -1542,12 +1621,20 @@ def _stufe(h: Hierarchie, nummer: int, b: np.ndarray, grad: int, grobzyklen: int
     a = h.matrizen[nummer]
     dinv = h.diagonalen_inv[nummer]
     lmax = h.lambda_max[nummer]
-    x = tschebyschow(a, dinv, lmax, b, None, grad)
+    f = felder[nummer]
+    x = tschebyschow(a, dinv, lmax, b, None, grad, f)
     for _ in range(1 if nummer == 0 else grobzyklen):
-        rest = b - a @ x
-        grob = _stufe(h, nummer + 1, h.restriktionen[nummer] @ rest, grad, grobzyklen)
-        x = x + h.prolongationen[nummer] @ grob
-    return tschebyschow(a, dinv, lmax, b, x, grad)
+        if _NUMBA:
+            _differenz(f.r, b, _mal(a, x, f.q))
+            rest = f.r
+        else:  # pragma: no cover - hängt von der Umgebung ab
+            rest = b - a @ x
+        grob = _stufe(h, nummer + 1, h.restriktionen[nummer] @ rest, grad, grobzyklen, felder)
+        if _NUMBA:
+            _dazu(x, _mal(h.prolongationen[nummer], grob, f.q))
+        else:  # pragma: no cover - hängt von der Umgebung ab
+            x = x + h.prolongationen[nummer] @ grob
+    return tschebyschow(a, dinv, lmax, b, x, grad, f)
 
 
 def pcg(
@@ -1575,8 +1662,9 @@ def pcg(
     if not np.isfinite(rz) or rz <= 0.0:
         return x, 0, "indefinit"
     p = z.copy()
+    q = np.empty_like(b)
     for schritt in range(1, maxit + 1):
-        q = a @ p
+        _mal(a, p, q)
         pq = float(p @ q)
         if not np.isfinite(pq) or pq <= 0.0:
             return x, schritt - 1, "indefinit"
@@ -1681,6 +1769,11 @@ class MehrgitterLoeser:
 
         self._zyklus = self._hierarchie
         self._zyklus_typ: type = np.float64
+        # Zwischenfelder des Zyklus und Rest und Ergebnis im jeweils anderen Zahlentyp; angelegt
+        # beim ersten Schritt.
+        self._felder: list[Felder] | None = None
+        self._r_zyklus: np.ndarray | None = None
+        self._z: np.ndarray | None = None
         if EINFACHER_ZYKLUS and self._hierarchie is not None:
             einfach = einfache_hierarchie(self._hierarchie)
             if einfach is not None:
@@ -1696,10 +1789,20 @@ class MehrgitterLoeser:
 
     def _vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
         assert self._zyklus is not None
+        if not _NUMBA:  # pragma: no cover - hängt von der Umgebung ab
+            rest = r.astype(self._zyklus_typ, copy=False)
+            z = mehrgitterzyklus(self._zyklus, rest, TSCHEBYSCHOW_GRAD, GROBZYKLEN)
+            return z.astype(np.float64, copy=False)
+        if self._felder is None:
+            self._r_zyklus = np.empty(r.size, dtype=self._zyklus_typ)
+            self._z = np.empty(r.size)
+            self._felder = felder_fuer(self._zyklus, self._r_zyklus)
+        _wandle(self._r_zyklus, r)
         z = mehrgitterzyklus(
-            self._zyklus, r.astype(self._zyklus_typ, copy=False), TSCHEBYSCHOW_GRAD, GROBZYKLEN
+            self._zyklus, self._r_zyklus, TSCHEBYSCHOW_GRAD, GROBZYKLEN, self._felder
         )
-        return z.astype(np.float64, copy=False)
+        _wandle(self._z, z)
+        return self._z
 
     def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
         """Loest K u = rechte_seite, wahlweise von `start` aus, und prueft nach.
@@ -1766,6 +1869,9 @@ class MehrgitterLoeser:
             summe += self._hierarchie.speicher_bytes()
         else:
             summe += _bytes(self._matrix)
+        if self._felder is not None:
+            summe += int(self._r_zyklus.nbytes + self._z.nbytes)
+            summe += sum(int(f.nbytes) for s in self._felder for f in (s.r, s.d, s.q, s.x))
         if self._amg is not None:
             summe += self._amg.speicher_bytes()
         return summe

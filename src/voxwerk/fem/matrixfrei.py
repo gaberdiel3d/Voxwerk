@@ -310,12 +310,16 @@ class MatrixfreieMatrix:
             self._tote = np.flatnonzero(tot).astype(np.int64)
 
     def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        return self.mal(x, np.empty(self.shape[0], dtype=np.float64))
+
+    def mal(self, x: np.ndarray, aus: np.ndarray) -> np.ndarray:
+        """`K @ x` in das Feld `aus` (float64, zusammenhängend, nicht `x`)."""
         wert = np.ascontiguousarray(x, dtype=np.float64)
         if wert.shape != (self.shape[0],):
             raise ValueError(
                 f"Der Vektor muss die Form ({self.shape[0]},) haben, angegeben ist {wert.shape}."
             )
-        y = np.empty(self.shape[0])
+        y = aus
         if self._schraeg is not None:
             # Π x an Ort und Stelle: nur die Sperrknoten ändern sich, danach werden sie
             # zurückgesetzt (bitgleich). Eine Kopie des ganzen Vektors kostete am U-Halter 1,2 mm
@@ -456,13 +460,17 @@ class EinfacheMatrixfreie:
         self.dtype = np.dtype(np.float32)
 
     def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        return self.mal(x, np.empty(self.shape[0], dtype=np.float32))
+
+    def mal(self, x: np.ndarray, aus: np.ndarray) -> np.ndarray:
+        """`K @ x` in das Feld `aus` (float32, zusammenhängend, nicht `x`)."""
         wert = np.ascontiguousarray(x, dtype=np.float32)
         if wert.shape != (self.shape[0],):
             raise ValueError(
                 f"Der Vektor muss die Form ({self.shape[0]},) haben, angegeben ist {wert.shape}."
             )
         d = self._d
-        y = np.empty(self.shape[0], dtype=np.float32)
+        y = aus
         if self._q is not None:
             # Π x an Ort und Stelle, danach zurück (wie in doppelter Genauigkeit).
             if not wert.flags.writeable:

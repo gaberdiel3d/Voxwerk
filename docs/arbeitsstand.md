@@ -14904,3 +14904,34 @@ Rechner ohne Numba und ist im Test der Maßstab. **3. Optimierung.** Zahlen oben
 **4. Richtigkeit.** Neue Tests: alle Grobstufen gegen die NumPy-Fassung (Lager, leere Elemente, schräge Sperren, Federn), `ohne_nullen`
 gegen `eliminate_zeros`, Knotenkräfte gegen die Summe über alle Elemente. 62 betroffene Testdateien: 1372 bestanden, 23 übersprungen
 (CalculiX nur auf Verlangen); ruff sauber. Volle Suite und CalculiX-Eichsatz nicht gelaufen.
+
+### Schnelleres Lösen: Grobstufen in 3x3-Blöcken, feste Zwischenfelder (28.12.2026)
+
+**Was.** (1) `fem/blockprodukt.py`: Die Grobmatrizen des float32-Zyklus liegen in 3x3-Blöcken und rechnen auf allen Threads
+(Einzelwerte im Modulkopf). (2) `mehrgitter.Felder`: Zyklus und CG benutzen ihre Zwischenfelder wieder, die einfädigen NumPy-Zeilen
+(`b - A x`, `x + P z`, Wandlung float64/float32) sind Kerne; Produkte schreiben mit `mal(x, aus)` in ein vorhandenes Feld.
+
+**1. Analyse.** *Gemessen*, ein Lösungsschritt am fertigen Entwurf: Halter1 186 -> 130 ms, Fontblock 253 -> 184 ms, U-Halter 302 -> 233 ms;
+Schrittzahl und Lösung **bitgleich** an allen dreien. Der Aufbau bleibt gleich (Fontblock 782 -> 837, U-Halter 1013 -> 1057 ms).
+
+Gesamtläufe (Knopfdruck bis Ergebnis, je ein Lauf; "0.12.0" = Messung vom Morgen, "Aufbau" = Stand d12dfe1):
+
+| Phase (s) | Halter1 0.12.0 | Aufbau | jetzt | Fontblock 0.12.0 | jetzt |
+|---|---|---|---|---|---|
+| Optimierung | 1398 | 1236 | 1037 | 725 | 567 |
+| Nachbearbeitung | 358 | 293 | 226 | 597 | 482 |
+| Festigkeit | 143 | 128 | 106 | 68 | 58 |
+| Nachweis | 86 | 74 | 80 | 127 | 119 |
+| **Gesamt** | **1995** | **1741** | **1460** | **1526** | **1234** |
+
+*Ergebnis.* Halter1 gegen d12dfe1: Dichte und STL bitgleich. Die Auslastung am Netz wechselt trotzdem (1,782 / 1,819): Der Vernetzer gibt
+zu derselben STL verschiedene Netze. Fontblock gegen 0.12.0 (mit der Rundung aus dem Umbau davor): Nachgiebigkeit nach den Streben
+59,88 -> 59,55 N*mm, Masse 69,36 g in beiden, Festigkeit 0,195 -> 0,204, zu dünn 196,0 -> 193,6 mm², 48 Streben in 3 Runden in beiden,
+Auslastung am Netz 0,506 -> 0,350 (andere Geometrie und anderes Netz, nicht werten).
+
+*Offen, nicht gemessen:* ganzer Lauf des U-Halters; Rechner mit mehr oder weniger Kernen.
+
+**2. Aufräumen.** `_skaliert` und `_minus` sind in den zusammengefassten Kernen aufgegangen. **3. Optimierung.** Zahlen oben.
+**4. Richtigkeit.** Neu `tests/test_blockprodukt.py`: Produkt, Zyklus (V und W) und ganze Lösung bitgleich zur Fassung mit CSR und neuen
+Feldern, mit Lagern, leeren Elementen und schrägen Sperren. Betroffene Testdateien: 3245 bestanden, 27 übersprungen; ruff sauber.
+Volle Suite und CalculiX-Eichsatz nicht gelaufen.

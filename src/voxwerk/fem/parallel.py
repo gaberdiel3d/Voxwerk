@@ -92,14 +92,17 @@ class ParallelCsr:
         return self._a.diagonal()
 
     def __matmul__(self, x: np.ndarray) -> np.ndarray:
-        y = np.empty(self.shape[0], dtype=np.result_type(self.dtype, x.dtype))
+        return self.mal(x, np.empty(self.shape[0], dtype=np.result_type(self.dtype, x.dtype)))
+
+    def mal(self, x: np.ndarray, aus: np.ndarray) -> np.ndarray:
+        """`A @ x` in das Feld `aus`."""
 
         def arbeit(i: int) -> None:
-            y[self.grenzen[i] : self.grenzen[i + 1]] = self.bloecke[i] @ x
+            aus[self.grenzen[i] : self.grenzen[i + 1]] = self.bloecke[i] @ x
 
         # `list` holt Ausnahmen aus den Threads an die Aufrufstelle.
         list(_arbeiter().map(arbeit, range(len(self.bloecke))))
-        return y
+        return aus
 
 
 def parallelisiere(
