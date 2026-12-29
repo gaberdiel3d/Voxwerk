@@ -923,7 +923,18 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
             zeile.addLayout(gruppen_spalte(name))
         zeile.addStretch(1)
         seiten.addWidget(seite)
-    reiterleiste.currentChanged.connect(seiten.setCurrentIndex)
+
+    def zeige_seite(index: int) -> None:
+        # Ein Stapel ist so breit wie seine breiteste Seite: Im Reiter Rechnen erschien der
+        # Rollbalken, weil Vorbereiten nicht passte. Verdeckte Seiten zählen nur zur Höhe.
+        art = QtWidgets.QSizePolicy.Policy
+        for i in range(seiten.count()):
+            waagrecht = art.Preferred if i == index else art.Ignored
+            seiten.widget(i).setSizePolicy(waagrecht, art.Preferred)
+        seiten.setCurrentIndex(index)
+
+    reiterleiste.currentChanged.connect(zeige_seite)
+    zeige_seite(reiterleiste.currentIndex())
     mitte.addWidget(reiterleiste, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
     mitte.addWidget(seiten)
     waagerecht.addLayout(mitte)

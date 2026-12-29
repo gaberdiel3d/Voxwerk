@@ -663,7 +663,7 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def _groesse_anpassen(self) -> None:
         """Erst nach dem Umstellen: Dann kennt das Layout die ein- oder ausgeblendeten Haken."""
-        QtCore.QTimer.singleShot(0, self.adjustSize)
+        QtCore.QTimer.singleShot(0, self, self.adjustSize)
 
     def lastfall(self) -> int:
         """Der Lastfall einer Last (1 bei allem anderen)."""

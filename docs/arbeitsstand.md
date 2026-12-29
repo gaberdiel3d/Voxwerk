@@ -15028,5 +15028,18 @@ Durchgang dauerte in einer Gruppe 84 Minuten: Jedes neue Fenster tauschte Qts Ü
 benachrichtigt dann alle offenen Fenster (14. Fenster 2,87 s, vorher 0,28 s). Jetzt nur bei
 Sprachwechsel, wieder 0,28 s.
 
-**Vorgemerkt:** Die Befehlsleiste oben zeigt bei 1280 Pixeln Breite und großer Schrift einen
-Rollbalken auch in Reitern, deren Knöpfe alle Platz haben.
+**Rollbalken der Befehlsleiste (Nachtrag 29.12.2026, Nutzer).** Bei 1280 Pixeln und großer Schrift
+rollte die Leiste auch in Rechnen und Ergebnis, und der Hilfe-Knopf rechts lag außerhalb des
+Fensters. Ursache: Der Reiterstapel war so breit wie seine breiteste Seite. Jetzt zählt nur die
+offene Seite zur Breite, zur Höhe weiter alle (`zeige_seite` in `leiste.py`). Test mit genau
+passender Breite; unter Linux (Ubuntu 11 Punkt) im Bild nachgesehen. Aufräumen und Optimierung:
+nichts nötig.
+
+### Schraubenprüfung gebaut und wieder entfernt (29.12.2026, Nutzer)
+
+Eine Prüfung je Schraube (Pressung unter dem Kopf, Abheben) war fertig, wurde aber nicht eingecheckt: Voxwerk kennt nur
+ein einzelnes Bauteil und sieht nicht, wann etwas anliegt oder klemmt; Reibwerte nennt kein Datenblatt. Das Thema gehört
+zu den Baugruppen (`v2.md`). *Gemessen:* Die Vorspannung klingt um den Kopf ab (nach einem Kopfradius noch 7 bis 9 %
+der Pressung). Eine PLA-Gabel (Schenkel 35 x 10 mm, 300 N), mit der Schraubenkraft als zwei Kräften gegeneinander
+optimiert: 0,76 statt 0,89 mm Verformung und Auslastung 1,64 statt 2,22, also weiter zu hoch. Schelle und Gabel
+lassen sich so schon heute eingeben. **Lehre:** erst klären, in welchem Fall eine Funktion dem Nutzer hilft, dann bauen.

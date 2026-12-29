@@ -109,3 +109,35 @@ def test_die_befehlsleiste_folgt_ihrem_inhalt(anwendung) -> None:
         assert inhalt < LEISTENHOEHE_MIN + 30  # die Reiterzeile (36 px) zählt nicht mit
     finally:
         f.close()
+
+
+def test_der_rollbalken_richtet_sich_nach_dem_offenen_reiter(anwendung) -> None:
+    """Rechnen hat zwei Knöpfe und rollte trotzdem, weil Vorbereiten nicht passte (29.12.2026)."""
+    pytest.importorskip("pyvistaqt")
+    from voxwerk.ui.qt.fenster import Hauptfenster
+
+    f = Hauptfenster()
+    try:
+        a = f._arbeitsoberflaeche
+        a.flaeche.setCurrentWidget(a.teilung)
+        f.show()
+
+        def oeffne(nummer: int) -> QtCore.QSize:
+            a.phasen.setCurrentIndex(nummer)
+            for _ in range(5):
+                anwendung.processEvents()
+            return f._leiste.minimumSizeHint()
+
+        bedarf = [oeffne(nummer) for nummer in range(3)]
+        hoehe = {b.height() for b in bedarf}
+        assert max(bedarf[1].width(), bedarf[2].width()) < bedarf[0].width()
+        # So breit, dass Rechnen gerade passt und Vorbereiten nicht.
+        a.befehle.setFixedWidth(max(bedarf[1].width(), bedarf[2].width()))
+        rollt = []
+        for nummer in range(3):
+            oeffne(nummer)
+            rollt.append(a.befehle.horizontalScrollBar().maximum() > 0)
+        assert rollt == [True, False, False]
+        assert len(hoehe) == 1  # sonst springt der Arbeitsplatz beim Wechsel
+    finally:
+        f.close()
