@@ -50,6 +50,30 @@ _TEXTE = (
 )
 
 
+_QT_SPRACHE: dict[str, QtCore.QTranslator] = {}
+"""Der eingesetzte Übersetzer für Qts eigene Texte, je Sprache; Qt hält ihn nicht selbst fest."""
+
+
+def stelle_qt_um() -> None:
+    """Qts eigene Texte (Ja, Nein, Abbrechen, Dateidialog) in der eingestellten Sprache.
+
+    Englisch ist Qts Ursprung und braucht keinen Übersetzer. Unter Windows kommt der Dateidialog
+    vom System, unter Linux oft von Qt; der war im deutschen Fenster englisch (29.12.2026).
+    Ohne Wechsel geschieht nichts: Jeder Tausch benachrichtigt alle offenen Fenster.
+    """
+    if sprache() in _QT_SPRACHE:
+        return
+    while _QT_SPRACHE:
+        QtCore.QCoreApplication.removeTranslator(_QT_SPRACHE.popitem()[1])
+    if sprache() == "en":
+        return
+    ordner = QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.LibraryPath.TranslationsPath)
+    neu = QtCore.QTranslator()
+    if neu.load(f"qtbase_{sprache()}", ordner):
+        QtCore.QCoreApplication.installTranslator(neu)
+        _QT_SPRACHE[sprache()] = neu
+
+
 def _eigene_einheit(teil: object) -> bool:
     """Ein Feld, das seine Einheit selbst führt (`EinheitenFeld`): Sein Suffix wechselt mit der
     Einheit; ein gemerkter Urtext setzte nach dem Umstellen auf Zoll wieder " mm"."""

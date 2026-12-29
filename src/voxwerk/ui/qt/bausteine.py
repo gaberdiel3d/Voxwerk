@@ -19,9 +19,36 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui.sprache import uebersetze
+
+
+class Umbruchtext(QtWidgets.QLabel):
+    """Ein Text mit Zeilenumbruch, der im Formular seine ganze Höhe behält.
+
+    `QFormLayout` vergisst bei wenig Platz, dass die Höhe von der Breite abhängt, und gibt einem
+    `QLabel` nur eine Zeile: Der Text wurde abgeschnitten (Test unter Linux, 29.12.2026). Deshalb
+    meldet dieser Text seine Höhe bei der jetzigen Breite als feste Größe.
+    """
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text)
+        self.setWordWrap(True)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 -- Qt gibt den Namen vor
+        return False
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802
+        return QtCore.QSize(super().minimumSizeHint().width(), self.heightForWidth(self.width()))
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802
+        return QtCore.QSize(super().sizeHint().width(), self.heightForWidth(self.width()))
+
+    def resizeEvent(self, ereignis: QtGui.QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(ereignis)
+        if ereignis.size().width() != ereignis.oldSize().width():
+            self.updateGeometry()
 
 
 class Klappbereich(QtWidgets.QWidget):

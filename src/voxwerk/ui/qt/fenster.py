@@ -144,7 +144,7 @@ from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.aktualisieren import Aktualisierer
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.ausrichtungsdialog import AusrichtungsDialog
-from voxwerk.ui.qt.bausteine import Klappbereich, uebersetzter_eintrag
+from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext, uebersetzter_eintrag
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
@@ -173,7 +173,7 @@ from voxwerk.ui.qt.szene import (
     zeichne_vorschau,
     zonenfarbe,
 )
-from voxwerk.ui.qt.uebersetzen import DialogUebersetzer, Uebersetzer
+from voxwerk.ui.qt.uebersetzen import DialogUebersetzer, Uebersetzer, stelle_qt_um
 from voxwerk.ui.sprache import (
     SPRACHEN,
     setze_sprache,
@@ -508,6 +508,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._uebersetzer = Uebersetzer(self)
         if gemerkt in SPRACHEN:
             setze_sprache(str(gemerkt))
+        stelle_qt_um()
         self._uebersetzer.anwenden()
         # Erst nach der Sprache: Vorher blieb sie beim Start auf Englisch deutsch (Audit 3.3).
         self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."))
@@ -728,15 +729,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._voxel.valueChanged.connect(self._voxel_geaendert)
         bereich.zeile("Voxelgröße", self._voxel.zeile)
 
-        self._voxeltext = QtWidgets.QLabel("—")
-        self._voxeltext.setWordWrap(True)
+        self._voxeltext = Umbruchtext("—")
         bereich.zeile("", self._voxeltext)
 
         # Konzept: "darunter die geschaetzte Rechenzeit aus dem
         # Kalibrierlauf des Planers". Sie laesst sich nicht ausrechnen, nur
         # messen -- deshalb ein Knopf und nicht bei jedem Zug am Schieber.
-        self._zeittext = QtWidgets.QLabel("Rechenzeit: noch nicht gemessen.")
-        self._zeittext.setWordWrap(True)
+        self._zeittext = Umbruchtext("Rechenzeit: noch nicht gemessen.")
         self._zeittext.setProperty("rolle", "hinweis")
         bereich.zeile("", self._zeittext)
 
@@ -781,7 +780,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         huelle.setLayout(reihe)
         bereich.zeile("Zielmasse", huelle)
 
-        self._bauteilmasse = QtWidgets.QLabel("—")
+        self._bauteilmasse = Umbruchtext("—")
         bereich.zeile("erwartetes Bauteil", self._bauteilmasse)
 
         # **Verformungsgrenze** (Nutzer, 23.12.2026): eine Bedingung der Optimierung, geprüft wird
@@ -836,8 +835,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._glaettung.valueChanged.connect(self._glaettung_geaendert)
         bereich.zeile("Glättung (Schritte)", self._glaettung)
-        self._glaettungstext = QtWidgets.QLabel("")
-        self._glaettungstext.setWordWrap(True)
+        self._glaettungstext = Umbruchtext("")
         bereich.zeile("", self._glaettungstext)
         # **Rundung** (Nutzer, 28.11.2026): Breite der Feldglättung vor der Isofläche, in Zehnteln
         # einer Voxelkante. Gespeichert in `experte.feldglaettung_voxel`.
@@ -851,8 +849,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._feldglaettung.feld.setToolTip(self._feldglaettung.toolTip())
         self._feldglaettung.valueChanged.connect(self._feldglaettung_geaendert)
         bereich.zeile("Rundung", self._feldglaettung.zeile)
-        self._feldglaettung_anzeige = QtWidgets.QLabel("")
-        self._feldglaettung_anzeige.setWordWrap(True)
+        self._feldglaettung_anzeige = Umbruchtext("")
         bereich.zeile("", self._feldglaettung_anzeige)
         # Derselbe Schieber noch einmal für den Reiter Rechnen (Nutzer, 05.12.2026): Die Rundung
         # legt man vor dem Lauf fest. Er stellt nur `_feldglaettung`; gespeichert wird von dort.
@@ -863,8 +860,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._feldglaettung_rechnen.feld.setToolTip(self._feldglaettung.toolTip())
         self._feldglaettung_rechnen.valueChanged.connect(self._feldglaettung.setValue)
         bereich.zeile("Rundung", self._feldglaettung_rechnen.zeile)
-        self._feldglaettung_anzeige_rechnen = QtWidgets.QLabel("")
-        self._feldglaettung_anzeige_rechnen.setWordWrap(True)
+        self._feldglaettung_anzeige_rechnen = Umbruchtext("")
         bereich.zeile("", self._feldglaettung_anzeige_rechnen)
         self._voxel.valueChanged.connect(self._zeige_feldglaettung)
         self._zeige_feldglaettung()
@@ -1729,8 +1725,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         setze_sprache(kuerzel)
         self._einstellungen.setValue("sprache", kuerzel)
+        stelle_qt_um()
         self._uebersetzer.nachtragen()
         self._uebersetzer.anwenden()
+        self._arbeitsoberflaeche.passe_breite_an()
         self._beschrifte_neu()
         self._zeige_zusammenfassung()
 

@@ -16,6 +16,7 @@ set -euo pipefail
 FASSUNG="@FASSUNG@"
 ZIEL="${XDG_DATA_HOME:-$HOME/.local/share}/voxwerk"
 MENUE="${XDG_DATA_HOME:-$HOME/.local/share}/applications/voxwerk.desktop"
+DATEITYPEN="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
 STILL=0
 SPRACHE=""
 # Smart App Control gibt es unter Linux nicht; der Tausch bleibt trotzdem derselbe wie unter
@@ -54,6 +55,8 @@ text() {
                 en="The installation failed. The log is at" ;;
         bibliotheken) de="Qt findet Systembibliotheken nicht. Unter Ubuntu/Debian helfen meist:"
                       en="Qt cannot find system libraries. On Ubuntu/Debian this usually helps:" ;;
+        nur_wayland) de="In einer Wayland-Sitzung startet Voxwerk auch ohne sie."
+                     en="In a Wayland session Voxwerk starts without them." ;;
         *) de="$1"; en="$1" ;;
     esac
     if [ "$TEXTSPRACHE" = de ]; then printf '%s\n' "$de"; else printf '%s\n' "$en"; fi
@@ -155,10 +158,7 @@ printf '%s\n' "$SOLL" > "$STEMPEL"
 
 # --- 5. Start, Menü, Deinstallieren ---
 schritt menue
-cat > "$ZIEL/voxwerk" <<EOF
-#!/usr/bin/env bash
-exec "$PYTHON" -m voxwerk oberflaeche "\$@"
-EOF
+cp "$ZIEL/quelle/installer/linux/start.sh" "$ZIEL/voxwerk"
 chmod +x "$ZIEL/voxwerk"
 mkdir -p "$(dirname "$MENUE")"
 cat > "$MENUE" <<EOF
@@ -170,13 +170,32 @@ Exec="$ZIEL/voxwerk" %f
 Icon=$ZIEL/quelle/src/voxwerk/ressourcen/voxwerk_logo.png
 Terminal=false
 Categories=Graphics;Engineering;
+MimeType=application/x-voxwerk;
 EOF
+# Doppelklick auf eine Projektdatei (.sopt) öffnet Voxwerk.
+mkdir -p "$DATEITYPEN/packages"
+cat > "$DATEITYPEN/packages/voxwerk.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-voxwerk">
+    <comment>Voxwerk project</comment>
+    <comment xml:lang="de">Voxwerk-Projekt</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.sopt"/>
+  </mime-type>
+</mime-info>
+EOF
+# Fehlt ein Werkzeug, liest der Desktop die Einträge beim nächsten Anmelden selbst.
+if command -v update-mime-database >/dev/null 2>&1; then update-mime-database "$DATEITYPEN" || true; fi
+if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$(dirname "$MENUE")" || true; fi
+if command -v xdg-mime >/dev/null 2>&1; then xdg-mime default voxwerk.desktop application/x-voxwerk || true; fi
 cat > "$ZIEL/deinstallieren.sh" <<EOF
 #!/usr/bin/env bash
 # Entfernt Voxwerk / Removes Voxwerk. Ein eigenes Miniforge ausserhalb von $ZIEL und die
 # Einstellungen (~/.config/Voxwerk) bleiben erhalten.
 set -eu
-rm -f "$MENUE"
+rm -f "$MENUE" "$DATEITYPEN/packages/voxwerk.xml"
+if command -v update-mime-database >/dev/null 2>&1; then update-mime-database "$DATEITYPEN" || true; fi
 rm -rf "$ZIEL"
 echo "Voxwerk entfernt / removed."
 EOF
@@ -202,6 +221,14 @@ echo "$(text fertig)"
 echo "  $ZIEL/voxwerk"
 echo "$(text weg)"
 echo "  $ZIEL/deinstallieren.sh"
+
+# Die Prüfung oben lief ohne Anzeige. Unter X11 braucht Qt mehr; mit Wayland startet Voxwerk auch so.
+X11="$(bash "$ZIEL/voxwerk" --x11-pruefen)"
+if [ -n "$X11" ]; then
+    echo
+    echo "$X11"
+    echo "$(text nur_wayland)"
+fi
 
 if [ "$STILL" -eq 1 ]; then
     nohup "$ZIEL/voxwerk" >/dev/null 2>&1 &

@@ -80,8 +80,8 @@ Voxwerk wird aktiv entwickelt und hat Version 1.0 noch nicht erreicht. Es läuft
 Bauteile, aber rechne mit Ecken und Kanten. Rückmeldungen und Fehlerberichte sind auf
 [Discord](https://discord.gg/9cjPA6vcUB) sehr willkommen.
 
-- **Getestet unter Windows 11 (64 Bit).** Unter Linux wurden Installation und Start auf Ubuntu 24.04 (WSL)
-  getestet; der echte Einsatz unter Linux ist noch ungetestet.
+- **Getestet unter Windows 11 (64 Bit).** Unter Linux wurden Setup, Fenster und ein ganzer Lauf auf
+  Ubuntu 24.04 (WSL) getestet; ein echter Linux-Desktop ist noch ungetestet.
 - Die Festigkeitswerte der Materialien stammen aus Herstellerdatenblättern, nicht aus Tests auf deinem
   Drucker.
 

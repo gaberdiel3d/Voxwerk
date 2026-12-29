@@ -14996,3 +14996,37 @@ modelliert, die Kraft verteilt sich wie eingegeben, auch wenn die Bohrung schief
 Hülse; Zapfen; doppelte Auswahl; ganzer Nachweis einer Platte gegen die Kreise an den Bohrungsenden; Bericht deutsch und englisch.
 111 betroffene Testdateien (ohne Fenster): 2684 bestanden, 3 übersprungen; ruff sauber. Fenstertests, volle Suite und
 CalculiX-Eichsatz nicht gelaufen.
+
+### Fenster unter Linux getestet, fünf Punkte behoben (29.12.2026)
+
+Test auf Ubuntu 24.04 in WSL mit der installierten 0.12.0: Knöpfe und Dialoge aller Reiter,
+Markieren, Drehen, ein ganzer Motorhalter-Lauf (188 s), Bericht, Pfade mit Leerzeichen und Umlaut,
+zweiter Start. **Nicht geprüft:** echter Linux-Desktop, echte Grafikkarte, Öffnen im Slicer, Start
+des Programms unter X11 mit vollständigen Bibliotheken.
+
+| Punkt | vorher | jetzt |
+|---|---|---|
+| X11 ohne Systembibliotheken | Setup meldet "ok", Programm startet ohne Meldung nicht | `installer/linux/start.sh` prüft vorher und nennt Bibliotheken und Befehl; das Setup sagt es am Ende |
+| Linke Leiste | 9 bis 52 Pixel abgeschnitten | `passe_breite_an`: Breite nach Bedarf, höchstens 500 |
+| Umbrochene Texte dort | bei wenig Höhe nur eine Zeile sichtbar | `Umbruchtext` in `bausteine.py` |
+| `.sopt` | kein Programm zugeordnet | eigener Dateityp, Deinstaller entfernt ihn |
+| Qt-Texte (Dateidialog, Ja/Nein) | englisch | folgen der Sprache (`stelle_qt_um`), auch unter Windows |
+| Farben im Bericht | `#8884` u. ä. kennt Qt nicht | `rgba(...)` |
+
+**Analyse.** *Gemessen* am Arbeitsstand in WSL mit drei Schriften (Vorgabe, Ubuntu 10 und 11 Punkt)
+bei 1280 Pixeln Fensterbreite: links fehlt nichts, die Ansicht behält 506 bis 549 Pixel. Setup in
+einen Testordner mit Leerzeichen, Dateityp (`gio info`), Meldung ohne X11 und Wayland-Start sind
+dort ebenso geprüft. Dabei fiel auf, dass die Bibliotheken doppelt genannt wurden (conda führt den
+Python-Ordner zweimal); behoben. *Angenommen:* Doppelklick im Dateimanager und die Meldungsfenster
+(zenity, kdialog, xmessage) sind nur mit nachgestellten Programmen geprüft, in WSL fehlen sie.
+Bestehende Linux-Installationen bekommen Startskript und Dateityp mit dem nächsten Setup.
+
+**Aufräumen.** Die Einzeiler-Startdatei im Setup ist durch `start.sh` ersetzt.
+**Optimierung.** Keine; die Breite wird einmal beim Einblenden und beim Sprachwechsel bestimmt.
+**Richtigkeit.** 3005 betroffene Tests bestanden, ruff sauber; die volle Suite lief nicht. Der erste
+Durchgang dauerte in einer Gruppe 84 Minuten: Jedes neue Fenster tauschte Qts Übersetzer, und Qt
+benachrichtigt dann alle offenen Fenster (14. Fenster 2,87 s, vorher 0,28 s). Jetzt nur bei
+Sprachwechsel, wieder 0,28 s.
+
+**Vorgemerkt:** Die Befehlsleiste oben zeigt bei 1280 Pixeln Breite und großer Schrift einen
+Rollbalken auch in Reitern, deren Knöpfe alle Platz haben.

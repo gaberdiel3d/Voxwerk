@@ -191,3 +191,84 @@ def test_linux_kopf_ist_gueltiges_bash() -> None:
         pytest.skip("Kein bash auf diesem Rechner")
     ergebnis = subprocess.run([bash, "-n", str(KOPF)], capture_output=True, text=True)
     assert ergebnis.returncode == 0, ergebnis.stderr
+
+
+START = INSTALLER / "linux" / "start.sh"
+
+
+def _starte_linux(tmp_path, ldd: str, *argumente: str, **umgebung: str):
+    """Das Startskript mit nachgestelltem Programmordner, `ldd` und Python."""
+    import os
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Kein bash auf diesem Rechner")
+    # conda legt neben python3.12 eine Verknüpfung python3.1 auf denselben Ordner.
+    for name in ("python3.1", "python3.12"):
+        pakete = tmp_path / "umgebung/lib" / name / "site-packages"
+        qt = pakete / "PySide6/Qt/plugins/platforms"
+        qt.mkdir(parents=True)
+        (qt / "libqxcb.so").touch()
+    werkzeuge = tmp_path / "werkzeuge"
+    werkzeuge.mkdir()
+    python = tmp_path / "umgebung/bin/python"
+    python.parent.mkdir()
+    for datei, inhalt in (
+        (tmp_path / "voxwerk", START.read_text(encoding="utf-8")),
+        (werkzeuge / "ldd", f"#!/usr/bin/env bash\nprintf '{ldd}'\n"),
+        (werkzeuge / "zenity", '#!/usr/bin/env bash\necho "FENSTER $*"\n'),
+        (python, '#!/usr/bin/env bash\necho "GESTARTET $*"\n'),
+    ):
+        datei.write_text(inhalt, encoding="utf-8", newline="\n")
+        datei.chmod(0o755)
+    alles = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "QT_QPA_PLATFORM")}
+    befehl = 'PATH="$(cd "$1" && pwd):$PATH"; shift; exec bash "$@"'
+    return subprocess.run(
+        [bash, "-c", befehl, "_", werkzeuge.as_posix(), (tmp_path / "voxwerk").as_posix()]
+        + list(argumente),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env={**alles, "LANG": "de_DE.UTF-8", **umgebung},
+        timeout=60,
+    )
+
+
+FEHLT = r"\tlibxcb-icccm.so.4 => not found\n\tlibc.so.6 => /lib/libc.so.6\n"
+DA = r"\tlibxcb-icccm.so.4 => /lib/libxcb-icccm.so.4\n"
+
+
+def test_linux_ohne_x11_bibliothek_kommt_eine_meldung_statt_nichts(tmp_path) -> None:
+    e = _starte_linux(tmp_path, FEHLT)
+    assert e.returncode == 1 and "GESTARTET" not in e.stdout
+    assert "FENSTER" in e.stdout and "libxcb-icccm.so.4" in e.stdout
+    assert "libc.so.6" not in e.stdout and e.stderr.count("libxcb-icccm.so.4") == 1
+    assert "sudo apt install" in e.stderr and "libxcb-icccm4" in e.stderr
+
+
+@pytest.mark.parametrize(
+    ("ldd", "umgebung"),
+    [(DA, {}), (FEHLT, {"WAYLAND_DISPLAY": "wayland-0"}), (FEHLT, {"QT_QPA_PLATFORM": "x"})],
+    ids=["alles da", "Wayland", "Plattform vorgegeben"],
+)
+def test_linux_startet_sonst_mit_der_datei(tmp_path, ldd, umgebung) -> None:
+    e = _starte_linux(tmp_path, ldd, "Teil 1.sopt", **umgebung)
+    assert e.returncode == 0, e.stderr
+    assert e.stdout.strip() == "GESTARTET -m voxwerk oberflaeche Teil 1.sopt"
+
+
+def test_linux_das_setup_fragt_nach_fehlenden_bibliotheken(tmp_path) -> None:
+    """Auch in einer Wayland-Sitzung: Die nächste kann X11 sein."""
+    e = _starte_linux(tmp_path, FEHLT, "--x11-pruefen", WAYLAND_DISPLAY="wayland-0")
+    assert e.returncode == 0 and "libxcb-icccm.so.4" in e.stdout
+    assert "--x11-pruefen" in KOPF.read_text(encoding="utf-8")
+
+
+def test_linux_projektdateien_gehoeren_zu_voxwerk() -> None:
+    text = KOPF.read_text(encoding="utf-8")
+    assert text.count("application/x-voxwerk") == 3  # Menüeintrag, Dateityp, Vorgabe
+    assert '<glob pattern="*.sopt"/>' in text
+    weg = text.split('cat > "$ZIEL/deinstallieren.sh" <<EOF')[1].split("\nEOF\n")[0]
+    assert "packages/voxwerk.xml" in weg

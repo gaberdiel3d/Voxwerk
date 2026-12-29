@@ -31,6 +31,7 @@ LEISTENHOEHE_MIN = 94
 """Kleinste Höhe der Befehlsleiste; sonst folgt sie ihrem Inhalt."""
 
 INSPEKTOR_MIN = 280
+INSPEKTOR_MAX = 500
 DEFINITIONEN_MIN = 240
 """Kleinste Breiten der Seitenleisten in Bildpunkten."""
 
@@ -85,6 +86,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self._baue_modern()
         self._ordne_arbeitsfelder()
         self._phase(0)
+        self.teilung.installEventFilter(self)
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(400)
         self.timer.timeout.connect(self.aktualisiere)
@@ -134,7 +136,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         # Schmaler als bis 05.12.2026 (350 und 300 px): Bei 1280 logischen Bildpunkten blieben
         # der 3D-Ansicht sonst weniger als 45 % (Audit Paket C, Punkt 6).
         self.inspektor.setMinimumWidth(INSPEKTOR_MIN)
-        self.inspektor.setMaximumWidth(500)
+        self.inspektor.setMaximumWidth(INSPEKTOR_MAX)
         rechts = QtWidgets.QVBoxLayout(self.inspektor)
         rechts.setContentsMargins(0, 0, 8, 0)
         self.bauteil = self.f._bauteil
@@ -322,6 +324,33 @@ class Arbeitsoberflaeche(QtCore.QObject):
             )
         )
         f._protokoll.hide()
+
+    def eventFilter(self, teil, ereignis) -> bool:  # noqa: N802 -- Qt gibt den Namen vor
+        # Erst sichtbar gelten Schrift und Stil; nach diesem Ereignis steht auch die Aufteilung.
+        if teil is self.teilung and ereignis.type() == QtCore.QEvent.Type.Show:
+            QtCore.QTimer.singleShot(0, self, self.passe_breite_an)
+        return super().eventFilter(teil, ereignis)
+
+    def passe_breite_an(self) -> None:
+        """Verbreitert die linke Leiste, bis kein Feld mehr abgeschnitten ist (höchstens bis
+        `INSPEKTOR_MAX`).
+
+        Der Bedarf hängt an Schrift und Sprache: Mit der Schrift von Ubuntu fehlten im Reiter
+        Rechnen 52 Pixel (29.12.2026). Schmaler wird sie dadurch nie.
+        """
+        # Verdeckte Reiter kennen ihre Schrift und Ränder erst nach `ensurePolished`.
+        for teil in self.seiten.findChildren(QtWidgets.QWidget):
+            teil.ensurePolished()
+        rand = self.inspektor.layout().contentsMargins()
+        bedarf = rand.left() + rand.right()
+        bedarf += max(
+            rolle.widget().minimumSizeHint().width() + rolle.verticalScrollBar().sizeHint().width()
+            for rolle in (self.seiten.widget(i) for i in range(self.seiten.count()))
+        )
+        links, mitte, rechts = self.teilung.sizes()
+        mehr = min(bedarf, INSPEKTOR_MAX) - links
+        if mehr > 0:
+            self.teilung.setSizes([links + mehr, mitte - mehr, rechts])
 
     def _phase(self, index: int) -> None:
         self.seiten.setCurrentIndex(index)

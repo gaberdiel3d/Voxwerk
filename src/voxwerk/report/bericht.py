@@ -108,17 +108,17 @@ body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0 auto;
 h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
 table.kopf { width: auto; margin-top: 0; }
 table.kopf td { border-bottom: 0; padding: 0 0.8rem 0 0; vertical-align: middle; }
-h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #8884;
+h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid rgba(136, 136, 136, 0.27);
      padding-bottom: 0.3rem; }
 .erzeugt { color: #7a7a7a; font-size: 0.9rem; margin-top: 0; }
 table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
 td, th { text-align: left; padding: 0.35rem 0.6rem; vertical-align: top;
-         border-bottom: 1px solid #8882; }
+         border-bottom: 1px solid rgba(136, 136, 136, 0.13); }
 th { font-weight: 600; width: 34%; }
 td.wert { font-variant-numeric: tabular-nums; width: 26%; }
 td.anmerkung { color: #7a7a7a; }
 .offen { color: #7a7a7a; font-style: italic; }
-.warnung { background: #ffb3; border-left: 4px solid #e8a33d;
+.warnung { background: rgba(255, 255, 187, 0.2); border-left: 4px solid #e8a33d;
            padding: 0.6rem 0.9rem; margin: 0.5rem 0; }
 .hinweis { color: #7a7a7a; margin: 0.3rem 0 0; }
 """

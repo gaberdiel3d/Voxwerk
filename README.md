@@ -77,7 +77,7 @@ Voxwerk is in active development and has not reached version 1.0 yet. It runs an
 parts, but expect rough edges. Feedback and bug reports are very welcome on
 [Discord](https://discord.gg/9cjPA6vcUB).
 
-- **Tested on Windows 11 (64-bit).** On Linux, installing and starting were tested on Ubuntu 24.04 (WSL); real use on Linux is still untested.
+- **Tested on Windows 11 (64-bit).** On Linux, the setup, the window and a complete run were tested on Ubuntu 24.04 (WSL); a real Linux desktop is still untested.
 - Material strength values come from manufacturer datasheets, not from tests on your printer.
 
 ## System requirements
