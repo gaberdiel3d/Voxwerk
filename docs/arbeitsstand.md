@@ -15043,3 +15043,11 @@ zu den Baugruppen (`v2.md`). *Gemessen:* Die Vorspannung klingt um den Kopf ab (
 der Pressung). Eine PLA-Gabel (Schenkel 35 x 10 mm, 300 N), mit der Schraubenkraft als zwei Kräften gegeneinander
 optimiert: 0,76 statt 0,89 mm Verformung und Auslastung 1,64 statt 2,22, also weiter zu hoch. Schelle und Gabel
 lassen sich so schon heute eingeben. **Lehre:** erst klären, in welchem Fall eine Funktion dem Nutzer hilft, dann bauen.
+
+### Adaptive Voxel, Versuch 1: gleiche Form? (29.12.2026, Nutzer wählte Weg B)
+
+Gemischtes Gitter als eingeschränktes feines Gitter (K_gemischt = T'KT), nur im Spike, am Programm nichts geändert. Zahlen und
+Quellen in `vorschlag_adaptive_voxel.md`. **Gemessen:** Mit Regel 1g (eine feine Zelle beiderseits der Oberfläche, graue Zellen
+fein, alle 5 Schritte neu eingeteilt) 0,04 % (Motorhalter) und 0,5 % (Wandwinkel2) Abweichung der Nachgiebigkeit bei 64 und
+42 % der Zellen. **Angenommen, nicht gemessen:** dass Zeit und Speicher sinken. **Lehre:** Eine Formabweichung sagt erst etwas,
+wenn man weiß, wie stark die Form ohnehin schwankt; dafür gehört ein gestörter Lauf auf dem vollen Gitter dazu.
