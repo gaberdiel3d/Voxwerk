@@ -1,6 +1,6 @@
 # Vorschlag: Adaptive Voxel (29.12.2026)
 
-Stand: **Plan, Versuch 1 gelaufen, am Programm nichts gebaut.** Jeder Schritt endet mit einer Messung, nach der der Nutzer
+Stand: **Plan, Versuch 1 bestanden, Versuch 2 (Zeit und Speicher) nicht bestanden; am Programm nichts gebaut.** Jeder Schritt endet mit einer Messung, nach der der Nutzer
 entscheidet. Das Konzept ändert sich erst nach Schritt 3, mit eigenem Textvorschlag.
 
 ## Ziel
@@ -106,3 +106,35 @@ feinen Gitter nachgerechnet (`adaptive_vergleich.py`). Je Zeile **ein** Lauf. �
 - **Nicht gezeigt:** Zeit und Speicher; die Auslastung am Netz schwankt schon zwischen zwei vollen Läufen von 0,24 bis 0,36
   und taugt mit je einem Lauf nicht für die 1-%-Grenze. Der Wandwinkel mit 1g lief bis zur Iterationsgrenze (150), der
   Lauf mit Rand 3 stand schon nach 120.
+
+## Ergebnis von Versuch 2, erster Teil (29.12.2026)
+
+Fontblock 0,65 mm, 883.167 Elemente, Dichten aus einem heutigen Lauf (`adaptive_basislauf.py`), Lösungen ohne Warmstart, Median
+aus drei (`adaptive_zeit.py`). Eigene feinste Stufe: C-Kern nur an feinen Zellen, große Zellen als 3x3-Blockmatrix. Probe gegen
+T'(K (T x)): höchstens 1e-15 Abweichung.
+
+| Iteration | Zellen | je Löserschritt heute | gemischt | Aufbau je Schritt heute | zusätzlich |
+|---|---|---|---|---|---|
+| 0 | 0,96 | 203 ms | 194 ms | 0,84 s | 1,03 s |
+| 20 | 0,80 | 194 ms | 208 ms | 0,84 s | 1,15 s |
+| 40 | 0,46 | 196 ms | 204 ms | 0,88 s | 1,38 s |
+| 80 | 0,32 | 193 ms | 199 ms | 0,83 s | 1,45 s |
+| 140 | 0,35 | 188 ms | 202 ms | 0,83 s | 1,47 s |
+
+Dazu die Einteilung, 0,8 s alle fünf Schritte. **So gebaut ist das gemischte Gitter in keinem Abschnitt schneller und braucht mehr
+Speicher:** 168 bis 387 MB neue Matrizen zum heutigen Löser mit 1357 MB.
+
+**Warum** (`adaptive_obergrenze.py`). Ein CG-Schritt kostet 177 bis 185 ms, davon 41 ms ab der ersten groben Stufe (unverändert) und
+rund 70 ms das feine Matrixprodukt im Zyklus. Dieses Produkt dauert nur 12 ms; die Matrix der großen Zellen kostet etwa so viel, wie
+die weggelassenen feinen Zellen sparen. Der Rest sind Vektoren und Übertragungen.
+
+**Was eine bessere Fassung höchstens brächte.** Ganz ohne feinste Stufe wären 77 % eines Schritts weg. Dafür müssten alle Vektoren neu
+nummeriert und große Zellen mit gemittelter Steifigkeit gerechnet werden, beides neue Kerne. *Nicht gebaut, Gewinn ungemessen.*
+Beim Speicher hilft auch das nicht: An der feinsten Stufe hängen 655 MB von 3,23 GB der Optimierung (20 %, verlangt war ein
+Drittel), am Anfang sind 96 % der Zellen fein, und die Spitze dieses Laufs lag mit 4,73 GB erst nach der Optimierung.
+
+**Empfehlung: Weg B nicht weiterbauen.** Das Ziel war eine feinere Auflösung bei gleichem Speicher, und genau die gibt er nicht her.
+
+**Nebenbefund.** Die Übertragung zwischen feinster und erster grober Stufe liegt heute als Matrix im Speicher (376 MB, vier Kopien).
+Ohne Matrix gerechnet ist sie bitgleich und etwas schneller (5,7 -> 3,5 ms und 4,0 -> 2,2 ms). Schräge Sperren (Bolzenlager) sind im
+Versuch nicht enthalten.

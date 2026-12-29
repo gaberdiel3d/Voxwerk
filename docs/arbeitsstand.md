@@ -15051,3 +15051,14 @@ Quellen in `vorschlag_adaptive_voxel.md`. **Gemessen:** Mit Regel 1g (eine feine
 fein, alle 5 Schritte neu eingeteilt) 0,04 % (Motorhalter) und 0,5 % (Wandwinkel2) Abweichung der Nachgiebigkeit bei 64 und
 42 % der Zellen. **Angenommen, nicht gemessen:** dass Zeit und Speicher sinken. **Lehre:** Eine Formabweichung sagt erst etwas,
 wenn man weiß, wie stark die Form ohnehin schwankt; dafür gehört ein gestörter Lauf auf dem vollen Gitter dazu.
+
+### Adaptive Voxel, Versuch 2: Zeit und Speicher (29.12.2026)
+
+**Nicht bestanden**, Zahlen in `vorschlag_adaptive_voxel.md`. Fontblock 0,65 mm: je Löserschritt 188 bis 203 ms heute gegen 194 bis
+208 ms gemischt, dazu 1,0 bis 1,5 s mehr Aufbau je Iteration und 168 bis 387 MB mehr Speicher. Heutiger Lauf ohne Nachweis: 1520 s,
+davon 913 s Lösen und 229 s Löseraufbau; Spitze 3,23 GB in der Optimierung, 4,73 GB danach.
+
+*Lehre:* Die Zellzahl war das falsche Maß. Das feine Produkt ist seit dem C-Kern so billig, dass Vektoren, Übertragungen und grobe
+Stufen den größeren Teil ausmachen. Vor einem Umbau zuerst messen, wie viel an der Stelle überhaupt hängt.
+
+*Vorgemerkt:* Übertragung der feinsten Stufe ohne Matrix (bitgleich im Versuch, 376 MB weniger, ohne Bolzenlager geprüft).
