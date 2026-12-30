@@ -314,7 +314,7 @@ def voxelgroesse_fuer(
     Projekt bei 1,8 mm Mindestdurchmesser mit 0,45 mm; am x-Achse-Bauteil (202 x 27 x 22 mm) waeren
     das 1,3 Millionen Elemente und nach der Speicherschaetzung 21 GB, also Abbruch vor dem Lauf.
     Ist `verfuegbar_gb` angegeben, wird die Kante nie so fein, dass die Schaetzung
-    (`optimize/speichergrenze.py`, [A]) fuer die Quaderzahl der Ausdehnung nicht mehr "ok" meldet.
+    (`optimize/speichergrenze.py`, [A]) fuer die Quaderzahl der Ausdehnung den Lauf ablehnt.
     Der Wert darf dann groeber sein als die Empfehlung, aber nie groeber als die Rechenuntergrenze
     d / 3 (der alte Startwert); der Knappheitshinweis sagt es. Ohne Angabe gilt nur das Folgende.
 

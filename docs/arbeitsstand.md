@@ -15120,3 +15120,28 @@ schon vorher so und macht den Startwert der Voxelkante dort gröber als nötig.
 **Aufräumen.** Alte Messwerte im Modulkopf ersetzt. **Optimierung.** Keine. **Richtigkeit.** Betroffene Tests bestanden, ruff sauber.
 Drei Tests hingen an der alten Zahl und wurden angepasst (Messpunkte; freier Speicher 24 -> 22 GB und 0,5 -> 1,0 GB).
 Volle Suite und CalculiX-Eichsatz liefen nicht.
+
+### Schätzung für den Nachweis und Startwert der Voxelkante berichtigt (30.12.2026)
+
+Erledigt (b) und (c) aus dem Abschnitt darüber.
+
+**Analyse.** *Gemessen* (belegter Arbeitsspeicher samt Kindprozessen, mindestens 6 GB frei):
+
+| Netz | Tetraeder | gemessen | alte Formel | neue Formel |
+|---|---|---|---|---|
+| Halter1 | 108.106 | 2,40 GB | 4,4 GB | 2,7 GB |
+| Fontblock | 126.879 | 2,44 GB | 4,8 GB | 2,9 GB |
+| Kragarm | 152.680 | 2,33 GB | 5,2 GB | 3,2 GB |
+| Wandwinkel | 248.138 | 3,37 GB | 7,0 GB | 4,2 GB |
+| U-Halter (Bolzenlager) | 418.712 | 5,34 GB | 10,0 GB | 6,1 GB |
+| U-Halter, 1,5 mm Netzkante | 930.690 | 9,29 GB | 19,3 GB | 11,7 GB |
+
+*Geändert:* 2,5 GB + 18 kB -> 1,5 GB + 11 kB je Tetraeder; `groesste_elementzahl` zählt nur noch die Phase vor dem Nachweis, weil dessen
+Netz unter 2 mm Voxelkante nicht an ihr hängt. x_achse bei 13 GB frei startet damit mit 0,45 mm statt gröber.
+*Angenommen [A]:* Über 930.000 Tetraeder fortgeschrieben (U-Halter Original, 1,48 Mio.: 17,8 GB, nicht gemessen). Resonanz und Knicken sind
+nicht gemessen und in der Schätzung nicht eigens enthalten. *Nicht mehr gültig:* die Begründung vom 13.12., der zugesagte Speicher sei
+maßgeblich; das gilt nur, wenn der freie Speicher den belegten kappt.
+
+**Aufräumen.** Überholte Messreihen im Modulkopf entfernt, doppelte Suche in `groesste_elementzahl` entfallen. **Optimierung.** Keine.
+**Richtigkeit.** Betroffene Tests bestanden, ruff sauber; Tests mit „knappem“ Speicher auf kleinere Werte gestellt. Volle Suite und CalculiX-Eichsatz
+liefen nicht.

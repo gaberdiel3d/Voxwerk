@@ -27,27 +27,18 @@ Festigkeitsprüfung mit. [A]: Strebenrunden sind nur bis 1 Million Elemente geme
 linear fortgeschrieben. Vorher galten 5,0 GB je Million ohne Grundbedarf (12.12.2026) und 11,0
 (18.11.2026).
 
-* Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): Prozess-Spitze
-  5,29 GB (Kragarm 1 mm, 150.890 Tetraeder), 5,41 GB (x_achse 0,55 mm) und
-  **9,14 GB (Kopfhalter, 271.763 Tetraeder, 1,25 Mio. Freiheitsgrade, 1.457 s)**.
-  Die Tetraederzahl hängt am Teil, nicht an der Voxelkante; angesetzt: 10,5 GB
-  (15 % über dem höchsten Messwert [A]). Vor S2 lagen die Messwerte bei 9,9 und
-  10,2 GB, weil die Optimierung noch im Speicher stand.
-**Seit dem 23.11.2026 folgt der Nachweis der Tetraederzahl** (vier Bauteile, [A]): Sie ist
-  rund 11 x V / k^3 mit V dem Materialvolumen und k = max(Voxelkante, 2 mm), dünne oder kleine
-  Teile streuen von 9 bis 17; der Speicher ist 34 bis 37 kB je Tetraeder (Wandwinkel 1,75 mm:
-  193.481 Tetraeder, 6,61 GB = 34,2 kB; Kragarm 35 kB, Kopfhalter 34 kB, x_achse 37 kB). Der feste
-  Ansatz 10,5 GB galt nur für rund 300.000 Tetraeder; der Kopfhalter bei 1,75 mm hat 903.088
-  Tetraeder, linear fortgeschrieben rund 31 GB (extrapoliert: größter gemessener Punkt sind 272.000
-  Tetraeder). Ohne Volumen (nur die Elementzahl bekannt) gilt weiter der feste Ansatz.
-**Seit dem 13.12.2026 Grundbedarf plus Anteil je Tetraeder.** Der Nachweis baut die Steifigkeit
-  blockweise und gibt die volle Matrix vor dem Mehrgitter frei (Arbeitsstand „Nachweis am Netz:
-  Speicher“). Gemessen als zugesagter Speicher des Prozesses (`peak_pagefile`; der Arbeitssatz
-  bleibt unter dem freien Arbeitsspeicher und täuscht bei großen Netzen): Kragarm-Bauraum 357.633
-  Tetraeder 8,32 GB; U-Halter optimiert 450.317 Tetraeder 10,06 GB; U-Halter Original 1.478.050
-  Tetraeder 27,50 GB. Gerade durch die beiden U-Halter-Punkte: 2,4 GB plus 17,0 kB je Tetraeder,
-  der Kragarm liegt 2 % darunter. Angesetzt: 2,5 GB plus 18 kB; alle drei Messungen liegen 5 bis 7 %
-  unter der Schätzung [A]. Die 34 bis 37 kB von oben galten vor dem Umbau.
+* **Nachweis am Netz** (fTetWild, quadratische Tetraeder, CG mit AMG). Die Tetraederzahl ist rund
+  11 x V / k^3 mit V dem Materialvolumen und k = max(Voxelkante, 2 mm); dünne oder kleine Teile
+  streuen von 9 bis 17 (vier Bauteile, 23.11.2026, [A]). Der Speicher folgt der Tetraederzahl,
+  **neu gemessen vom 28. bis 30.12.2026** als belegter Arbeitsspeicher samt Kindprozessen; dabei
+  blieben mindestens 6 GB frei, der Wert ist also nicht durch Auslagern gekappt: Halter1 108.106
+  Tetraeder 2,40 GB, Fontblock 126.879 2,44 bis 2,50 GB, Kragarm 152.680 2,33 GB, Wandwinkel 248.138
+  3,37 GB, U-Halter 418.712 5,34 GB, U-Halter mit 1,5 mm Netzkante 930.690 9,29 GB. Angesetzt:
+  1,5 GB plus 11 kB je Tetraeder, 12 bis 37 % darüber [A]; über 930.000 Tetraeder ist
+  fortgeschrieben. Resonanz und Knicken (Haken im Fenster) sind nicht gemessen. Vorher galten
+  2,5 GB plus 18 kB nach **zugesagtem** Speicher (13.12.2026); davon bleibt viel unbenutzt (rund
+  2 GB schon nach dem Start), und auch der zugesagte Bedarf ist seitdem gesunken (930.690 Tetraeder:
+  11,1 GB). Ohne Volumen (nur die Elementzahl bekannt) gilt der feste Ansatz `NACHWEIS_GB`.
 * Nach der Optimierung stehen nur noch Reste im Speicher (0,55 bis 0,99 GB bei
   den Messungen, rund 0,1 der Optimierungsspitze): `REST_ANTEIL` = 0,2.
 
@@ -71,17 +62,17 @@ GB_JE_MILLION_ELEMENTE: float = 3.2
 """Anteil dieser Spitze je Million Elemente (Optimierung samt Strebenrunden; 30.12.2026) [A]."""
 
 NACHWEIS_GB: float = 10.5
-"""Spitze des Nachweises am Netz, wenn das Volumen nicht bekannt ist; gemessen 5,3, 5,4 und 9,1 GB
-an drei Bauteilen [A]. Mit Volumen und Voxelkante gilt stattdessen die Tetraederzahl."""
+"""Spitze des Nachweises am Netz, wenn das Volumen nicht bekannt ist; deckt rund
+800.000 Tetraeder [A]. Mit Volumen und Voxelkante gilt stattdessen die Tetraederzahl."""
 
 TETRAEDER_JE_VOLUMEN_UND_KANTE: float = 11.0
 """Tetraeder des Nachweisnetzes je V / k^3; gemessen 10 bis 11, dünne Teile 9 bis 17 [A]."""
 
-NACHWEIS_GRUNDBEDARF_GB: float = 2.5
-"""Fester Teil der Nachweis-Spitze in GB (Prozess, Bibliotheken; gemessen 2,4; 13.12.2026) [A]."""
+NACHWEIS_GRUNDBEDARF_GB: float = 1.5
+"""Fester Teil der Nachweis-Spitze in GB (Prozess, Bibliotheken; 30.12.2026) [A]."""
 
-NACHWEIS_GB_JE_TETRAEDER: float = 1.8e-5
-"""Anteil der Nachweis-Spitze je Tetraeder in GB (18 kB; gemessen 17,0 kB; 13.12.2026) [A]."""
+NACHWEIS_GB_JE_TETRAEDER: float = 1.1e-5
+"""Anteil der Nachweis-Spitze je Tetraeder in GB (11 kB; 30.12.2026) [A]."""
 
 REST_ANTEIL: float = 0.2
 """Anteil der Optimierungsspitze, der beim Nachweis noch im Speicher steht [A]."""
@@ -183,12 +174,12 @@ def schaetze_speicher(
 
 
 def groesste_elementzahl(verfuegbar_gb: float) -> int:
-    """Die größte Elementzahl, bei der `pruefe_speicher` noch "ok" meldet (Spitze des ganzen Laufs).
+    """Die größte Elementzahl, bei der `pruefe_speicher` nicht abbricht; 0, wenn keine passt.
 
-    Passt auch ein einzelnes Element nicht ("ok" nie erreichbar, etwa weil der Nachweis allein
-    schon mehr braucht), gilt die Grenze "kein Abbruch": die größte Zahl, bei der die Optimierung
-    noch passt. Ist auch das nicht möglich, ist das Ergebnis 0. Gesucht wird mit denselben
-    Schätzfunktionen und demselben Sicherheitsfaktor wie in `pruefe_speicher`, damit beide nie
+    Es zählt nur die Phase vor dem Nachweis: Dessen Netz hängt unter 2 mm Voxelkante nicht an der
+    Elementzahl, gröbere Voxel sparten dort nichts. Bis zum 30.12.2026 zählte er mit, und bei 12 bis
+    14 GB frei startete die Voxelkante dadurch gröber als bei 8 GB. Gesucht wird mit derselben
+    Schätzung und demselben Sicherheitsfaktor wie in `pruefe_speicher`, damit beide nie
     auseinanderlaufen (Lektion 27).
 
     Raises:
@@ -199,26 +190,19 @@ def groesste_elementzahl(verfuegbar_gb: float) -> int:
             f"Der verfügbare Speicher muss ab 0 GB sein, angegeben ist {verfuegbar_gb}."
         )
 
-    def groesste(passt) -> int:
-        unten, oben = 0, 1
-        while passt(oben):  # nach oben gesucht, bis es nicht mehr passt
-            unten, oben = oben, oben * 2
-        while oben - unten > 1:
-            mitte = (unten + oben) // 2
-            if passt(mitte):
-                unten = mitte
-            else:
-                oben = mitte
-        return unten
-
-    def ok(n: int) -> bool:
-        return schaetze_speicher(n).produktspitze_gb * SICHERHEIT <= verfuegbar_gb
-
-    def kein_abbruch(n: int) -> bool:
+    def passt(n: int) -> bool:
         return schaetze_speicher(n).optimierung_gb * SICHERHEIT <= verfuegbar_gb
 
-    n = groesste(ok) if ok(1) else 0
-    return n if n > 0 else groesste(kein_abbruch) if kein_abbruch(1) else 0
+    unten, oben = 0, 1
+    while passt(oben):  # nach oben gesucht, bis es nicht mehr passt
+        unten, oben = oben, oben * 2
+    while oben - unten > 1:
+        mitte = (unten + oben) // 2
+        if passt(mitte):
+            unten = mitte
+        else:
+            oben = mitte
+    return unten
 
 
 MEMINFO = Path("/proc/meminfo")

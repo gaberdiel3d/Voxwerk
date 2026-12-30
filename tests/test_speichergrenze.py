@@ -119,8 +119,8 @@ class TestNachweisAusVolumenUndKante:
     """Der Nachweis-Speicher folgt der Tetraederzahl (23.11.2026, vier Bauteile, [A]).
 
     Gemessen: Tetraeder = 10 bis 11 x V / k^3 mit k = max(Voxelkante, 2 mm), dünne Teile 9 bis 17.
-    Speicher seit dem Umbau vom 13.12.2026: Grundbedarf plus Anteil je Tetraeder, gemessen als
-    zugesagter Speicher an drei Netzen (Kragarm-Bauraum, U-Halter optimiert und Original).
+    Speicher: Grundbedarf plus Anteil je Tetraeder, seit dem 30.12.2026 gemessen als belegter
+    Arbeitsspeicher samt Kindprozessen bei mindestens 6 GB frei.
     """
 
     WANDWINKEL_MM3 = 153_000.0
@@ -153,15 +153,22 @@ class TestNachweisAusVolumenUndKante:
 
     @pytest.mark.parametrize(
         "tetraeder,gemessen_gb",
-        [(357_633, 8.32), (450_317, 10.06), (1_478_050, 27.50)],
-        ids=["kragarm_bauraum", "u_halter_optimiert", "u_halter_original"],
+        [
+            (108_106, 2.40),
+            (126_879, 2.50),
+            (152_680, 2.33),
+            (248_138, 3.37),
+            (418_712, 5.34),
+            (930_690, 9.29),
+        ],
+        ids=["halter1", "fontblock", "kragarm", "wandwinkel", "u_halter", "u_halter_fein"],
     )
-    def test_die_messungen_werden_knapp_ueberschaetzt(
+    def test_die_messungen_werden_mit_reserve_gedeckt(
         self, tetraeder: int, gemessen_gb: float
     ) -> None:
-        """Zugesagter Speicher, 12. und 13.12.2026: nie darunter, höchstens 10 % darüber."""
+        """28. bis 30.12.2026: mindestens 10 % darüber, höchstens 40 %."""
         geschaetzt = nachweis_gb_aus_tetraedern(tetraeder)
-        assert gemessen_gb <= geschaetzt <= 1.10 * gemessen_gb
+        assert 1.10 * gemessen_gb <= geschaetzt <= 1.40 * gemessen_gb
 
     def test_ein_kleines_teil_wird_nicht_mehr_so_vorsichtig_eingeschaetzt(self) -> None:
         klein = schaetze_speicher(50_000, material_mm3=2.0e4, voxelkante_mm=1.0).nachweis_gb
@@ -183,7 +190,7 @@ class TestNachweisAusVolumenUndKante:
     def test_der_nachweis_allein_ist_eine_warnung_kein_abbruch(self) -> None:
         """Passt die Optimierung, aber nicht der Nachweis: Warnung mit Hinweis, kein Abbruch."""
         u = pruefe_speicher(
-            599_950, verfuegbar_gb=22.0, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75
+            599_950, verfuegbar_gb=13.0, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75
         )
         assert u.zustand == "warnung" and not u.abbruch
         assert "Nachweis" in u.text and "GB" in u.text

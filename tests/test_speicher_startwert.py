@@ -28,19 +28,14 @@ class TestGroessteElementzahl:
     @pytest.mark.parametrize("frei", [15.0, 24.0, 60.0])
     def test_an_der_grenze_ist_es_ok_und_eins_darueber_nicht(self, frei):
         n = groesste_elementzahl(frei)
-        assert pruefe_speicher(n, frei).zustand == "ok"
-        assert pruefe_speicher(n + 1, frei).zustand != "ok"
+        assert not pruefe_speicher(n, frei).abbruch
+        assert pruefe_speicher(n + 1, frei).abbruch
 
     def test_mehr_freier_speicher_erlaubt_mehr_elemente(self):
-        assert groesste_elementzahl(40.0) > groesste_elementzahl(20.0)
-
-    def test_wenn_der_nachweis_nicht_passt_zaehlt_wenigstens_die_optimierung(self):
-        """Bei 6 GB frei geht die Spitze des Nachweises (10,5 GB) nie auf: Es gilt die Grenze
-        'kein Abbruch', also die größte Zahl, bei der die Optimierung noch passt."""
-        n = groesste_elementzahl(6.0)
-        assert n > 0
-        assert not pruefe_speicher(n, 6.0).abbruch
-        assert pruefe_speicher(n + 1, 6.0).abbruch
+        """Ohne Sprung nach unten: Bis zum 30.12.2026 galten bei 12 GB frei 3,0 Millionen Elemente
+        und bei 12,4 GB nur 0,2, weil ab da der Nachweis mitzählte."""
+        zahlen = [groesste_elementzahl(g / 10.0) for g in range(10, 400, 2)]
+        assert all(b > a for a, b in zip(zahlen, zahlen[1:], strict=False))
 
     def test_ohne_jeden_speicher_ist_es_null(self):
         assert groesste_elementzahl(0.0) == 0
@@ -60,22 +55,26 @@ class TestVoxelgroesseFuer:
         assert voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=1000.0) == pytest.approx(0.45)
 
     def test_bei_knappem_speicher_wird_der_startwert_groeber(self):
-        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=13.0)
+        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=4.0)
         assert h > 0.45
         nel = int(np.prod(X_ACHSE / h))
-        assert pruefe_speicher(nel, 13.0).zustand == "ok"
+        assert not pruefe_speicher(nel, 4.0).abbruch
+
+    def test_der_nachweis_macht_den_startwert_nicht_groeber(self):
+        """Unter 2 mm Voxelkante hängt sein Netz nicht an ihr; gröbere Voxel sparten dort nichts."""
+        assert voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=13.0) == pytest.approx(0.45)
 
     def test_der_gewaehlte_wert_ist_die_feinste_kante_die_noch_passt(self):
-        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=13.0)
+        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=4.0)
         nel_feiner = int(np.prod(X_ACHSE / (h * 0.98)))
-        assert pruefe_speicher(nel_feiner, 13.0).zustand != "ok"
+        assert pruefe_speicher(nel_feiner, 4.0).abbruch
 
     def test_der_speicher_macht_die_kante_nie_groeber_als_die_rechenuntergrenze(self):
         """Bei sehr knappem Speicher darf der Startwert nicht über d/3 steigen: Sonst höbe die
         Rechenuntergrenze (3 Voxel) den Mindestdurchmesser des Nutzers an. Der alte Startwert d/3
         ist die Obergrenze; reicht auch der Speicher dafür nicht, sagt es der Begrenzer vor dem
         Lauf."""
-        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=12.4)
+        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=2.0)
         assert h == pytest.approx(1.8 / 3.0)
         assert voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=0.0) == pytest.approx(0.45)
 
@@ -114,7 +113,7 @@ class TestImEntwurf:
         assert not any("Speicher" in w for w in k.warnungen)
 
     def test_bei_knappem_speicher_startet_der_entwurf_groeber_und_sagt_warum(self, grosses_modell):
-        k = self._baue(grosses_modell, verfuegbar_gb=13.0)
+        k = self._baue(grosses_modell, verfuegbar_gb=4.0)
         assert k.voxelgroesse_mm > 0.45
         text = " ".join(k.warnungen)
         assert "Speicher" in text and "0.45" in text
