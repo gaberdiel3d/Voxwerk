@@ -3208,6 +3208,10 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "The measure of non-discreteness of an empty density field is not defined."
     ),
     "Es wurde kein Lastfall übergeben.": "No load case was passed.",
+    "Die Elementfreiheitsgrade müssen je Knoten x, y, z geordnet sein.": (
+        "The element degrees of freedom must be ordered x, y, z per node."
+    ),
+    "Die Übertragung ohne Matrix braucht Numba.": "The matrix-free transfer needs Numba.",
     "Der Numba-Löser für MMA braucht Numba (Extra 'schnell').": (
         "The Numba solver for MMA needs Numba (extra 'schnell')."
     ),

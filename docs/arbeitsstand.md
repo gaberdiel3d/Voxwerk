@@ -15145,3 +15145,11 @@ maßgeblich; das gilt nur, wenn der freie Speicher den belegten kappt.
 **Aufräumen.** Überholte Messreihen im Modulkopf entfernt, doppelte Suche in `groesste_elementzahl` entfallen. **Optimierung.** Keine.
 **Richtigkeit.** Betroffene Tests bestanden, ruff sauber; Tests mit „knappem“ Speicher auf kleinere Werte gestellt. Volle Suite und CalculiX-Eichsatz
 liefen nicht.
+
+### Volle Suite und Eichsatz nach dem Speicherumbau (30.12.2026)
+
+Stand `4b070d3`, Windows: 324 Testdateien in vier Strängen, 6939 bestanden, 29 übersprungen, 1 Fehler. Der Fehler: Zwei feste Meldungen aus
+`e9178c8` (`fem/mehrgitter.py`, `fem/uebertragung.py`) hatten keinen englischen Text; ergänzt in `ui/sprache.py`, danach die Übersetzungstests
+bestanden (50). Eichsatz gegen CalculiX: 32 von 32 bestanden. Neu: `plan_marktluecken.md` (Liste der fehlenden Funktionen, Auftrag des Nutzers).
+
+*Lehre:* Nach neuen Meldungen immer `test_uebersetzung_vollstaendig.py` mitlaufen lassen, nicht nur die Sprachtests.
