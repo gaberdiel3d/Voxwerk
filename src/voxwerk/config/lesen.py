@@ -42,6 +42,7 @@ from voxwerk.config.pruefung import (
     vektor,
     zahl,
 )
+from voxwerk.core.bewegung import RICHTUNG_ALLE, RICHTUNG_KRAFT, VERSCHIEBUNGSRICHTUNGEN
 from voxwerk.core.problem import (
     VOXELTEILER,
     DruckerVorgaben,
@@ -49,6 +50,7 @@ from voxwerk.core.problem import (
     gegenname,
     knappheitshinweis,
     mindestdicke_aus_wand,
+    pruefe_grenzen_im_lauf,
     pruefe_verformungsgrenze,
     rechenhinweis,
     wirksamer_mindestdurchmesser,
@@ -102,7 +104,16 @@ FELDER_OBEN = (
     "experte",
 )
 FELDER_SCHWERKRAFT = ("lastfall", "richtung", "beschleunigung_m_s2")
-FELDER_PUNKTMASSE = ("name", "masse_g", "schwerpunkt_mm", "auswahl", "verbindet_starr")
+FELDER_BEWEGUNGSGRENZE = ("verschiebung_mm", "verschiebung_richtung", "verdrehung_grad")
+"""Grenzen je Kraft oder Punktmasse; sie ändern weder Lasten noch Spannungen."""
+FELDER_PUNKTMASSE = (
+    "name",
+    "masse_g",
+    "schwerpunkt_mm",
+    "auswahl",
+    "verbindet_starr",
+    *FELDER_BEWEGUNGSGRENZE,
+)
 FELDER_BESCHLEUNIGUNG = ("name", "lastfall", "richtung", "wert_g", "gegenanteil")
 FELDER_FLIEHKRAFT = ("lastfall", "achse_punkt_mm", "achse_richtung", "drehzahl_U_min")
 FELDER_BAURAUM = ("datei", "einheit")
@@ -122,7 +133,7 @@ FELDER_DRUCK = (
 )
 FELDER_RICHTUNG = ("name", "ebene")
 FELDER_EBENE = ("punkt_mm", "normale")
-FELDER_ZIEL = ("gewichtsreduktion", "verformung_mm", "verformung_im_lauf_mm")
+FELDER_ZIEL = ("gewichtsreduktion", "verformung_mm", "verformung_im_lauf_mm", "grenzen_im_lauf")
 FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
 FELDER_LAGER = ("name", "auswahl", "richtungen")
 FELDER_FEDER = ("name", "auswahl", "steifigkeit_N_mm")
@@ -139,6 +150,7 @@ FELDER_KRAFT = (
     "moment_Nmm",
     "verteilung",
     "gegenanteil",
+    *FELDER_BEWEGUNGSGRENZE,
 )
 FELDER_GESCHUETZT = ("name", "auswahl")
 
@@ -628,11 +640,27 @@ class KraftAngabe:
     verbindet_starr: bool = False
     """Nur bei einer Punktmasse: Das angeschraubte Teil hält alle ihre Flächen starr zusammen. Gilt
     nur für die Resonanzfrequenzen (`validation/resonanz.starre_verbindung`)."""
+    verschiebung_mm: float | None = None
+    """Eigene Grenze für die Verschiebung ihrer Fläche; `None`: Es gilt die gemeinsame
+    (`ZielAngabe.verformung_mm`), wenn es eine gibt."""
+    verschiebung_richtung: str = RICHTUNG_ALLE
+    """In welcher Richtung die Verschiebung zählt (`core.bewegung.VERSCHIEBUNGSRICHTUNGEN`, Achsen
+    im CAD-System)."""
+    verdrehung_grad: float | None = None
+    """Grenze für die gemeinsame Drehung aller ihrer Flächen."""
 
     @property
     def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
         """Alle Auswahlen dieser Kraft, die erste zuerst."""
         return (self.auswahl, *self.weitere_auswahlen)
+
+
+def hat_kraftgrenzen(konfiguration) -> bool:
+    """Ob eine Kraft oder Punktmasse eine eigene Grenze für Verschiebung oder Verdrehung hat."""
+    return any(
+        k.verschiebung_mm is not None or k.verdrehung_grad is not None
+        for k in konfiguration.kraefte
+    )
 
 
 def lastfallnummern(konfiguration) -> tuple[int, ...]:
@@ -829,7 +857,22 @@ class ZielAngabe:
     wert: float
     verformung_mm: float | None = None
     verformung_im_lauf_mm: float | None = None
-    """Beide wie bei `core.problem.Zielvorgabe`."""
+    grenzen_im_lauf: float | None = None
+    """Alle drei wie bei `core.problem.Zielvorgabe`."""
+
+    def mit_strenge(self, strenge: float | None, eigene_grenzen: bool) -> ZielAngabe:
+        """Das Ziel für einen Lauf, der strenger rechnet (`strenge` mal alle Grenzen); die Grenzen
+        des Nutzers bleiben stehen. `None`: ohne Verschärfung.
+
+        `eigene_grenzen`: `hat_kraftgrenzen(konfiguration)`."""
+        ohne = replace(self, verformung_im_lauf_mm=None, grenzen_im_lauf=None)
+        if strenge is None:
+            return ohne
+        if eigene_grenzen:
+            return replace(ohne, grenzen_im_lauf=strenge)
+        if self.verformung_mm is None:
+            return ohne
+        return replace(ohne, verformung_im_lauf_mm=strenge * self.verformung_mm)
 
     def zu_zielvorgabe(self, entwurfsraum_masse_t: float) -> Zielvorgabe:
         """Rechnet in eine geprueft gueltige Zielvorgabe um."""
@@ -839,6 +882,7 @@ class ZielAngabe:
                 herkunft="prozent",
                 verformung_mm=self.verformung_mm,
                 verformung_im_lauf_mm=self.verformung_im_lauf_mm,
+                grenzen_im_lauf=self.grenzen_im_lauf,
             )
         faktor = 1e-6 if self.einheit == "gramm" else 1e-3  # g bzw. kg in Tonnen
         return Zielvorgabe.aus_masse(
@@ -847,6 +891,7 @@ class ZielAngabe:
             self.einheit,
             self.verformung_mm,
             self.verformung_im_lauf_mm,
+            self.grenzen_im_lauf,
         )
 
 
@@ -1124,12 +1169,15 @@ def _lies_ziel(daten: dict[str, Any], wo: str) -> ZielAngabe:
         )
     einheit = angegeben[0]
     wert = positive_zahl(reduktion, einheit, f"{wo}, 'gewichtsreduktion'")
+    stelle = f"{wo}, Abschnitt 'ziel'"
     grenze, im_lauf = (
-        positive_zahl(daten, feld, f"{wo}, Abschnitt 'ziel'") if feld in daten else None
+        positive_zahl(daten, feld, stelle) if feld in daten else None
         for feld in ("verformung_mm", "verformung_im_lauf_mm")
     )
     pruefe_verformungsgrenze(grenze, im_lauf)
-    angabe = ZielAngabe(einheit, wert, grenze, im_lauf)  # type: ignore[arg-type]
+    faktor = zahl(daten, "grenzen_im_lauf", stelle) if "grenzen_im_lauf" in daten else None
+    pruefe_grenzen_im_lauf(faktor)
+    angabe = ZielAngabe(einheit, wert, grenze, im_lauf, faktor)  # type: ignore[arg-type]
     if einheit == "prozent":
         # Fruehe Probe: Grenzen 5 bis 95 Prozent.
         angabe.zu_zielvorgabe(1.0)
@@ -1141,6 +1189,42 @@ def _hat_lastfall(nummer: int, kraefte, beschleunigungen) -> bool:
     return any(k.masse_g is not None or k.lastfall == nummer for k in kraefte) or any(
         b.lastfall == nummer for b in beschleunigungen
     )
+
+
+def pruefe_verschiebungsrichtung(
+    richtung: str, verschiebung_mm: float | None, hat_kraft: bool, stelle: str
+) -> None:
+    """Raises: ValueError, wenn die Richtung unbekannt ist oder zu dieser Last nicht passt."""
+    if richtung not in VERSCHIEBUNGSRICHTUNGEN:
+        raise ValueError(
+            f"{stelle}: Das Feld 'verschiebung_richtung' muss eines von "
+            f"{', '.join(VERSCHIEBUNGSRICHTUNGEN)} sein, angegeben ist {richtung!r}."
+        )
+    if richtung == RICHTUNG_KRAFT and verschiebung_mm is not None and not hat_kraft:
+        raise ValueError(
+            f"{stelle}: Die Verschiebung soll in Kraftrichtung zählen, die Last ist aber ein "
+            "reines Moment und hat keine. Wähle alle Richtungen oder eine Achse."
+        )
+
+
+def _lies_bewegungsgrenzen(eintrag: dict[str, Any], stelle: str, hat_kraft: bool) -> dict[str, Any]:
+    """`verschiebung_mm`, `verschiebung_richtung` und `verdrehung_grad`; alle dürfen fehlen."""
+    grenzen: dict[str, Any] = {
+        feld: positive_zahl(eintrag, feld, stelle)
+        for feld in ("verschiebung_mm", "verdrehung_grad")
+        if feld in eintrag
+    }
+    if "verschiebung_richtung" in eintrag:
+        if "verschiebung_mm" not in grenzen:
+            raise ValueError(
+                f"{stelle} nennt 'verschiebung_richtung' ohne 'verschiebung_mm'. Die Richtung "
+                "gehört zu einer Grenze für die Verschiebung."
+            )
+        grenzen["verschiebung_richtung"] = eintrag["verschiebung_richtung"]
+        pruefe_verschiebungsrichtung(
+            grenzen["verschiebung_richtung"], grenzen["verschiebung_mm"], hat_kraft, stelle
+        )
+    return grenzen
 
 
 def _lies_gegenanteil(eintrag: dict[str, Any], stelle: str) -> float | None:
@@ -1157,14 +1241,16 @@ def _lies_gegenanteil(eintrag: dict[str, Any], stelle: str) -> float | None:
     return gegenanteil
 
 
-def ohne_starre_verbindung(punktmassen: Any) -> Any:
-    """Der Abschnitt `punktmassen` ohne `verbindet_starr`: Das Feld wirkt nur auf die
-    Resonanzfrequenzen, nicht auf Lasten, Entwurf und Spannungen."""
-    if not isinstance(punktmassen, list):
-        return punktmassen
+def ohne_felder(eintraege: Any, *felder: str) -> Any:
+    """Ein Abschnitt der Datei (Liste von Einträgen) ohne die genannten Felder.
+
+    Für Schlüssel und Vergleiche: `verbindet_starr` wirkt nur auf die Resonanzfrequenzen,
+    `FELDER_BEWEGUNGSGRENZE` nur auf Entwurf und Urteil, nicht auf Lasten und Spannungen."""
+    if not isinstance(eintraege, list):
+        return eintraege
     return [
-        {n: w for n, w in m.items() if n != "verbindet_starr"} if isinstance(m, dict) else m
-        for m in punktmassen
+        {n: w for n, w in m.items() if n not in felder} if isinstance(m, dict) else m
+        for m in eintraege
     ]
 
 
@@ -1196,6 +1282,7 @@ def _lies_punktmassen(daten: dict[str, Any], wo: str) -> tuple[KraftAngabe, ...]
                 angriffspunkt_mm=vektor(eintrag, "schwerpunkt_mm", stelle),
                 masse_g=positive_zahl(eintrag, "masse_g", stelle),
                 verbindet_starr=starr,
+                **_lies_bewegungsgrenzen(eintrag, stelle, hat_kraft=True),
             )
         )
     return tuple(massen)
@@ -1583,6 +1670,7 @@ def _lies_lasten(
                 druck_MPa=druck,
                 weitere_auswahlen=auswahlen[1:],
                 gegenanteil=_lies_gegenanteil(eintrag, stelle),
+                **_lies_bewegungsgrenzen(eintrag, stelle, bool(np.any(kraft) or druck)),
             )
         )
     kraefte.extend(massen)

@@ -471,6 +471,34 @@ GRENZEN_VERFORMUNG = (
 )
 
 
+RICHTUNGSTEXT = {
+    "alle": "in allen Richtungen",
+    "kraft": "in Kraftrichtung",
+    "x": "in X-Richtung",
+    "y": "in Y-Richtung",
+    "z": "in Z-Richtung",
+}
+"""Wie die Wahl der Richtung einer Verschiebungsgrenze heißt (`core.bewegung`)."""
+
+
+def grenzwert_text(b, wert: float) -> str:
+    """Ein Wert in der Einheit einer Grenze je Kraft (`validation.kraftgrenzen.Grenzbefund`)."""
+    return laenge_text(wert) if b.einheit == "mm" else winkel_text(wert)
+
+
+def kraftgrenze_zeile(b) -> Zeile:
+    """Was eine Kraft gegen ihre eigene Grenze erreicht."""
+    urteil = "eingehalten" if b.eingehalten else "nicht eingehalten"
+    text = f"Grenze {grenzwert_text(b, b.grenze)}: {urteil}; im Lastfall {b.lastfall}"
+    if b.einheit != "mm":
+        return Zeile(f"Verdrehung von '{b.kraft}'", grenzwert_text(b, b.erreicht), text)
+    return Zeile(
+        f"Verschiebung von '{b.kraft}'",
+        grenzwert_text(b, b.erreicht),
+        f"{text}, gemessen {RICHTUNGSTEXT[b.richtung]}",
+    )
+
+
 def verformungsgrenze_text(v, grenze_mm: float) -> str:
     """Ob die größte Verschiebung an den Lastflächen die Grenze des Nutzers einhält."""
     urteil = "eingehalten" if v.an_lasten_mm <= grenze_mm else "nicht eingehalten"
@@ -485,6 +513,8 @@ def _verformung_in_bericht(bericht: Bericht, nachweis, grenze_mm: float | None =
     """
     if nachweis is None or not nachweis.gelaufen or not nachweis.verformungen:
         return
+    from voxwerk.validation.kraftgrenzen import schlimmste_je_grenze
+
     abschnitt = bericht.abschnitt("Verformung und Lagerkräfte")
     abschnitt.hinweis = GRENZEN_VERFORMUNG
     for v in nachweis.verformungen:
@@ -504,6 +534,9 @@ def _verformung_in_bericht(bericht: Bericht, nachweis, grenze_mm: float | None =
                 f"{verformungsgrenze_text(v, grenze_mm)}; {ort_text(v.ort_lasten_mm)}",
             )
         )
+    abschnitt.zeilen.extend(
+        kraftgrenze_zeile(b) for b in schlimmste_je_grenze(nachweis.grenzbefunde)
+    )
     for s in nachweis.schiefstellungen:
         abschnitt.zeilen.append(
             Zeile(

@@ -86,6 +86,7 @@ from voxwerk.optimize.nachrechnung import (
     empfehle_bei_verformung,
     empfehle_reduktion,
     ganze_prozent,
+    grenzanteil_vollstaendig_gefuellt,
     nachgiebigkeit_vollstaendig_gefuellt,
     pruefe_verformungsziel,
     pruefe_vollen_entwurfsraum,
@@ -145,7 +146,7 @@ from voxwerk.report import (
     schreibe_export_info,
     schreibe_stl,
 )
-from voxwerk.report.bericht import laenge_text
+from voxwerk.report.bericht import grenzwert_text
 from voxwerk.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
 from voxwerk.strength.knickbild import schreibe_knickformen
 from voxwerk.strength.netzspannung import schreibe_netzspannung
@@ -183,6 +184,7 @@ from voxwerk.validation.am_netz import (
 )
 from voxwerk.validation.bohrungen import groesste as groesste_schiefstellung
 from voxwerk.validation.ftetwild import ftetwild_benutzbar
+from voxwerk.validation.kraftgrenzen import VERDREHUNG, schlimmste_je_grenze
 
 CHECKPOINT_NPZ = "checkpoint.npz"
 ENTWURF_NPZ = "entwurf.npz"
@@ -355,13 +357,17 @@ def _aufgaben_hash(pfad: Path, *, ohne_ziel: bool = False) -> str:
     import hashlib
     import json
 
-    from voxwerk.config.lesen import ohne_starre_verbindung
+    from voxwerk.config.lesen import FELDER_BEWEGUNGSGRENZE, ohne_felder
 
     daten = lies_yaml(pfad)
     if ohne_ziel:
         daten.pop("ziel", None)
+        # Die Grenzen je Kraft gehören zum Ziel; sie stehen nur bei der Kraft.
+        for name in ("kraefte", "punktmassen"):
+            if name in daten:
+                daten[name] = ohne_felder(daten[name], *FELDER_BEWEGUNGSGRENZE)
     if "punktmassen" in daten:
-        daten["punktmassen"] = ohne_starre_verbindung(daten["punktmassen"])
+        daten["punktmassen"] = ohne_felder(daten["punktmassen"], "verbindet_starr")
     experte = daten.get("experte")
     if isinstance(experte, dict):
         daten["experte"] = {n: w for n, w in experte.items() if n not in NUR_NACHBEARBEITUNG}
@@ -836,6 +842,7 @@ def _schreibe_kurzbericht(
         ),
         verformungsgrenze_mm=aufgabe.ziel.verformung_mm,
         verformung_an_lasten=nachweis.verformung_an_lasten if am_netz else None,
+        grenzbefunde=schlimmste_je_grenze(nachweis.grenzbefunde if am_netz else ()),
         lagerkraft=max(
             nachweis.lagerkraefte if am_netz else (), key=lambda k: k.betrag_N, default=None
         ),
@@ -1448,6 +1455,7 @@ def _gesamturteil(
     mindestdicke_aktiv: bool = True,
     isotrop: bool = False,
     verformungsgrenze_mm: float | None = None,
+    begrenzt_verformung: bool = False,
 ) -> Gesamturteil:
     """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
 
@@ -1583,30 +1591,32 @@ def _gesamturteil(
 
     if not kein_nachweis and nachweis.gelaufen and nachweis.knicken is not None:
         schritte.append(_knickschritt(nachweis.knicken))
-    if verformungsgrenze_mm is not None:
+    if begrenzt_verformung:
         schritte.append(_verformungsschritt(nachweis, verformungsgrenze_mm))
     return Gesamturteil(schritte=tuple(schritte))
 
 
-def _verformungsschritt(nachweis, grenze_mm: float) -> Schritt:
-    """Die Verformungsgrenze im Urteil: Es zählt das fertige Netz, nicht der Lauf."""
-    v = nachweis.verformung_an_lasten if nachweis.gelaufen else None
-    if v is None:
+def _verformungsschritt(nachweis, grenze_mm: float | None) -> Schritt:
+    """Die Verformungsgrenze und die Grenzen je Kraft im Urteil: Es zählt das fertige Netz, nicht
+    der Lauf. Genannt wird die am weitesten überschrittene; alle stehen im Bericht."""
+    b = nachweis.engste_grenze(grenze_mm) if nachweis.gelaufen else None
+    if b is None:
         return Schritt(
             "verformung",
             NICHT_AUSFUEHRBAR,
             grund="Die Verformungsgrenze lässt sich nur mit dem Nachweis am fertigen Netz prüfen.",
         )
-    if v.an_lasten_mm <= grenze_mm:
+    if b.eingehalten:
         return Schritt("verformung", BESTANDEN)
-    return Schritt(
-        "verformung",
-        BEANSTANDET,
-        grund=(
-            f"{laenge_text(v.an_lasten_mm)} im Lastfall {v.lastfall}, erlaubt sind "
-            f"{laenge_text(grenze_mm)}"
-        ),
-    )
+    erreicht, grenze = grenzwert_text(b, b.erreicht), grenzwert_text(b, b.grenze)
+    zahlen = f"{erreicht} im Lastfall {b.lastfall}, erlaubt sind {grenze}"
+    if not b.kraft:
+        grund = zahlen
+    elif b.art == VERDREHUNG:
+        grund = f"'{b.kraft}' verdreht sich um {zahlen}"
+    else:
+        grund = f"'{b.kraft}' verschiebt sich um {zahlen}"
+    return Schritt("verformung", BEANSTANDET, grund=grund)
 
 
 def _messwerte(aufgabe, festigkeit, nachweis, netzbefund) -> dict[str, float | int]:
@@ -1623,6 +1633,9 @@ def _messwerte(aufgabe, festigkeit, nachweis, netzbefund) -> dict[str, float | i
             werte["verformung_mm"] = float(nachweis.verformung_an_lasten.an_lasten_mm)
             if aufgabe.ziel.verformung_mm is not None:
                 werte["verformung_grenze_mm"] = float(aufgabe.ziel.verformung_mm)
+        engste = nachweis.engste_grenze(aufgabe.ziel.verformung_mm)
+        if engste is not None:
+            werte["grenzausnutzung"] = float(engste.anteil)
         fall = None if nachweis.knicken is None else nachweis.knicken.kleinster
         if fall is not None and fall.faktor is not None:
             werte["knickfaktor"] = float(fall.faktor)
@@ -1879,6 +1892,17 @@ def rechne_projekt(
         melde(f"  Verformung:     höchstens {aufgabe.ziel.verformung_mm:g} mm an den Lastflächen")
         if aufgabe.ziel.verformung_im_lauf_mm is not None:
             melde(f"                  im Lauf {aufgabe.ziel.verformung_im_lauf_mm:.3g} mm")
+    for g in aufgabe.kraftgrenzen:
+        if g.verschiebung_mm is not None:
+            melde(
+                f"  Grenze:         '{g.name}' verschiebt sich höchstens {g.verschiebung_mm:g} mm"
+            )
+        if g.verdrehung_grad is not None:
+            melde(
+                f"  Grenze:         '{g.name}' verdreht sich höchstens {g.verdrehung_grad:g} Grad"
+            )
+    if aufgabe.kraftgrenzen and aufgabe.ziel.strenge < 1.0:
+        melde(f"                  im Lauf alle Grenzen mal {aufgabe.ziel.strenge:.3g}")
     verformungshinweis = pruefe_verformungsziel(aufgabe) if quelle is None else ""
     if verformungshinweis:
         melde(f"  ACHTUNG: {verformungshinweis}")
@@ -2023,7 +2047,7 @@ def rechne_projekt(
         # nicht zu einem Lauf mit ihr; der beginnt sie dann neu.
         if fortsetzung is None or fortsetzung.normierungen is None:
             return None
-        zahl = n_faelle * (mit_festigkeit + (aufgabe.ziel.verformung_mm is not None))
+        zahl = n_faelle * (mit_festigkeit + aufgabe.begrenzt_verformung)
         return fortsetzung.normierungen if len(fortsetzung.normierungen) == zahl else None
 
     def _laufe(mit_festigkeit: bool):
@@ -2562,17 +2586,28 @@ def rechne_projekt(
     # **Die Verformungsgrenze gilt am fertigen Netz** (Nutzer, 23.12.2026). Reicht es nicht, steht
     # eine Empfehlung im Status; neu gerechnet wird nur auf Wunsch.
     verformungsempfehlung = None
-    an_lasten = nachweis.verformung_an_lasten if nachweis.gelaufen else None
+    engste = nachweis.engste_grenze(aufgabe.ziel.verformung_mm) if nachweis.gelaufen else None
     # Beim neu Fertigstellen kann der Entwurf ohne diese Grenze entstanden sein; dann sagt er
     # nichts darüber, was ein Lauf mit ihr erreicht.
-    if an_lasten is not None and fertigstellen_aus is None:
+    if engste is not None and fertigstellen_aus is None:
+        im_lauf = zulaessig.verformung_mm or 0.0
+        if zulaessig.grenzausnutzung is not None:  # Grenzen je Kraft: der Anteil sagt es
+            im_lauf = zulaessig.grenzausnutzung * aufgabe.ziel.strenge * engste.grenze
         verformungsempfehlung = empfehle_bei_verformung(
             aufgabe,
-            an_lasten.an_lasten_mm,
-            zulaessig.verformung_mm or 0.0,
+            engste.erreicht,
+            im_lauf,
             zulaessig.verformung_eingehalten is not False,
+            grenze=engste.grenze,
+            kraft=engste.kraft,
+            einheit=engste.einheit,
         )
         if verformungsempfehlung is not None:
+            if verformungsempfehlung.strenge < 1.0:
+                voll = grenzanteil_vollstaendig_gefuellt(
+                    aufgabe, aufgabe.kraftgrenzen, aufgabe.ziel.verformung_mm
+                )
+                verformungsempfehlung = verformungsempfehlung.nicht_unter(voll)
             melde(f"\n{verformungsempfehlung.text()}")
             warnungen.append(verformungsempfehlung.text())
 
@@ -2591,6 +2626,7 @@ def rechne_projekt(
         mindestdicke_aktiv=aufgabe.drucker.mindestdicke_aktiv,
         isotrop=aufgabe.drucker.isotrop,
         verformungsgrenze_mm=aufgabe.ziel.verformung_mm,
+        begrenzt_verformung=aufgabe.begrenzt_verformung,
     )
 
     bericht = baue_bericht(

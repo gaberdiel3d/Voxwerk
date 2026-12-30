@@ -163,6 +163,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
                     "auswahl": _auswahlen(k),
                     # Nur wenn gesetzt: Sonst bleibt die Datei für ältere Programme lesbar.
                     **({"verbindet_starr": True} if k.verbindet_starr else {}),
+                    **_bewegungsgrenzen(k),
                 }
             )
             continue
@@ -186,6 +187,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             eintrag["verteilung"] = k.verteilung
         if k.gegenanteil is not None:
             eintrag["gegenanteil"] = float(k.gegenanteil)
+        eintrag.update(_bewegungsgrenzen(k))
         kraefte.append(eintrag)
 
     ergebnis = {
@@ -198,7 +200,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             # Nur wenn gesetzt: Ohne Grenze bleibt die Datei wie vorher.
             **{
                 feld: float(wert)
-                for feld in ("verformung_mm", "verformung_im_lauf_mm")
+                for feld in ("verformung_mm", "verformung_im_lauf_mm", "grenzen_im_lauf")
                 if (wert := getattr(konfiguration.ziel, feld)) is not None
             },
         },
@@ -252,6 +254,17 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             "drehzahl_U_min": float(fl.drehzahl_U_min),
         }
     return ergebnis
+
+
+def _bewegungsgrenzen(k) -> dict[str, Any]:
+    """Die eigenen Grenzen einer Kraft; ohne sie bleibt die Datei wie vorher."""
+    aus: dict[str, Any] = {}
+    if k.verschiebung_mm is not None:
+        aus["verschiebung_mm"] = float(k.verschiebung_mm)
+        aus["verschiebung_richtung"] = k.verschiebung_richtung
+    if k.verdrehung_grad is not None:
+        aus["verdrehung_grad"] = float(k.verdrehung_grad)
+    return aus
 
 
 def _beschleunigung(b) -> dict[str, Any]:

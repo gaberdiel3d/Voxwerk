@@ -49,8 +49,10 @@ from voxwerk.config.lesen import (
     SchwerkraftAngabe,
     SymmetrieAngabe,
     auswahlen_von,
+    pruefe_verschiebungsrichtung,
 )
 from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
+from voxwerk.report.bericht import RICHTUNGSTEXT
 from voxwerk.ui.zahlen import zahl as _zahl
 
 ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
@@ -211,6 +213,19 @@ def beschreibe_kraft(kraft: KraftAngabe | LagerAngabe | FederAngabe) -> str:
     return f"{len(kraft.auswahlen)} Auswahlen, verteilt nach Fläche: " + "; ".join(
         beschreibe_auswahl(a) for a in kraft.auswahlen
     )
+
+
+def grenztexte(kraft: KraftAngabe) -> list[str]:
+    """Die eigenen Grenzen einer Kraft, je eine Zeile."""
+    texte = []
+    if kraft.verschiebung_mm is not None:
+        texte.append(
+            f"höchstens {_zahl(kraft.verschiebung_mm, 3)} mm verschieben, "
+            f"{RICHTUNGSTEXT[kraft.verschiebung_richtung]}"
+        )
+    if kraft.verdrehung_grad is not None:
+        texte.append(f"höchstens {_zahl(kraft.verdrehung_grad, 2)}° verdrehen")
+    return texte
 
 
 def offset_von(angabe) -> float | None:
@@ -671,6 +686,12 @@ def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
             "und macht den Festigkeitsnachweis wertlos -- lösche die Zeile, wenn sie "
             "nicht mehr gebraucht wird."
         )
+    pruefe_verschiebungsrichtung(
+        zeile.quelle.verschiebung_richtung,
+        zeile.quelle.verschiebung_mm,
+        bool(np.any(kraft)) or druck is not None,
+        f"Die Last '{name}'",
+    )
     return replace(
         zeile.quelle,
         name=name,

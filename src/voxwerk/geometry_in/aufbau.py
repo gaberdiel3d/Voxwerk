@@ -35,8 +35,10 @@ from voxwerk.config.lesen import (
     beschleunigungen_je_lastfall,
     fliehkraftfaelle,
     gegenlastfaelle,
+    hat_kraftgrenzen,
     wirkende_kraefte,
 )
+from voxwerk.core.bewegung import RICHTUNG_ALLE, RICHTUNG_KRAFT, Kraftgrenze, drehanteile
 from voxwerk.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from voxwerk.fem.lasten import (
     druck_resultierende,
@@ -834,6 +836,53 @@ def lade_vorschau(
     return Vorschau(geometrie=geometrie, system=system, bettflaeche=flaeche)
 
 
+def _kraftgrenzen_aus(
+    konfiguration,
+    system: Druckkoordinatensystem,
+    gitter: Gitter,
+    knoten_je_kraft: dict[str, np.ndarray],
+    kraftrichtungen: dict[str, dict[int, np.ndarray]],
+    nummern: list[int],
+) -> tuple[Kraftgrenze, ...]:
+    """Die Grenzen je Kraft; leer, wenn keine Kraft oder Punktmasse eine eigene hat.
+
+    Hat eine eine, stehen alle darin: Für die Flächen der übrigen gilt die gemeinsame Grenze.
+    Eine Punktmasse, die in keinem Lastfall eine Kraft hat, wirkt nirgends und fehlt.
+    """
+    if not hat_kraftgrenzen(konfiguration):
+        return ()
+    angaben = [k for k in konfiguration.kraefte if k.name in knoten_je_kraft]
+    orte = gitter.knotenkoordinaten()
+    grenzen = []
+    for k in angaben:
+        richtungen = None
+        richtung = RICHTUNG_ALLE if k.verschiebung_mm is None else k.verschiebung_richtung
+        if richtung == RICHTUNG_KRAFT:
+            richtungen = kraftrichtungen.get(k.name, {})
+        elif richtung != RICHTUNG_ALLE:
+            achse = system.richtung_hin(np.eye(3)["xyz".index(richtung)])
+            richtungen = dict.fromkeys(nummern, achse)
+        knoten = knoten_je_kraft[k.name]
+        if k.verdrehung_grad is not None:
+            try:
+                drehanteile(orte[knoten], np.ones(knoten.size))
+            except ValueError as fehler:
+                raise ValueError(f"Kraft '{k.name}', Grenze für die Verdrehung: {fehler}") from None
+        grenzen.append(
+            Kraftgrenze(
+                name=k.name,
+                knoten=knoten,
+                orte_mm=orte[knoten],
+                gewichte=np.ones(knoten.size),
+                verschiebung_mm=k.verschiebung_mm,
+                richtungen=richtungen,
+                richtung=richtung,
+                verdrehung_grad=k.verdrehung_grad,
+            )
+        )
+    return tuple(grenzen)
+
+
 def baue_aufgabe(
     konfiguration: Konfiguration,
     bettflaeche: str | None = None,
@@ -983,6 +1032,8 @@ def baue_aufgabe(
 
     # --- Lasten ----------------------------------------------------------- #
     je_lastfall: dict[int, np.ndarray] = {}
+    lastknoten_je_kraft: dict[str, np.ndarray] = {}
+    kraftrichtungen: dict[str, dict[int, np.ndarray]] = {}
     for angabe in wirkende_kraefte(konfiguration):
         # Eine Kraft auf mehrere Auswahlen gilt fuer deren Vereinigung: Jeder Knoten zaehlt einmal
         # und traegt gleich viel (statisch nach Flaeche), Kraft und Moment der Gesamtheit stimmen.
@@ -1023,6 +1074,11 @@ def baue_aufgabe(
             )
         except ValueError as fehler:
             raise ValueError(f"Kraft '{angabe.name}': {fehler}") from fehler
+
+        lastknoten_je_kraft[angabe.name] = knoten
+        betrag = float(np.linalg.norm(kraft_druck))
+        if betrag > 0.0:
+            kraftrichtungen.setdefault(angabe.name, {})[angabe.lastfall] = kraft_druck / betrag
 
         kraefte, hinweis = _ohne_lagerlast(
             knoten, kraefte, gesperrte_dofs, angabe.name, mit_moment=bool(np.any(moment))
@@ -1135,6 +1191,9 @@ def baue_aufgabe(
         feder_dofs=feder_dofs,
         feder_N_mm=feder_k,
         symmetrie=symmetrie,
+        kraftgrenzen=_kraftgrenzen_aus(
+            konfiguration, system, gitter, lastknoten_je_kraft, kraftrichtungen, sorted(je_lastfall)
+        ),
     )
     return Aufbau(
         aufgabe=aufgabe,

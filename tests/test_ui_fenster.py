@@ -253,7 +253,7 @@ class TestMarkierungenKommenInDieKonfiguration:
             fund=ebenenfund_bei((0.0, 0.0, 10.0), (0.0, 0.0, 1.0)),
         )
         fenster._neue.append(
-            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])), 1, None)
+            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])), 1, None, {})
         )
 
         kraft = fenster.aktuelle_konfiguration().kraefte[-1]
@@ -296,6 +296,7 @@ class TestMarkierungenKommenInDieKonfiguration:
                 (80.0, np.array([0.0, 1.0, 0.0])),
                 1,
                 None,
+                {},
             )
         )
         (tmp_path / "materials").mkdir()
@@ -1012,6 +1013,9 @@ def _dialog_antwortet(
 
         def gegenanteil(self):
             return None
+
+        def grenzen(self):
+            return {}
 
         def richtungen(self):
             return ("x", "y", "z")
@@ -1945,6 +1949,7 @@ class TestNeuAusDreiDModell:
                 (50.0, np.array([0.0, 0.0, -1.0])),
                 1,
                 None,
+                {},
             )
         )
         fenster._zeige_markierungen()
@@ -2344,6 +2349,7 @@ class TestNeuAusDreiDModell:
                 (50.0, np.array([0.0, 0.0, -1.0])),
                 1,
                 None,
+                {},
             ),
         ]
 

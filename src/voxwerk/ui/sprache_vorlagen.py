@@ -5020,18 +5020,19 @@ VORLAGEN: dict[str, str] = {
     ),
     (
         "{0} In der Optimierung war die Grenze eingehalten, das fertige Bauteil ist "
-        "nachgiebiger. Ein weiterer Lauf rechnet deshalb strenger, mit {1} mm."
+        "nachgiebiger. Ein weiterer Lauf rechnet deshalb strenger (mit {1})."
     ): (
-        "{0} The limit was met in the optimization, but the finished part is more "
-        "flexible. Another run therefore uses a stricter limit of {1} mm."
+        "{0} The limit was met in the optimization, but the finished part is more flexible. "
+        "Another run therefore uses a stricter limit ({1})."
     ),
     (
         "{0} Mit so wenig Material war die Grenze nicht zu erreichen. Empfohlen sind {1} % "
-        "Gewichtsreduktion, das ist eine Schätzung. Ein weiterer Lauf rechnet mit {2} mm."
+        "Gewichtsreduktion, das ist eine Schätzung. Ein weiterer Lauf rechnet mit der Grenze {2}."
     ): (
         "{0} The limit could not be reached with so little material. A weight reduction of {1} % "
-        "is recommended; this is an estimate. Another run uses a limit of {2} mm."
+        "is recommended; this is an estimate. Another run uses the limit {2}."
     ),
+    "{0} Grad": "{0} degrees",
     "{0} im Lastfall {1}, erlaubt sind {2}": "{0} in load case {1}, {2} allowed",
     "Grenze {0}: {1}": "Limit {0}: {1}",
     "{0}; im Lastfall {1}, {2}": "{0}; in load case {1}, {2}",
@@ -5096,5 +5097,76 @@ VORLAGEN: dict[str, str] = {
     "Ausgenutzt: Festigkeit {0} %, Verformung {1} %.": "Used: strength {0} %, deformation {1} %.",
     "Ausgenutzt: Festigkeit {0} %, Verformung {1} %, Knicken {2} %.": (
         "Used: strength {0} %, deformation {1} %, buckling {2} %."
+    ),
+    (
+        "{0} nennt 'verschiebung_richtung' ohne 'verschiebung_mm'. Die Richtung gehört zu "
+        "einer Grenze für die Verschiebung."
+    ): (
+        "{0} gives 'verschiebung_richtung' without 'verschiebung_mm'. The direction "
+        "belongs to a limit for the displacement."
+    ),
+    "{0}: Das Feld 'verschiebung_richtung' muss eines von {1} sein, angegeben ist {2}.": (
+        "{0}: the field 'verschiebung_richtung' must be one of {1}; given is {2}."
+    ),
+    (
+        "{0}: Die Verschiebung soll in Kraftrichtung zählen, die Last ist aber ein reines "
+        "Moment und hat keine. Wähle alle Richtungen oder eine Achse."
+    ): (
+        "{0}: the displacement is to be counted along the force, but the load is a pure "
+        "moment and has no direction. Choose all directions or an axis."
+    ),
+    "Kraft '{0}': Die Richtung '{1}' der Verschiebungsgrenze passt nicht zu ihren Vektoren.": (
+        "Force '{0}': the direction '{1}' of the displacement limit does not match its vectors."
+    ),
+    "Unbekannte Richtung '{0}' für die Verschiebung.": (
+        "Unknown direction '{0}' for the displacement."
+    ),
+    "{0}: Die Grenze muss eine positive Zahl in {1} sein, angegeben ist {2}.": (
+        "{0}: the limit must be a positive number in {1}; given is {2}."
+    ),
+    (
+        "Der Faktor auf die Grenzen für den Lauf ('grenzen_im_lauf') muss größer als 0 und "
+        "höchstens 1 sein, angegeben ist {0}."
+    ): (
+        "The factor on the limits for the run ('grenzen_im_lauf') must be greater than 0 "
+        "and at most 1; given is {0}."
+    ),
+    "Kraft '{0}', Grenze für die Verdrehung: {1}": "Force '{0}', rotation limit: {1}",
+    "'{0}' verdreht sich am fertigen Bauteil um {1} Grad, erlaubt sind {2} Grad.": (
+        "'{0}' rotates by {1} degrees on the finished part; {2} degrees are allowed."
+    ),
+    "'{0}' verschiebt sich am fertigen Bauteil um {1} mm, erlaubt sind {2} mm.": (
+        "'{0}' moves by {1} mm on the finished part; {2} mm are allowed."
+    ),
+    "Schon am voll gefüllten Bauteil verdreht sich '{0}' um {1} Grad, erlaubt sind {2} Grad.": (
+        "Even on the completely filled part, '{0}' rotates by {1} degrees; {2} degrees are allowed."
+    ),
+    "Schon am voll gefüllten Bauteil verschiebt sich '{0}' um {1} mm, erlaubt sind {2} mm.": (
+        "Even on the completely filled part, '{0}' moves by {1} mm; {2} mm are allowed."
+    ),
+    "Grenzen an den Kräften im Lauf zu {0} % ausgenutzt": (
+        "limits at the forces used to {0} % in the run"
+    ),
+    "                  im Lauf alle Grenzen mal {0}": (
+        "                  in the run all limits times {0}"
+    ),
+    "  Grenze:         '{0}' verdreht sich höchstens {1} Grad": (
+        "  Limit:          '{0}' rotates by at most {1} degrees"
+    ),
+    "  Grenze:         '{0}' verschiebt sich höchstens {1} mm": (
+        "  Limit:          '{0}' moves by at most {1} mm"
+    ),
+    "'{0}' verdreht sich um {1}": "'{0}' rotates by {1}",
+    "'{0}' verschiebt sich um {1}": "'{0}' moves by {1}",
+    "Grenze {0}: {1}; im Lastfall {2}": "Limit {0}: {1}; in load case {2}",
+    "Verdrehung von '{0}'": "Rotation of '{0}'",
+    "Verschiebung von '{0}'": "Displacement of '{0}'",
+    "höchstens {0} mm verschieben, {1}": "move by at most {0} mm, {1}",
+    "höchstens {0}° verdrehen": "rotate by at most {0}°",
+    "  Lastfall {0}: '{1}' verdreht sich um {2} Grad, erlaubt sind {3} Grad.": (
+        "  Load case {0}: '{1}' rotates by {2} degrees; {3} degrees are allowed."
+    ),
+    "  Lastfall {0}: '{1}' verschiebt sich um {2} mm, erlaubt sind {3} mm.": (
+        "  Load case {0}: '{1}' moves by {2} mm; {3} mm are allowed."
     ),
 }

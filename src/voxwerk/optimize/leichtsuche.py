@@ -67,8 +67,9 @@ class Rundenbefund:
     Prüfung, die nicht lief."""
 
     ordner: Path | None = None
-    im_lauf_mm: float | None = None
-    """Die strengere Verformungsgrenze, mit der ein weiterer Lauf rechnen soll."""
+    strenge: float | None = None
+    """Der Faktor auf alle Grenzen, mit dem ein weiterer Lauf rechnen soll
+    (`nachrechnung.Verformungsempfehlung.strenge`)."""
 
     zu_duenn: bool = False
     """Ob das fertige Netz viel weicher ist als der Lauf, weil Streben zu dünn sind. Ab so einem
@@ -97,7 +98,7 @@ class Runde:
     weiter_ab: Path | None
     """Der Ordner der leichteren Runde, ab der gerechnet wird; None: frisch."""
 
-    im_lauf_mm: float | None = None
+    strenge: float | None = None
 
 
 @dataclass(frozen=True)
@@ -266,7 +267,7 @@ def naechste_runde(befunde: Sequence[Rundenbefund], voll: Mapping[str, float]) -
         if b.reduktion > reduktion and not (b.maengel or b.zu_duenn) and b.ordner is not None
     ]
     quelle = min(quellen, key=lambda b: b.reduktion, default=None)
-    strengere = [b.im_lauf_mm for b in befunde if b.im_lauf_mm is not None]
+    strengere = [b.strenge for b in befunde if b.strenge is not None]
     return Runde(
         reduktion,
         None if quelle is None else quelle.ordner,

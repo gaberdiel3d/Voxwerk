@@ -46,6 +46,7 @@ def _status(ordner: Path, *, verformung=0.3, auslastung=0.4, koerper=1, schritte
             "auslastung_netz": auslastung,
             "verformung_mm": verformung,
             "verformung_grenze_mm": GRENZE,
+            "grenzausnutzung": verformung / GRENZE,
         },
     }
     (ordner / STATUS_JSON).write_text(json.dumps(daten), encoding="utf-8")
@@ -130,7 +131,7 @@ def test_die_strengere_grenze_und_zu_duenne_streben(tmp_path, im_lauf, zu_duenn)
     daten["verformungsempfehlung"] = empfehlung.als_json()
     (tmp_path / STATUS_JSON).write_text(json.dumps(daten), encoding="utf-8")
     befund = leichtsuche.lies_befund(tmp_path, 70)
-    assert befund.im_lauf_mm == im_lauf and befund.zu_duenn == zu_duenn
+    assert befund.strenge == im_lauf / GRENZE and befund.zu_duenn == zu_duenn
 
 
 def test_mindestdicke_steuert_die_suche_nicht(tmp_path):

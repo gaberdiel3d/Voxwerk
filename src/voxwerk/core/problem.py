@@ -25,6 +25,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from voxwerk.core.bewegung import Kraftgrenze
 from voxwerk.material import Werkstoffprofil
 
 # Grenzen fuer die Gewichtsreduktion, wie im Konzept festgelegt
@@ -711,6 +712,15 @@ def pruefe_verformungsgrenze(grenze_mm: float | None, im_lauf_mm: float | None) 
         )
 
 
+def pruefe_grenzen_im_lauf(faktor: float | None) -> None:
+    """Raises: ValueError, wenn der Faktor gesetzt und nicht größer als 0 und höchstens 1 ist."""
+    if faktor is not None and not 0.0 < faktor <= 1.0:
+        raise ValueError(
+            "Der Faktor auf die Grenzen für den Lauf ('grenzen_im_lauf') muss größer als 0 und "
+            f"höchstens 1 sein, angegeben ist {faktor}."
+        )
+
+
 @dataclass(frozen=True)
 class Zielvorgabe:
     """Die Gewichtsreduktion, bezogen auf den Entwurfsraum ohne geschuetzte Bereiche.
@@ -727,9 +737,13 @@ class Zielvorgabe:
     verformung_im_lauf_mm: float | None = None
     """Die strengere Grenze, mit der der Lauf rechnet, wenn das fertige Netz beim vorigen Lauf
     nachgiebiger war als das Voxelmodell; None: dieselbe wie `verformung_mm`."""
+    grenzen_im_lauf: float | None = None
+    """Dasselbe für Grenzen je Kraft (`Aufgabe.kraftgrenzen`): Alle Grenzen des Laufs mal dieser
+    Zahl (höchstens 1); None: wie `verformung_im_lauf_mm` zu `verformung_mm`, sonst 1."""
 
     def __post_init__(self) -> None:
         pruefe_verformungsgrenze(self.verformung_mm, self.verformung_im_lauf_mm)
+        pruefe_grenzen_im_lauf(self.grenzen_im_lauf)
         wert = self.gewichtsreduktion_prozent
         if not math.isfinite(wert):
             raise ValueError(f"Die Gewichtsreduktion ist keine Zahl, angegeben ist {wert}.")
@@ -755,6 +769,15 @@ class Zielvorgabe:
         """Womit die Optimierung rechnet: die strengere Grenze, sonst die des Nutzers."""
         return self.verformung_im_lauf_mm or self.verformung_mm
 
+    @property
+    def strenge(self) -> float:
+        """Der Faktor auf alle Grenzen, mit denen der Lauf rechnet (1: die des Nutzers)."""
+        if self.grenzen_im_lauf is not None:
+            return self.grenzen_im_lauf
+        if self.verformung_im_lauf_mm is not None and self.verformung_mm is not None:
+            return self.verformung_im_lauf_mm / self.verformung_mm
+        return 1.0
+
     @classmethod
     def aus_masse(
         cls,
@@ -763,6 +786,7 @@ class Zielvorgabe:
         herkunft: Literal["gramm", "kilogramm"],
         verformung_mm: float | None = None,
         verformung_im_lauf_mm: float | None = None,
+        grenzen_im_lauf: float | None = None,
     ) -> Zielvorgabe:
         """Rechnet eine absolute Massenangabe in Prozent um.
 
@@ -783,6 +807,7 @@ class Zielvorgabe:
             herkunft=herkunft,
             verformung_mm=verformung_mm,
             verformung_im_lauf_mm=verformung_im_lauf_mm,
+            grenzen_im_lauf=grenzen_im_lauf,
         )
 
 
@@ -832,6 +857,14 @@ class Aufgabe:
     """Je Knoten von `schraeg_knoten` die radiale Richtung nach außen, wo der Bolzen radial nur
     auf Druck hält (Weg B, `fem/kontakt.py`), sonst eine Nullzeile. Pflicht, sobald es
     Bolzenknoten gibt."""
+    kraftgrenzen: tuple[Kraftgrenze, ...] = field(default=())
+    """Alle Kräfte und Punktmassen, sobald eine davon eine eigene Grenze für Verschiebung oder
+    Verdrehung hat (Konzept, „Grenzen je Kraft“); sonst leer."""
+
+    @property
+    def begrenzt_verformung(self) -> bool:
+        """Ob die Optimierung eine Bedingung für Verschiebung oder Verdrehung hat."""
+        return self.ziel.verformung_mm is not None or bool(self.kraftgrenzen)
 
     def __post_init__(self) -> None:
         if self.zonen.nel != self.gitter.nel:

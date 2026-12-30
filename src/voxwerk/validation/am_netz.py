@@ -48,6 +48,7 @@ import numpy as np
 if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     from skfem import Basis
 
+from voxwerk.core.bewegung import gemeinsame_punkte
 from voxwerk.strength.auswertung import NACHBARLAGEN
 from voxwerk.validation.bohrungen import (
     Schiefstellung,
@@ -55,6 +56,13 @@ from voxwerk.validation.bohrungen import (
     schiefstellung_von,
 )
 from voxwerk.validation.knicken import Knickbefund, Knickfall
+from voxwerk.validation.kraftgrenzen import (
+    VERSCHIEBUNG,
+    Grenzbefund,
+    engste,
+    kraftgrenzen_am_netz,
+    pruefe_kraftgrenzen,
+)
 from voxwerk.validation.lagerkraefte import (
     SUMME_STIMMT_NICHT,
     Lagerkraft,
@@ -392,6 +400,8 @@ class Netznachweis:
     """Ob sich zwei Lagerstellen berühren; die Aufteilung zwischen ihnen ist dann willkürlich."""
     schiefstellungen: tuple[Schiefstellung, ...] = ()
     """Je Lastfall und belasteter Bohrung (`validation/bohrungen.py`)."""
+    grenzbefunde: tuple[Grenzbefund, ...] = ()
+    """Je Lastfall und Grenze einer Kraft (`validation/kraftgrenzen.py`)."""
     resonanz: Resonanzbefund | None = None
     """Die Resonanzfrequenzen (`validation/resonanz.py`); None: nicht verlangt."""
     knicken: Knickbefund | None = None
@@ -453,6 +463,19 @@ class Netznachweis:
             key=lambda v: v.an_lasten_mm or 0.0,
             default=None,
         )
+
+    def engste_grenze(self, gemeinsam_mm: float | None) -> Grenzbefund | None:
+        """Die am weitesten ausgenutzte Grenze für Verschiebung oder Verdrehung; None ohne Grenze.
+
+        `gemeinsam_mm`: die Verformungsgrenze für Kräfte ohne eigene; ihr Befund nennt keine Kraft.
+        """
+        befunde = list(self.grenzbefunde)
+        v = self.verformung_an_lasten
+        if gemeinsam_mm is not None and v is not None and v.an_lasten_mm is not None:
+            befunde.append(
+                Grenzbefund("", v.lastfall, VERSCHIEBUNG, "alle", v.an_lasten_mm, gemeinsam_mm)
+            )
+        return engste(befunde)
 
 
 def lastfacetten(
@@ -1439,21 +1462,30 @@ def nachweis_am_netz(
         bolzen = bolzen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM, gesperrt)
         stellen, geteilt = lagerstellen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         lastbohrungen = lastbohrungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
-        lastknoten = (
-            None
-            if aufgabe.ziel.verformung_mm is None
-            else lastknoten_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        punkte = doflagen(basis)[::3]
+        grenzen = kraftgrenzen_am_netz(
+            aufgabe.kraftgrenzen, konfiguration, system, basis, punkte, RAND_TOLERANZ_MM
         )
+        lastknoten = None
+        if aufgabe.ziel.verformung_mm is not None:
+            # Mit eigenen Grenzen gilt die gemeinsame nur für die Flächen der übrigen Kräfte.
+            lastknoten = (
+                gemeinsame_punkte(grenzen)
+                if grenzen
+                else lastknoten_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+            )
+            if lastknoten.size == 0:
+                lastknoten = None
     except ValueError as fehler:
         return Netznachweis(grund=str(fehler))
 
     c = steifigkeit(aufgabe.material.steifigkeit)
     namen = {n: lastfallname(konfiguration, n) for n in lasten}
     je_lastfall: list[tuple[str, float]] = []
-    punkte = doflagen(basis)[::3]
     an_lagern = reaktionspunkte(stellen)
     verformungen: list[Verformung] = []
     schiefstellungen: list[Schiefstellung] = []
+    grenzbefunde: list[Grenzbefund] = []
     lagerkraefte: list[Lagerkraft] = []
     lagerkraft_hinweis = ""
 
@@ -1566,6 +1598,10 @@ def nachweis_am_netz(
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {namen[nummer]}: Auslastung {dieser:.4f} am Netz")
             sag(f"  Lastfall {namen[nummer]}: Verformung {verformungen[-1].groesste_mm:.3g} mm")
+            befunde = pruefe_kraftgrenzen(grenzen, nummer, namen[nummer], ergebnis.verschiebung)
+            grenzbefunde += befunde
+            for befund in befunde:
+                sag(befund.meldung())
             for bohrung in lastbohrungen:
                 schief = schiefstellung_von(
                     namen[nummer], bohrung, basis, ergebnis.verschiebung, system
@@ -1639,6 +1675,7 @@ def nachweis_am_netz(
         residuum=residuum,
         verformungen=tuple(verformungen),
         schiefstellungen=tuple(schiefstellungen),
+        grenzbefunde=tuple(grenzbefunde),
         lagerkraefte=() if lagerkraft_hinweis else tuple(lagerkraefte),
         lagerkraft_hinweis=lagerkraft_hinweis,
         lagerkraft_geteilt=geteilt,

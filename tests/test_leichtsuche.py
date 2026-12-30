@@ -76,8 +76,8 @@ def test_ab_einem_zu_duennen_entwurf_wird_nicht_weitergerechnet():
 
 
 def test_die_strengere_grenze_im_lauf_wird_mitgenommen():
-    schritt = naechste_runde([befund(70, verformung=1.3, im_lauf_mm=0.4)], VOLL)
-    assert isinstance(schritt, Runde) and schritt.im_lauf_mm == 0.4
+    schritt = naechste_runde([befund(70, verformung=1.3, strenge=0.4)], VOLL)
+    assert isinstance(schritt, Runde) and schritt.strenge == 0.4
 
 
 def test_schluss_wenn_eingeschachtelt():

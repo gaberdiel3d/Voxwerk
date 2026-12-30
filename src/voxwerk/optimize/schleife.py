@@ -490,6 +490,9 @@ class Ergebnis:
     verformung_mm: tuple[float, ...] | None = None
     """Größte Verschiebung an den Lastflächen je Lastfall am Entwurf, an dem die Bedingung gehalten
     wurde (nach der Umschaltung der erodierte); `None` ohne Verformungsgrenze."""
+    grenzausnutzung: float | None = None
+    """Größter Anteil einer Grenze für Verschiebung oder Verdrehung, mit der der Lauf rechnete, am
+    selben Entwurf; 1 heißt genau an der Grenze. `None` ohne solche Grenze."""
 
     erste_iteration: int = 0
     """Die Nummer der ersten Iteration dieses Laufs (`optimiere(erste_iteration=...)`)."""
@@ -1026,10 +1029,14 @@ class Zulaessigkeit:
     """Größte Verschiebung an den Lastflächen im Lauf; `None` ohne Verformungsgrenze."""
     verformung_grenze_mm: float | None = None
     """Die Grenze, mit der der Lauf gerechnet hat."""
+    grenzausnutzung: float | None = None
+    """Nur mit Grenzen je Kraft: der größte Anteil einer Grenze des Laufs."""
 
     @property
     def verformung_eingehalten(self) -> bool | None:
         """`None` ohne Verformungsgrenze."""
+        if self.grenzausnutzung is not None:
+            return self.grenzausnutzung <= 1.0 + VERFORMUNG_TOLERANZ
         if self.verformung_mm is None or self.verformung_grenze_mm is None:
             return None
         return self.verformung_mm <= (1.0 + VERFORMUNG_TOLERANZ) * self.verformung_grenze_mm
@@ -1074,7 +1081,12 @@ class Zulaessigkeit:
                 f"{ZONENSTUETZE_TOLERANZ:g})"
                 + ("" if self.zonenstuetze_eingehalten else " -- nicht eingehalten")
             )
-        if self.verformung_mm is not None and self.verformung_grenze_mm is not None:
+        if self.grenzausnutzung is not None:
+            teile.append(
+                f"Grenzen an den Kräften im Lauf zu {100 * self.grenzausnutzung:.0f} % ausgenutzt"
+                + ("" if self.verformung_eingehalten else " -- nicht eingehalten")
+            )
+        elif self.verformung_mm is not None and self.verformung_grenze_mm is not None:
             teile.append(
                 f"Verformung im Lauf {self.verformung_mm:.3g} mm (Grenze "
                 f"{self.verformung_grenze_mm:.3g} mm)"
@@ -1091,7 +1103,8 @@ class Zulaessigkeit:
         ist; zwei Warnungen zu derselben Sache sind eine zu viel. Die Verformungsgrenze warnt
         hier nicht: Für sie zählt das fertige Netz, und dort steht sie im Urteil.
         """
-        if replace(self, verformung_mm=None).zulaessig or self.abbruchgrund == "iterationsgrenze":
+        ohne = replace(self, verformung_mm=None, grenzausnutzung=None)
+        if ohne.zulaessig or self.abbruchgrund == "iterationsgrenze":
             return ()
         return (
             "Der Lauf hat als konvergiert abgebrochen, obwohl eine Nebenbedingung "
@@ -1118,6 +1131,11 @@ def zulaessigkeit(lauf: Any) -> Zulaessigkeit:
         zonenstuetze=getattr(lauf.ergebnis, "zonenstuetze", None),
         verformung_mm=max(getattr(lauf.ergebnis, "verformung_mm", None) or (), default=None),
         verformung_grenze_mm=None if aufgabe is None else aufgabe.ziel.verformung_rechenwert_mm,
+        grenzausnutzung=(
+            getattr(lauf.ergebnis, "grenzausnutzung", None)
+            if getattr(aufgabe, "kraftgrenzen", ())
+            else None
+        ),
     )
 
 
@@ -1438,6 +1456,7 @@ def optimiere(
         stuetzgewicht=k.stuetzgewicht if werte.stuetzbedarf is not None else None,
         zonenstuetze=werte.zonenstuetze,
         verformung_mm=_verformung_mm(werte),
+        grenzausnutzung=max((v.ausnutzung for v in werte.verformung), default=None),
         erste_iteration=erste_iteration,
     )
 

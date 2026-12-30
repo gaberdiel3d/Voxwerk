@@ -5,7 +5,7 @@
 Konzept, „Nachweis“, Absatz „Schiefstellung belasteter Bohrungen“ (Nutzer, 28.12.2026: am U-Halter
 lag fast alles Material auf einer Seite, sackt die Last dort ab?).
 
-Der Bewegung der Bohrungswand wird die nächste **starre** Bewegung angepasst (kleinste Quadrate,
+Der Bewegung der Bohrungswand wird die nächste **starre** Bewegung angepasst (`core/bewegung.py`,
 nach Fläche gewichtet). Schiefstellung ist der Teil ihrer Drehung quer zur Achse. Dass die Kraft
 die Bohrung örtlich oval drückt, geht so nicht ein; an einzelnen Knoten abgelesen täte es das.
 
@@ -22,7 +22,9 @@ from typing import Any
 
 import numpy as np
 
+from voxwerk.core.bewegung import drehanteile, drehung
 from voxwerk.geometry_in.auswahl import Zylinder
+from voxwerk.validation.kraftgrenzen import ecken_mit_flaeche
 from voxwerk.validation.lagerkraefte import Dreier, _tupel
 
 SCHIEF_AB_GRAD = 0.5
@@ -83,7 +85,6 @@ def bohrung_aus(basis: Any, auswahl: Zylinder, toleranz_mm: float) -> Bohrung | 
     dreiecke = netz.facets[:, facetten]  # (3, Facetten)
     a, b, c = (netz.p[:, dreiecke[i]].T for i in range(3))
     kreuz = np.cross(b - a, c - a)
-    flaeche = 0.5 * np.linalg.norm(kreuz, axis=1)
     mitten = (a + b + c) / 3.0
     # Nach außen heißt: weg vom Tetraeder, zu dem die Facette gehört.
     innen = netz.p[:, netz.t[:, netz.f2t[0, facetten]]].mean(axis=1).T
@@ -91,8 +92,7 @@ def bohrung_aus(basis: Any, auswahl: Zylinder, toleranz_mm: float) -> Bohrung | 
     # Aus dem Material zeigt die Normale bei einer Bohrung zur Achse, bei einem Zapfen von ihr weg.
     if np.einsum("ij,ij->", kreuz, mitten - np.asarray(auswahl.mittelpunkt_mm)) >= 0.0:
         return None
-    ecken, stelle = np.unique(dreiecke, return_inverse=True)
-    gewichte = np.bincount(stelle.ravel(), weights=np.tile(flaeche / 3.0, 3))
+    ecken, gewichte = ecken_mit_flaeche(netz, facetten)
     return Bohrung(auswahl.name, ecken, gewichte, np.asarray(auswahl.achse, dtype=np.float64))
 
 
@@ -133,15 +133,11 @@ def schiefstellung_von(
     """Die Schiefstellung einer Bohrung bei der Verschiebung `u` (alle Freiheitsgrade)."""
     ort = basis.mesh.p[:, bohrung.ecken].T
     bewegung = np.asarray(u).ravel()[basis.nodal_dofs[:, bohrung.ecken]].T
-    w = bohrung.gewichte / bohrung.gewichte.sum()
     laengs = ort @ bohrung.achse
     unten, oben = float(laengs.min()), float(laengs.max())
-    schwerpunkt = w @ ort
-    r = ort - schwerpunkt
-    # Summe w |v - drehung x r|^2 am kleinsten: Trägheitsmatrix mal Drehung = Drall.
-    traegheit = (w @ np.einsum("ij,ij->i", r, r)) * np.eye(3) - (w[:, None] * r).T @ r
-    drehung = np.linalg.solve(traegheit, w @ np.cross(r, bewegung - w @ bewegung))
-    quer = drehung - (drehung @ bohrung.achse) * bohrung.achse
+    schwerpunkt = bohrung.gewichte @ ort / bohrung.gewichte.sum()
+    omega = drehung(drehanteile(ort, bohrung.gewichte), bewegung)
+    quer = omega - (omega @ bohrung.achse) * bohrung.achse
     mitte = schwerpunkt + (0.5 * (unten + oben) - schwerpunkt @ bohrung.achse) * bohrung.achse
     return Schiefstellung(
         lastfall,

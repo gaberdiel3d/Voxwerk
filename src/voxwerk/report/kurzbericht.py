@@ -33,6 +33,7 @@ from voxwerk.report.bericht import (
     frequenz_text,
     knickfaktor_text,
     knickhinweis,
+    kraftgrenze_zeile,
     laenge_text,
     lagerkraft_text,
     ort_text,
@@ -44,6 +45,7 @@ from voxwerk.report.bericht import (
 if TYPE_CHECKING:
     from voxwerk.validation.bohrungen import Schiefstellung
     from voxwerk.validation.knicken import Knickbefund
+    from voxwerk.validation.kraftgrenzen import Grenzbefund
     from voxwerk.validation.lagerkraefte import Lagerkraft, Verformung
     from voxwerk.validation.resonanz import Resonanzbefund
 
@@ -90,6 +92,8 @@ class Kurzangaben:
     verformungsgrenze_mm: float | None = None
     verformung_an_lasten: Verformung | None = None
     """Der Lastfall mit der größten Verformung an den Lastflächen, nur mit Verformungsgrenze."""
+    grenzbefunde: tuple[Grenzbefund, ...] = ()
+    """Je eigener Grenze einer Kraft der Lastfall, der am meisten braucht."""
     lagerkraft: Lagerkraft | None = None
     """Die größte Lagerkraft über alle Stellen und Lastfälle."""
     schiefstellung: Schiefstellung | None = None
@@ -213,6 +217,7 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                 f"{ort_text(v.ort_lasten_mm)}",
             )
         )
+    steifigkeit.zeilen.extend(kraftgrenze_zeile(b) for b in a.grenzbefunde)
     s = a.schiefstellung
     if s is not None:
         steifigkeit.zeilen.append(

@@ -17,11 +17,15 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from voxwerk.core.problem import Lastfall
 from voxwerk.fem.operator import FEOperator
+
+if TYPE_CHECKING:
+    from voxwerk.optimize.grenzverbund import Grenzverbund
 
 P_VERFORMUNG = 12
 DAEMPFUNG = 0.5
@@ -36,6 +40,9 @@ class Verformungswert:
 
     hoechste_mm: float
     """Die größte Verschiebung |u| an den belasteten Knoten."""
+
+    ausnutzung: float = 0.0
+    """Der größte Anteil einer Grenze, ohne P-Norm: 1 heißt genau an der Grenze."""
 
 
 def lastknoten(lastfaelle: Sequence[Lastfall]) -> np.ndarray:
@@ -107,13 +114,17 @@ class Verformungsbedingung:
         # d|u_i|/du_i = u_i / |u_i|; r^(P-1)/|u| = r^(P-2)/hoechste ist auch bei u_i = 0 endlich.
         d_u[knoten] = (faktor * r ** (self.p - 2) / hoechste)[:, None] * stelle
         wert = self.normierung * norm * hoechste / self.grenze_mm
-        return Verformungswert(float(wert), hoechste), d_u.ravel()
+        return Verformungswert(float(wert), hoechste, hoechste / self.grenze_mm), d_u.ravel()
+
+    def gleiche_grenzen(self, andere: object) -> bool:
+        """Ob ein Vielfaches der Last dasselbe Vielfache des Wertes gibt."""
+        return isinstance(andere, Verformungsbedingung)
 
 
 def verformung_und_ableitung(
     operator: FEOperator,
     dichte: np.ndarray,
-    bedingungen: Sequence[Verformungsbedingung],
+    bedingungen: Sequence[Verformungsbedingung | Grenzverbund],
     loeser,
     loesungen: Sequence[np.ndarray],
     *,
@@ -146,14 +157,19 @@ def verformung_und_ableitung(
     ableitungen: list[np.ndarray] = []
     for nummer, (bedingung, u) in enumerate(zip(bedingungen, loesungen, strict=True)):
         vielfaches = None if vielfache is None else vielfache[nummer]
-        if vielfaches is not None:
+        if vielfaches is not None and bedingung.gleiche_grenzen(bedingungen[vielfaches[0]]):
             quelle, faktor = vielfaches
             bedingung.normierung = bedingungen[quelle].normierung
             b = abs(faktor)
-            werte.append(Verformungswert(b * werte[quelle].wert, b * werte[quelle].hoechste_mm))
+            w = werte[quelle]
+            werte.append(Verformungswert(b * w.wert, b * w.hoechste_mm, b * w.ausnutzung))
             ableitungen.append(b * ableitungen[quelle])
             continue
         wert, d_u = bedingung.auswerten(u, nachfuehren, ohne)
+        if not np.any(d_u):  # In diesem Lastfall gilt keine Grenze, oder nichts bewegt sich.
+            werte.append(wert)
+            ableitungen.append(np.zeros_like(rho))
+            continue
         rechte_seite = -(operator if operatoren is None else operatoren[nummer]).sperre(d_u)
         fall_loeser = loeser[nummer] if isinstance(loeser, (list, tuple)) else loeser
         start = None if warmstart is None else warmstart.start("verformung", nummer)

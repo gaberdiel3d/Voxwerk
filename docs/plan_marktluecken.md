@@ -6,7 +6,7 @@ Code, Messung, Durchsicht. Reihenfolge ist mein Vorschlag. Neue Prüfungen nur m
 | Nr. | Punkt | Schon da | Es fehlt | Stand |
 |---|---|---|---|---|
 | 1 | So leicht wie möglich | Schnellanalyse, Empfehlung nach dem Lauf, Weiterrechnen ab einem Ergebnis | Suche der kleinsten Masse | gebaut, Handtest bestanden (30.12.2026) |
-| 2 | Verformungsgrenze je Fläche und Richtung | eine Grenze für alle belasteten Flächen | mehrere Grenzen mit Fläche und Richtung | offen |
+| 2 | Verformungsgrenze je Kraft und Richtung | eine Grenze für alle belasteten Flächen | Verschieben und Verdrehen je Kraft | gebaut, Handtest bestanden (30.12.2026) |
 | 3 | Varianten nacheinander | mehrere Läufe je Projekt | Liste von Reduktionen oder Werkstoffen in einem Auftrag, Vergleichstabelle | offen |
 | 4 | 3MF für den Slicer | STL, „Öffnen in“ | 3MF mit Drucklage; Einstellungen je Slicer prüfen | offen |
 | 5 | Eigenfrequenz in der Optimierung | Prüfung am fertigen Teil | Bedingung mit Ableitung | offen |
@@ -78,3 +78,32 @@ Sie als einzige Grenze zu nutzen, wäre unsicher. Die Suche von außen nutzt nur
 Die erste und die eingebaute Fassung liegen 5 Prozentpunkte auseinander; mit je einem Lauf ist das kein Beleg für die erste. Eingebaut ist die
 Fassung, die nie ab einem Entwurf mit bekannter Schwachstelle weiterrechnet und die strenge Laufgrenze behält. Ein Teil der Läufe lief
 neben Tests, die Dauern sind deshalb eher zu hoch.
+
+## Punkt 2: Verschieben und Verdrehen je Kraft (gebaut 30.12.2026)
+
+**Bedienung.** Im Fenster einer Kraft oder Punktmasse gibt es zwei Haken: „Höchstens verschieben“ (mm) mit den Knöpfen „In alle Richtungen“ (Vorgabe),
+„In Kraftrichtung“, X, Y, Z, und „Höchstens verdrehen“ (Grad). Ohne Haken ändert sich nichts. „Verformung begrenzen“ gilt weiter für alle Kräfte
+ohne eigene Grenze. Der Bericht nennt je Kraft Grenze, Wert und ob sie eingehalten ist. Weggelassen (Nutzer): Grenzen an Lagern und an Flächen ohne Kraft.
+
+**Wirkung in der Optimierung** (Testmodell mit zwei Lastfällen, gleiche Masse, Voxelmodell):
+
+| Grenze, bezogen auf den Wert ohne Grenze | erreicht | eingehalten |
+|---|---|---|
+| 95 % | 95 % | ja |
+| 90 % | 90 % | ja |
+| 80 % | 80 % | ja |
+| 70 % | 72 % | nein, mehr geht bei dieser Masse nicht |
+
+**Ganze Läufe (1 mm Voxel, je ein Lauf [A]).**
+
+| Teil | Grenze | voll gefüllt (Voxel) | im Lauf | fertiges Netz | Dauer |
+|---|---|---|---|---|---|
+| Motorhalter, 50 % | ohne | 0,114° | -- | 0,50° | 151 s |
+| Motorhalter, 50 % | 0,35° | 0,114° | 0,12° | 0,44° | 189 s (neben einem anderen Lauf) |
+| Halter1, 40 % | ohne | 0,512° | -- | 0,59° | 238 s |
+| Halter1, 40 % | 0,54° | 0,512° | 0,52° | 0,59° | 291 s |
+
+- **Die Grenze kostet an Halter1 22 % mehr Zeit** (Optimierung 1,7 statt 1,1 min, eine zusätzliche Lösung je Lastfall und Iteration), nacheinander gemessen.
+- **An beiden Teilen war im Lauf nichts zu gewinnen:** Sie liegen dort schon fast beim Wert des vollen Teils. Die Verdrehung am fertigen Teil
+  kommt am Motorhalter aus der Rundung: Eine der vier Motorbohrungen hängt danach an zu dünnen Streben und kippt allein um 1°, die anderen
+  drei um 0,12°. Das Programm meldet das und nennt mehr Material und eine kleinere Rundung.

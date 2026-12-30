@@ -167,6 +167,7 @@ class TestImNachweis:
             gitter=SimpleNamespace(h_mm=4.0),
             material=profil,
             ziel=SimpleNamespace(verformung_mm=None),
+            kraftgrenzen=(),
         )
         system = Druckkoordinatensystem.aus_bettflaeche(
             np.zeros(3), np.array([0.0, 0.0, 1.0]), "flach"

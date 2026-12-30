@@ -15196,3 +15196,22 @@ Die Voxelrechnung am vollen Teil gab es schon, nur am Ende des Laufs; sie ist na
 **Aufräumen.** Die Rechnung am vollen Entwurfsraum steht einmal (`_voller_entwurfsraum`), die am Original am Netz auch (`_original_am_netz`).
 **Optimierung.** Die Netzrechnung läuft nur ab 60 % und nur einmal je Aufgabe (Zahlen oben).
 **Richtigkeit.** Betroffene Tests bestanden, ruff sauber; Halter1 und Motorhalter echt gerechnet. Volle Suite und CalculiX-Eichsatz liefen nicht. Handtest offen.
+
+### Verschieben und Verdrehen je Kraft (30.12.2026, Plan Marktlücken Punkt 2)
+
+Verfahren im Konzept (Abschnitte „Grenzen je Kraft“ und „Optimierer“), Messtabellen in `plan_marktluecken.md`.
+
+**Analyse.** *Gemessen:* Die Bedingung senkt die Verdrehung im Testmodell bei gleicher Masse um bis zu 28 %; Halter1 läuft mit ihr 22 % länger. An Halter1 und
+Motorhalter bringt sie nichts, weil beide im Lauf schon fast beim Wert des vollen Teils liegen.
+*Geändert, auch für die gemeinsame Verformungsgrenze:* (a) Die Vorprüfung bricht erst ab 20 % Überschreitung am vollen Voxelmodell ab, vorher bei jeder. Grund: Halter1 verdreht
+sich voll am Voxelmodell um 0,512°, am Netz nur um 0,457°; eine Grenze von 0,5° wurde zu Unrecht abgelehnt. (b) Ein weiterer Lauf rechnet nie strenger als
+das 1,1-fache des vollen Teils; wäre strenger nötig, empfiehlt das Programm weniger Reduktion.
+*Angenommen [A]:* die Werte 1,2 und 1,1; das Verhalten bei mehreren Grenzen an einem echten Bauteil (nur an Testmodellen geprüft).
+*Vorgemerkt:* (a) Der Satz „Voll gefüllt verformt sich …“ im Fenster zählt auch Kräfte mit eigener Grenze mit und kann dann zu hoch sein.
+(b) Die vier Bohrungen eines Motors zählen als einzelne, nicht als vom Motor starr gehalten; das ist die ungünstige Seite.
+
+**Aufräumen.** Eine Auswertung für Lauf, Vorprüfung und Nachweis (`core/bewegung.py`, `validation/kraftgrenzen.py`); die Schiefstellung der Bohrungen nutzt
+dieselbe Drehung. Ohne eigene Grenzen läuft die alte Bedingung unverändert.
+**Optimierung.** Eine adjungierte Lösung je Lastfall, gleich wie viele Grenzen es gibt.
+**Richtigkeit.** Ableitung gegen Differenzenquotient, Neigung am Netz gegen die Balkentheorie (2 %, liegend und stehend), ruff sauber, Dialog im Bild angesehen.
+Volle Suite (330 Dateien): 7104 bestanden, 29 übersprungen, 6 Fehler; die sechs lagen an Test-Attrappen ohne das neue Feld, ergänzt und danach bestanden. CalculiX-Eichsatz lief nicht (Löser unverändert). Handtest bestanden (Nutzer, 30.12.2026).

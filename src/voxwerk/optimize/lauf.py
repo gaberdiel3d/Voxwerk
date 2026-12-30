@@ -52,6 +52,7 @@ from voxwerk.fem.operator import FEOperator
 from voxwerk.manufacturing import Ueberhangfilter
 from voxwerk.material import steifigkeit
 from voxwerk.optimize.funktionale import Funktionale
+from voxwerk.optimize.grenzverbund import Grenzverbund
 from voxwerk.optimize.robust import RobusteFormulierung, Umschaltzustand
 from voxwerk.optimize.schleife import Ergebnis, Konstanten, Protokollzeile, optimiere
 from voxwerk.optimize.verformung import Verformungsbedingung, lastknoten
@@ -210,8 +211,17 @@ def baue_festigkeitsbedingungen(aufgabe: Aufgabe) -> list[Festigkeitsbedingung]:
     ]
 
 
-def baue_verformungsbedingungen(aufgabe: Aufgabe) -> list[Verformungsbedingung] | None:
-    """Je Lastfall eine Verformungsbedingung, oder None ohne Verformungsgrenze."""
+def baue_verformungsbedingungen(
+    aufgabe: Aufgabe,
+) -> list[Verformungsbedingung | Grenzverbund] | None:
+    """Je Lastfall eine Bedingung für Verschiebung und Verdrehung, oder None ohne Grenze."""
+    if aufgabe.kraftgrenzen:
+        return [
+            Grenzverbund(
+                fall.nummer, aufgabe.kraftgrenzen, aufgabe.ziel.verformung_mm, aufgabe.ziel.strenge
+            )
+            for fall in aufgabe.lastfaelle
+        ]
     grenze = aufgabe.ziel.verformung_rechenwert_mm
     if grenze is None:
         return None

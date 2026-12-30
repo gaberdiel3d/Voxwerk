@@ -177,9 +177,12 @@ def test_eine_unerreichbare_grenze_bricht_vor_dem_lauf_ab():
     a = _mit_grenze(1.0)
     voll = verformung_vollstaendig_gefuellt(a)
     assert pruefe_verformungsziel(a) == ""
-    knapp = replace(a, ziel=replace(a.ziel, verformung_mm=0.9 * voll))
+    weit_weg = replace(a, ziel=replace(a.ziel, verformung_mm=0.8 * voll))
     with pytest.raises(ValueError, match="nicht erreichbar"):
-        pruefe_verformungsziel(knapp)
+        pruefe_verformungsziel(weit_weg)
+    # Knapp daneben entscheidet das Netz: Das Voxelmodell kann nachgiebiger sein (Halter1).
+    knapp = replace(a, ziel=replace(a.ziel, verformung_mm=0.9 * voll))
+    assert "wahrscheinlich nicht erreichbar" in pruefe_verformungsziel(knapp)
     assert pruefe_verformungsziel(replace(a, ziel=Zielvorgabe(60.0))) == ""
 
 
@@ -210,6 +213,21 @@ class TestEmpfehlung:
             assert not re.search(r"[äöüß]|Rundung|Bauteil", sprache.uebersetze(e.text()))
         finally:
             sprache.setze_sprache("de")
+
+    def test_nie_strenger_als_das_volle_bauteil(self):
+        """Motorhalter, 30.12.2026: verlangt wären 0,092, voll gefüllt sind es 0,114."""
+        e = Verformungsempfehlung(0.444, 0.35, 0.0918, 50.0, 50, "motor", "Grad")
+        neu = e.nicht_unter(0.114 / 0.35)
+        assert neu.im_lauf_mm == pytest.approx(1.1 * 0.114)
+        assert neu.reduktion_empfohlen < 50 and "kleinere Rundung" in neu.text()
+        assert e.nicht_unter(0.1) == e
+
+    def test_geht_es_nicht_strenger_hilft_nur_material(self):
+        """Halter1, 30.12.2026: 0,588 am Netz, erlaubt 0,54, voll gefüllt 0,512 Grad."""
+        e = Verformungsempfehlung(0.588, 0.54, 0.472, 40.0, 40, "kraft1", "Grad")
+        neu = e.nicht_unter(0.512 / 0.54)
+        assert neu.strenge == 1.0 and neu.reduktion_empfohlen < 40
+        assert "strenger" not in neu.text() and "Empfohlen sind" in neu.text()
 
     def test_hielt_schon_der_lauf_nicht_braucht_es_material(self):
         e = empfehle_bei_verformung(_mit_grenze(0.2, 40.0), 0.3, 0.3, False)
@@ -374,7 +392,7 @@ class TestImFenster:
         (ziel,) = gelesen
         assert (ziel.verformung_mm, ziel.verformung_im_lauf_mm) == pytest.approx((0.2, 0.143))
         assert f.aktuelle_konfiguration().ziel.verformung_im_lauf_mm is None
-        assert f._verformung_im_lauf is None
+        assert f._strenge is None
 
     def test_haelt_auch_die_festigkeit_nicht_geht_sie_vor(self, offen, monkeypatch):
         f, lauf = offen

@@ -83,6 +83,9 @@ class _Neu:
     def gegenanteil(self):
         return None
 
+    def grenzen(self):
+        return {}
+
     def richtungen(self):
         return ("x", "y", "z")
 
@@ -151,6 +154,9 @@ class _Bearbeiten:
 
     def gegenanteil(self):
         return None
+
+    def grenzen(self):
+        return _Bearbeiten.antwort.get("grenzen", self._vor.grenzen)
 
     def richtungen(self):
         return _Bearbeiten.antwort.get("richtungen", self._vor.richtungen)
@@ -273,6 +279,21 @@ class TestAendern:
         assert np.allclose(kraft.kraft_N, [250.0, 0.0, 0.0])
         assert kraft.lastfall == 1 and len(kraft.auswahlen) == 1
         assert f._veraltet
+
+    def test_die_eigenen_grenzen_werden_uebernommen(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        grenzen = {
+            "verschiebung_mm": 0.3,
+            "verschiebung_richtung": "kraft",
+            "verdrehung_grad": 0.5,
+        }
+        _Bearbeiten.antwort = {"grenzen": grenzen}
+        _klicke(f, monkeypatch, OBEN)
+        (kraft,) = f.konfiguration.kraefte
+        assert {n: getattr(kraft, n) for n in grenzen} == grenzen
+        _klicke(f, monkeypatch, OBEN)
+        assert _Bearbeiten.gesehen[-1]["vorbelegung"].grenzen == grenzen
 
     def test_umbenennen_nimmt_die_zone_mit(self, mit_bauteil, monkeypatch):
         f = mit_bauteil

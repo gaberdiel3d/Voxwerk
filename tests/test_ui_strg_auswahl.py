@@ -125,6 +125,9 @@ class _Dialog:
     def gegenanteil(self):
         return None
 
+    def grenzen(self):
+        return {}
+
     def richtungen(self):
         return ("x", "y", "z")
 

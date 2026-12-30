@@ -26,7 +26,8 @@ die Markierung schon, und an Ringen dreht man Offset-Bereich und Kraft. Das mach
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from PySide6 import QtCore, QtWidgets
@@ -36,6 +37,7 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.grenzfelder import Grenzfelder
 from voxwerk.ui.qt.lagerwahl import Lagerwahl
 from voxwerk.ui.sprache import uebersetze
 from voxwerk.ui.zahlen import zahl
@@ -184,6 +186,8 @@ class Vorbelegung:
     """Nur bei einem Lager: die gesperrten Richtungen."""
     gegenanteil: float | None = None
     """Nur bei einer Last: ihre Größe in Gegenrichtung als Anteil; `None`: nur eine Richtung."""
+    grenzen: dict[str, Any] = field(default_factory=dict)
+    """Nur bei einer Last: ihre eigenen Grenzen (`grenzfelder.Grenzfelder.werte`)."""
     offset_aenderbar: bool = True
     """`False`, wenn der Offset hier nicht änderbar ist (verschiedene Zonen, unbekannte Form)."""
 
@@ -423,6 +427,16 @@ class MarkierDialog(QtWidgets.QDialog):
             )
             maske.addRow(uebersetze("Lastfall"), self._lastfall)
             self._baue_gegenrichtung(maske)
+        self._grenzfelder: Grenzfelder | None = None
+        if art == "kraft":
+            self._grenzfelder = Grenzfelder(
+                maske,
+                einheiten,
+                {} if vorbelegung is None else vorbelegung.grenzen,
+                mit_kraftrichtung=self._unterart in ("kraft", "druck", "punktmasse"),
+                eltern=self,
+            )
+            self._grenzfelder.umgestellt.connect(self._groesse_anpassen)
 
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
@@ -569,6 +583,10 @@ class MarkierDialog(QtWidgets.QDialog):
     def verbindet_starr(self) -> bool:
         """Ob die Punktmasse ihre Flächen starr verbindet (nur Art „Punktmasse“)."""
         return self._starr is not None and self._starr.isChecked()
+
+    def grenzen(self) -> dict[str, Any]:
+        """Die eigenen Grenzen einer Last (`grenzfelder.Grenzfelder.werte`), sonst leer."""
+        return {} if self._grenzfelder is None else self._grenzfelder.werte()
 
     def _baue_punktmasse(self, maske: QtWidgets.QFormLayout, werte: tuple[float, ...]) -> None:
         """Masse und Schwerpunkt; bei ebenen Flächen dazu der Abstand (Nutzer, 21.12.2026)."""

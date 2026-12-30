@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from voxwerk.config.lesen import ZielAngabe, lies_konfiguration
+from voxwerk.config.lesen import ZielAngabe, hat_kraftgrenzen, lies_konfiguration
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.optimize.leichtsuche import (
     RUNDEN_MAX,
@@ -108,9 +108,8 @@ def lies_befund(ordner: Path, reduktion: int) -> Rundenbefund:
     auslastungen = [werte[n] for n in ("auslastung_voxel", "auslastung_netz") if n in werte]
     if auslastungen:
         kennzahlen["festigkeit"] = float(max(auslastungen))
-    grenze = werte.get("verformung_grenze_mm")
-    if grenze is not None and "verformung_mm" in werte:
-        kennzahlen["verformung"] = float(werte["verformung_mm"]) / float(grenze)
+    if "grenzausnutzung" in werte:
+        kennzahlen["verformung"] = float(werte["grenzausnutzung"])
     if werte.get("knickfaktor", 0.0) > 0.0:
         kennzahlen["knicken"] = 1.0 / float(werte["knickfaktor"])
 
@@ -130,15 +129,13 @@ def lies_befund(ordner: Path, reduktion: int) -> Rundenbefund:
     # Rechenmodell. Am Motorhalter (70 %: 2,31 mm am Netz, 0,19 mm im Lauf) werden daraus 0,039 mm.
     # Kein Lauf erreicht das, trotzdem hilft es: Bei 61 % frisch gerechnet zerfiel das Bauteil ohne
     # diese Grenze in zwei Teile, mit ihr hielt es mit 0,25 mm (30.12.2026, ein Bauteil [A]).
-    zu_duenn = (
-        empfehlung is not None and empfehlung.im_lauf_mm * RUNDUNG_VERDACHT < empfehlung.grenze_mm
-    )
+    zu_duenn = empfehlung is not None and empfehlung.strenge * RUNDUNG_VERDACHT < 1.0
     return Rundenbefund(
         reduktion=reduktion,
         kennzahlen=kennzahlen,
         maengel=tuple(maengel),
         ordner=Path(ordner),
-        im_lauf_mm=None if empfehlung is None else empfehlung.im_lauf_mm,
+        strenge=None if empfehlung is None else empfehlung.strenge,
         zu_duenn=zu_duenn,
     )
 
@@ -154,11 +151,12 @@ def pruefe_suche(konfiguration, kein_nachweis: bool) -> None:
             "„So leicht wie möglich“ braucht den Nachweis am fertigen Netz: Er entscheidet, ob "
             "das Bauteil hält."
         )
-    if konfiguration.ziel.verformung_mm is None:
+    if konfiguration.ziel.verformung_mm is None and not hat_kraftgrenzen(konfiguration):
         raise ValueError(
             "„So leicht wie möglich“ braucht eine Verformungsgrenze. Ohne sie nähme die Suche "
             "Material weg, bis das Bauteil zerfällt. Setze „Verformung begrenzen“ und trage ein, "
-            "wie weit sich das Bauteil unter Last bewegen darf."
+            "wie weit sich das Bauteil unter Last bewegen darf, oder gib einer Kraft eine eigene "
+            "Grenze."
         )
 
 
@@ -172,7 +170,7 @@ def _erste_reduktion(konfiguration, lage: str | None, melde: Callable[[str], Non
             konfiguration,
             sicherheit=max(faktor, 1.0),
             lage=lage,
-            mit_verformung=True,
+            mit_grenzen=True,
             melde=melde,
         )
     except ValueError as fehler:
@@ -182,17 +180,16 @@ def _erste_reduktion(konfiguration, lage: str | None, melde: Callable[[str], Non
     voll = {"festigkeit": analyse.auslastung_voll * analyse.sicherheit_werkstoff}
     if voll["festigkeit"] > 1.0:
         return START_OHNE_ANALYSE, voll, voll_text(voll["festigkeit"])
-    grenze = konfiguration.ziel.verformung_mm
-    if analyse.verformung_voll_mm is not None:
-        voll["verformung"] = analyse.verformung_voll_mm / grenze
+    if analyse.grenzanteil_voll is not None:
+        voll["verformung"] = analyse.grenzanteil_voll
     punkte: list[tuple[float, dict[str, float] | None]] = []
     for p in analyse.stuetzpunkte:
         if p.r is None:
             punkte.append((p.reduktion_prozent, None))
             continue
         kennzahlen = {"festigkeit": p.r * voll["festigkeit"]}
-        if p.verformung_mm is not None:
-            kennzahlen["verformung"] = p.verformung_mm / grenze
+        if p.grenzanteil is not None:
+            kennzahlen["verformung"] = p.grenzanteil
         punkte.append((p.reduktion_prozent, kennzahlen))
     if not any(k is not None for _, k in punkte):
         return START_OHNE_ANALYSE, voll, ""
@@ -257,7 +254,6 @@ def suche_leichtestes(
     pfad = Path(konfigurationsdatei)
     konfiguration = lies_konfiguration(pfad)
     pruefe_suche(konfiguration, kein_nachweis)
-    grenze = float(konfiguration.ziel.verformung_mm)  # geprüft in `pruefe_suche`
 
     def iteration(zeile) -> None:
         if beendet():
@@ -295,8 +291,9 @@ def suche_leichtestes(
                 schritt = Ende("beendet")
                 break
             nummer = len(befunde) + 1
-            im_lauf = None if schritt.im_lauf_mm is None else min(schritt.im_lauf_mm, grenze)
-            ziel = ZielAngabe("prozent", float(schritt.reduktion), grenze, im_lauf)
+            ziel = ZielAngabe(
+                "prozent", float(schritt.reduktion), konfiguration.ziel.verformung_mm
+            ).mit_strenge(schritt.strenge, hat_kraftgrenzen(konfiguration))
             schreibe_konfiguration(rundendatei, replace(konfiguration, ziel=ziel))
             ordner = Path(ordner_fuer(nummer))
             melde(

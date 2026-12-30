@@ -203,6 +203,7 @@ class TestSpeichernMitNeuerLage:
                 (50.0, np.array([0.0, 0.0, -1.0])),
                 1,
                 None,
+                {},
             )
         )
         fenster._lage_menue_auffrischen()

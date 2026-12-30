@@ -95,7 +95,7 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
     Raises:
         OSError: wenn die Bauraumdatei oder eine Markerdatei nicht lesbar ist.
     """
-    from voxwerk.config.lesen import auswahlen_von, ohne_starre_verbindung
+    from voxwerk.config.lesen import FELDER_BEWEGUNGSGRENZE, auswahlen_von, ohne_felder
     from voxwerk.config.schreiben import als_daten
     from voxwerk.validation import am_netz, ftetwild
 
@@ -125,7 +125,7 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
         "lager": daten.get("lager"),
         "federn": daten.get("federn"),
         "symmetrie": daten.get("symmetrie"),
-        "kraefte": daten.get("kraefte"),
+        "kraefte": ohne_felder(daten.get("kraefte"), *FELDER_BEWEGUNGSGRENZE),
         "schwerkraft": daten.get("schwerkraft"),
         "fliehkraft": daten.get("fliehkraft"),
         "voxelkante_mm": float(aufgabe.gitter.h_mm),
@@ -149,7 +149,9 @@ def schluessel_original(konfiguration: Any, aufgabe: Any, system: Any, netzkante
     # Nur wenn vorhanden: Ohne sie bleibt der Schlüssel der alte und das Original gültig.
     inhalt.update({n: daten[n] for n in ("punktmassen", "beschleunigungen") if n in daten})
     if "punktmassen" in inhalt:
-        inhalt["punktmassen"] = ohne_starre_verbindung(inhalt["punktmassen"])
+        inhalt["punktmassen"] = ohne_felder(
+            inhalt["punktmassen"], "verbindet_starr", *FELDER_BEWEGUNGSGRENZE
+        )
     text = json.dumps(inhalt, sort_keys=True, default=_ser)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

@@ -48,12 +48,14 @@ from voxwerk.analyse.schnell import ziel_warnung
 from voxwerk.config import bibliothek as bib
 from voxwerk.config import projektdatei as pdatei
 from voxwerk.config.lesen import (
+    FELDER_BEWEGUNGSGRENZE,
     KURZSIMULATION,
     MODELLLAGE,
     GeschuetztAngabe,
     auswahlen_von,
     bettflaechenhinweis,
     eigene_profile,
+    hat_kraftgrenzen,
     lies_konfiguration,
     profilquellen,
     vorgabenwarnungen,
@@ -425,8 +427,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._letzter_lauf: dict | None = None
         # Der Lauf, ab dessen Optimiererstand der nächste Start rechnet („Weiter mit neuen Werten“).
         self._warmstart_aus: Path | None = None
-        # Die strengere Verformungsgrenze dieses einen Starts (`Zielvorgabe.verformung_im_lauf_mm`).
-        self._verformung_im_lauf: float | None = None
+        # Der Faktor auf die Grenzen dieses einen Starts (`ZielAngabe.mit_strenge`).
+        self._strenge: float | None = None
         # „So leicht wie möglich“: die Verformung des voll gefüllten Bauteils (mm, None: ließ sich
         # nicht rechnen) und der Schlüssel der Aufgabe, zu der sie gehört.
         self._voll_werk: VollWerk | None = None
@@ -3773,6 +3775,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 or ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
                 verformung_mm=self._verformungsgrenze_mm(),
                 verformung_im_lauf_mm=None,
+                grenzen_im_lauf=None,
             ),
             richtung_wahl=MODELLLAGE if iso else (self._gewaehlte_lage() or k.richtung_wahl),
             experte={
@@ -4928,7 +4931,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Die Zahlen sind mit OK im Dialog geprüft (ungleich null, Feder nicht negativ).
         """
         unter = dialog.unterart()
-        fall = (dialog.lastfall(), dialog.gegenanteil())
+        fall = (dialog.lastfall(), dialog.gegenanteil(), dialog.grenzen())
         if art == "kraft" and unter == "druck":
             return ("druck", name, auswahlen, dialog.druck_MPa(), *fall)
         if art == "kraft" and unter == "moment":
@@ -4941,6 +4944,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 name,
                 auswahlen,
                 (*dialog.punktmasse(), dialog.verbindet_starr()),
+                dialog.grenzen(),
             )
         if art == "lager" and unter == "feder":
             return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
@@ -5204,6 +5208,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             richtungen=zeile.richtungen,
             gegenanteil=zeile.gegenanteil,
             verbindet_starr=zeile.verbindet_starr,
+            grenzen=(
+                {n: getattr(zeile.quelle, n) for n in FELDER_BEWEGUNGSGRENZE}
+                if zeile.ist_kraft
+                else {}
+            ),
         )
         druckkraft = None
         if unterart == "druck":
@@ -5284,6 +5293,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         elif wahl.art == "kraft":
             werte["lastfall"] = dialog.lastfall()
             werte["gegenanteil"] = dialog.gegenanteil()
+        if zeile.ist_kraft:
+            werte["quelle"] = replace(zeile.quelle, **dialog.grenzen())
         if unterart == "kraft":
             werte["kraft_N"] = dialog.betrag_N() * np.asarray(dialog.richtung(), float)
             if vor.werte:  # die Kraft trägt zusätzlich ein Moment
@@ -5971,6 +5982,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         torsion_Nmm=float(eintrag[3]) if art == "torsion" else None,
                         gegenanteil=eintrag[5],
                         weitere_auswahlen=tuple(auswahlen[1:]),
+                        **eintrag[6],
                     )
                 )
             elif art == "punktmasse":
@@ -5987,12 +5999,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         masse_g=float(masse_g),
                         verbindet_starr=starr,
                         weitere_auswahlen=tuple(auswahlen[1:]),
+                        **eintrag[4],
                     )
                 )
             elif art == "geschuetzt":
                 geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
-                _, name, angabe, last, lastfall, gegenanteil = eintrag
+                _, name, angabe, last, lastfall, gegenanteil, grenzen = eintrag
                 # **Die Richtung kommt aus dem Dialog.** Vorher wurde sie
                 # aus der Flaechennormalen gebildet -- eine Zylinderauswahl
                 # hat keine, und der Ablauf stuerzte mit `KeyError:
@@ -6011,6 +6024,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         moment_Nmm=np.zeros(3),
                         gegenanteil=gegenanteil,
                         weitere_auswahlen=tuple(auswahlen[1:]),
+                        **grenzen,
                     )
                 )
         return (
@@ -6116,13 +6130,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         gerechnete_datei = self.pfad.parent / ".oberflaeche.yaml"
         konfiguration = self.aktuelle_konfiguration()
-        grenze = konfiguration.ziel.verformung_mm
-        if self._verformung_im_lauf is not None and grenze is not None:
-            # Nur für diesen Lauf; das Projekt behält die Grenze des Nutzers.
-            streng = min(self._verformung_im_lauf, grenze)
-            konfiguration = replace(
-                konfiguration, ziel=replace(konfiguration.ziel, verformung_im_lauf_mm=streng)
-            )
+        # Nur für diesen Lauf; das Projekt behält die Grenzen des Nutzers.
+        konfiguration = replace(
+            konfiguration,
+            ziel=konfiguration.ziel.mit_strenge(self._strenge, hat_kraftgrenzen(konfiguration)),
+        )
         schreibe_konfiguration(gerechnete_datei, konfiguration)
 
         self._protokoll.clear()
@@ -6388,12 +6400,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         self._reduktion.setValue(dialog.reduktion())
         self._warmstart_aus = Path(ziel) if dialog.ab_letztem_ergebnis() else None
-        self._verformung_im_lauf = None if verformung is None else verformung.im_lauf_mm
+        self._strenge = None if verformung is None else verformung.strenge
         try:
             self._generieren()
         finally:
             self._warmstart_aus = None
-            self._verformung_im_lauf = None
+            self._strenge = None
 
     def _zeige_ergebnis(self, ziel: Path) -> None:
         """Zeigt das Ergebnis eines Laufs (frisch gerechnet oder aus der Liste der Laeufe)."""
@@ -6622,7 +6634,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ziel = lies_konfiguration(quelle / "konfiguration.yaml").ziel
         except (OSError, ValueError):
             return konfiguration
-        if replace(ziel, verformung_im_lauf_mm=None) != konfiguration.ziel:
+        if ziel.mit_strenge(None, False) != konfiguration.ziel:
             return konfiguration
         return replace(konfiguration, ziel=ziel)
 

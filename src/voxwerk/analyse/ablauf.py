@@ -78,9 +78,9 @@ class Analyseergebnis:
     """Wann die Analyse gerechnet wurde (Datum und Uhrzeit als Text)."""
     grenzen: tuple[Haltegrenze, ...] = ()
     """Die Haltegrenze zu jedem Faktor in `sicherheiten`: die Linie des Diagramms."""
-    verformung_voll_mm: float | None = None
-    """Die Verformung des vollen Entwurfsraums am groben Gitter; nur mit `mit_verformung` und nicht
-    in der Datei der Analyse."""
+    grenzanteil_voll: float | None = None
+    """Wie weit der volle Entwurfsraum am groben Gitter die engste Grenze für Verschiebung oder
+    Verdrehung ausnutzt (1: ganz); nur mit `mit_grenzen` und nicht in der Datei der Analyse."""
 
 
 def analyse_schluessel(konfiguration) -> str:
@@ -93,10 +93,14 @@ def analyse_schluessel(konfiguration) -> str:
     import json
     from pathlib import Path
 
+    from voxwerk.config.lesen import FELDER_BEWEGUNGSGRENZE, ohne_felder
     from voxwerk.config.schreiben import als_daten
 
     daten = dict(als_daten(konfiguration, Path(".")))
     daten.pop("ziel", None)
+    for name in ("kraefte", "punktmassen"):
+        if name in daten:
+            daten[name] = ohne_felder(daten[name], *FELDER_BEWEGUNGSGRENZE)
     text = json.dumps(daten, sort_keys=True, default=str, ensure_ascii=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -154,20 +158,17 @@ def verformung_voll_mm(
     )
 
 
-def _verformung_im_kurzlauf(aufgabe, lauf) -> float:
-    """Die größte Verschiebung an den Lastflächen des (noch grauen) Kurzlaufs, in mm."""
+def _grenzanteil_im_kurzlauf(aufgabe, grenzen, gemeinsam_mm: float | None, lauf) -> float:
+    """Wie weit der (noch graue) Kurzlauf die engste Grenze ausnutzt."""
     import numpy as np
 
     from voxwerk.fem.operator import simp_skalierung
-    from voxwerk.optimize.verformung import lastknoten
+    from voxwerk.optimize.nachrechnung import groesster_grenzanteil
 
-    knoten = lastknoten(aufgabe.lastfaelle)
     skalierung = simp_skalierung(lauf.ergebnis.dichte, e_min=1e-9, strafexponent=3.0)
     kraefte = [np.asarray(fall.kraft_N, dtype=np.float64) for fall in aufgabe.lastfaelle]
     loesungen = lauf.funktionale.operator.loese_mehrere(skalierung, kraefte, "automatisch")
-    return max(
-        float(np.linalg.norm(np.asarray(u).reshape(-1, 3)[knoten], axis=1).max()) for u in loesungen
-    )
+    return groesster_grenzanteil(aufgabe, grenzen, gemeinsam_mm, loesungen)
 
 
 def _pruefe_reduktionen(reduktionen: tuple[float, ...]) -> tuple[float, ...]:
@@ -192,7 +193,7 @@ def analysiere(
     reduktionen: tuple[float, ...] = REDUKTIONEN,
     plan: Kurzlaufplan | None = None,
     lage: str | None = None,
-    mit_verformung: bool = False,
+    mit_grenzen: bool = False,
     melde: Callable[[str], None] = lambda _text: None,
 ) -> Analyseergebnis:
     """Schätzt, bis zu welcher Gewichtsreduktion das Teil hält.
@@ -206,8 +207,9 @@ def analysiere(
         reduktionen: Die Reduktionen der Kurzläufe in Prozent, mindestens zwei.
         plan: Iterationen und Fortführung der Kurzläufe; ohne Angabe der aus dem Spike.
         lage: Name der Bauteillage; ohne Angabe gilt `richtung_wahl`.
-        mit_verformung: auch die Verformung an den Lastflächen je Kurzlauf und voll gefüllt
-            (`Stuetzpunkt.verformung_mm`, `verformung_voll_mm`); je eine Lösung mehr.
+        mit_grenzen: auch, wie weit die Grenzen für Verschiebung und Verdrehung ausgenutzt sind,
+            je Kurzlauf und voll gefüllt (`Stuetzpunkt.grenzanteil`, `grenzanteil_voll`); je eine
+            Lösung mehr.
         melde: Für Zwischenstände.
 
     Raises:
@@ -219,7 +221,7 @@ def analysiere(
     from voxwerk.optimize.lauf import fuehre_lauf_aus
     from voxwerk.optimize.nachrechnung import (
         auslastung_vollstaendig_gefuellt,
-        verformung_vollstaendig_gefuellt,
+        grenzanteil_vollstaendig_gefuellt,
     )
     from voxwerk.postprocess.fertigstellen import fertiges_netz
     from voxwerk.strength.pruefung import pruefe_festigkeit
@@ -245,7 +247,10 @@ def analysiere(
             replace(grob, ziel=ZielAngabe("prozent", reduktion)), bettflaeche=lage
         ).aufgabe
 
-    erste = aufgabe_fuer(reduktionen[0])
+    # Die Kurzläufe rechnen ohne Bedingungen; die Grenzen werden nur ausgewertet.
+    mit_ihnen = aufgabe_fuer(reduktionen[0])
+    grenzen, gemeinsam = mit_ihnen.kraftgrenzen, konfiguration.ziel.verformung_mm
+    erste = replace(mit_ihnen, kraftgrenzen=())
     elemente = erste.gitter.nel
     melde(f"Schnellanalyse: Voxelkante {h:.2f} mm, {elemente} Elemente (grobes Gitter).")
     # **F am Gitter des Nutzers, nicht am groben:** Spannungsspitzen wachsen mit feinerem Gitter
@@ -294,7 +299,9 @@ def analysiere(
             erstellt=erstellt,
         )
 
-    voll_mm = verformung_vollstaendig_gefuellt(erste) if mit_verformung else None
+    voll_anteil = (
+        grenzanteil_vollstaendig_gefuellt(erste, grenzen, gemeinsam) if mit_grenzen else None
+    )
     konstanten = Konstanten(
         max_iterationen=plan.iterationen,
         strafexponent_alle=plan.strafexponent_alle,
@@ -302,7 +309,11 @@ def analysiere(
     )
     punkte: list[Stuetzpunkt] = []
     for reduktion in reduktionen:
-        aufgabe = erste if reduktion == reduktionen[0] else aufgabe_fuer(reduktion)
+        aufgabe = (
+            erste
+            if reduktion == reduktionen[0]
+            else replace(aufgabe_fuer(reduktion), kraftgrenzen=())
+        )
         lauf = fuehre_lauf_aus(
             aufgabe,
             konstanten=konstanten,
@@ -328,8 +339,10 @@ def analysiere(
             break  # höhere Reduktionen zerfallen erst recht
         r = auslastung / voll_mit  # Verhältnis: der Werkstofffaktor kürzt sich heraus
         melde(f"  Reduktion {reduktion:.0f} %: Auslastung {auslastung:.4f}, R = {r:.2f}")
-        verformung = _verformung_im_kurzlauf(aufgabe, lauf) if mit_verformung else None
-        punkte.append(Stuetzpunkt(reduktion, r, verformung))
+        anteil = (
+            _grenzanteil_im_kurzlauf(aufgabe, grenzen, gemeinsam, lauf) if mit_grenzen else None
+        )
+        punkte.append(Stuetzpunkt(reduktion, r, anteil))
         gueltig = [p for p in punkte if p.r is not None]
         # Abbruch am Faktor 1, nicht am gewählten: Die Linie im Diagramm reicht bis dahin.
         if len(gueltig) >= 2 and r * voll > ABBRUCH_FAKTOR:
@@ -349,7 +362,7 @@ def analysiere(
         voll_h,
         sicherheiten=raster,
         grenzen=haltegrenzen_je_sicherheit(punkte, voll, raster),
-        verformung_voll_mm=voll_mm,
+        grenzanteil_voll=voll_anteil,
         sicherheit_werkstoff=faktor_werkstoff,
         schluessel=schluessel,
         erstellt=erstellt,

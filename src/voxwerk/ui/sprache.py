@@ -4932,14 +4932,61 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     (
         "„So leicht wie möglich“ braucht eine Verformungsgrenze. Ohne sie nähme die Suche "
         "Material weg, bis das Bauteil zerfällt. Setze „Verformung begrenzen“ und trage ein, "
-        "wie weit sich das Bauteil unter Last bewegen darf."
+        "wie weit sich das Bauteil unter Last bewegen darf, oder gib einer Kraft eine eigene "
+        "Grenze."
     ): (
         "“As light as possible” needs a deformation limit. Without it, the search would remove "
         "material until the part falls apart. Tick “Limit deformation” and enter how far the "
-        "part may move under load."
+        "part may move under load, or give a force its own limit."
     ),
     "So leicht wie möglich: Die Schnellanalyse schätzt die erste Gewichtsreduktion ...": (
         "As light as possible: the quick analysis estimates the first weight reduction ..."
+    ),
+    "Höchstens verschieben": "Limit displacement",
+    "Höchstens verdrehen": "Limit rotation",
+    "In alle Richtungen": "In all directions",
+    "In Kraftrichtung": "Along the force",
+    "in allen Richtungen": "in all directions",
+    "in Kraftrichtung": "along the force",
+    "in X-Richtung": "in the X direction",
+    "in Y-Richtung": "in the Y direction",
+    "in Z-Richtung": "in the Z direction",
+    (
+        "So weit darf sich diese Fläche unter Last höchstens verschieben, in jedem "
+        "Lastfall. Die Optimierung verteilt das Material danach, geprüft wird am fertigen "
+        "Bauteil. Ohne Haken gilt „Verformung begrenzen“, wenn es gesetzt ist."
+    ): (
+        "How far this face may move at most under load, in every load case. The "
+        "optimization distributes the material accordingly; the finished part is checked. "
+        "Without the tick, “Limit deformation” applies if it is set."
+    ),
+    (
+        "So weit darf sich diese Fläche unter Last höchstens verdrehen oder schief "
+        "stellen, um jede Achse. Mehrere Flächen zählen zusammen: bei einem Motor an vier "
+        "Bohrungen also, wie schief der Motor steht. 1° sind etwa 1,7 mm auf 100 mm Länge."
+    ): (
+        "How far this face may rotate or tilt at most under load, about any axis. Several "
+        "faces count together: for a motor on four holes, this is how much the motor "
+        "tilts. 1° is about 1.7 mm over a length of 100 mm."
+    ),
+    "Zählt jede Bewegung der Fläche, egal wohin. Das ist die strengste Wahl.": (
+        "Counts every movement of the face, no matter where to. This is the strictest choice."
+    ),
+    (
+        "Zählt nur die Bewegung in der Richtung, in die die Kraft wirkt, und nur in den "
+        "Lastfällen, in denen sie wirkt."
+    ): (
+        "Counts only the movement in the direction in which the force acts, and only in "
+        "the load cases in which it acts."
+    ),
+    "Zählt nur die Bewegung entlang dieser Achse (CAD-Koordinaten), vor und zurück.": (
+        "Counts only the movement along this axis (CAD coordinates), back and forth."
+    ),
+    "Die Punkte liegen auf einer Linie oder in einem Punkt; ihre Verdrehung ist nicht messbar.": (
+        "The points lie on one line or in one point; their rotation cannot be measured."
+    ),
+    "Es gibt keine Grenze für Verschiebung oder Verdrehung.": (
+        "There is no limit for displacement or rotation."
     ),
 }
 

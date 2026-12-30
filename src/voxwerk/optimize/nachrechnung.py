@@ -24,14 +24,23 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import asdict, dataclass
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from voxwerk.core.bewegung import Kraftgrenze
 from voxwerk.core.problem import REDUKTION_MIN_PROZENT, Aufgabe
 from voxwerk.strength.pruefung import GRENZE, Festigkeitspruefung
+from voxwerk.validation.kraftgrenzen import (
+    VERDREHUNG,
+    VERSCHIEBUNG,
+    Grenzbefund,
+    engste,
+    pruefe_loesungen,
+)
 
 # Konzept: "V_neu = V * (1 + 0,5 * (r - 1))".
 ANNAEHERUNG = 0.5
@@ -154,6 +163,14 @@ RUNDUNG_VERDACHT = 1.5
 Ursache. [A] -- gemessen nur am Motorhalter bei 1 mm: derselbe Entwurf gibt mit 1,5 Voxeln Rundung
 0,69 mm nach, mit 0,5 Voxeln 0,148 mm, im Voxelmodell 0,133 mm (23.12.2026)."""
 
+VOXEL_SPIELRAUM = 1.2
+"""Bis zu diesem Vielfachen der Grenze am vollen Voxelmodell bricht der Lauf nicht ab. Das Modell
+kann nachgiebiger sein als das Netz des Nachweises: Halter1 bei 1 mm verdreht sich voll um 0,512
+gegen 0,457 Grad, also um das 1,12-fache (30.12.2026). [A] für andere Bauteile."""
+
+VOLL_ABSTAND = 1.1
+"""So weit über dem Wert des voll gefüllten Bauteils bleibt die Grenze eines weiteren Laufs. [A]"""
+
 VERFORMUNG_SICHERHEIT = 0.98
 """Die strengere Grenze liegt so weit unter dem gemessenen Verhältnis, weil der Lauf seine Grenze
 bis auf 2 % genau hält (`schleife.VERFORMUNG_TOLERANZ`)."""
@@ -174,28 +191,71 @@ class Verformungsempfehlung:
     reduktion_empfohlen: int
     """Die bestellte Reduktion, wenn eine strengere Rechnung reichen kann, sonst weniger."""
 
+    kraft: str = ""
+    """Die Kraft, um deren eigene Grenze es geht; leer: die gemeinsame Verformungsgrenze."""
+
+    einheit: str = "mm"
+    """„Grad“, wenn es um eine Verdrehung geht; dann stehen auch die drei Längen in Grad."""
+
+    @property
+    def strenge(self) -> float:
+        """Der Faktor auf alle Grenzen für einen weiteren Lauf."""
+        return min(self.im_lauf_mm / self.grenze_mm, 1.0)
+
     def text(self) -> str:
         """Der Satz für Protokoll, Bericht und Rückfrage."""
-        kopf = (
-            f"Das fertige Bauteil verformt sich um {_laenge(self.erreicht_mm)} mm, erlaubt sind "
-            f"{_laenge(self.grenze_mm)} mm."
-        )
+        erreicht, grenze = _laenge(self.erreicht_mm), _laenge(self.grenze_mm)
+        if not self.kraft:
+            kopf = f"Das fertige Bauteil verformt sich um {erreicht} mm, erlaubt sind {grenze} mm."
+        elif self.einheit == "Grad":
+            kopf = (
+                f"'{self.kraft}' verdreht sich am fertigen Bauteil um {erreicht} Grad, erlaubt "
+                f"sind {grenze} Grad."
+            )
+        else:
+            kopf = (
+                f"'{self.kraft}' verschiebt sich am fertigen Bauteil um {erreicht} mm, erlaubt "
+                f"sind {grenze} mm."
+            )
+        im_lauf = f"{_laenge(self.im_lauf_mm)} {self.einheit}"
+        # Die Klammer trennt die Sätze auch für die Übersetzung: Endet dieser wie der Kopf auf
+        # „mm.“, hält sie beide für einen.
         if self.reduktion_empfohlen >= math.floor(self.reduktion_bestellt):
             text = (
                 f"{kopf} In der Optimierung war die Grenze eingehalten, das fertige Bauteil ist "
-                f"nachgiebiger. Ein weiterer Lauf rechnet deshalb strenger, mit "
-                f"{_laenge(self.im_lauf_mm)} mm."
+                f"nachgiebiger. Ein weiterer Lauf rechnet deshalb strenger (mit {im_lauf})."
             )
-            if self.im_lauf_mm * RUNDUNG_VERDACHT < self.grenze_mm:
-                text += (
-                    " Der Unterschied ist groß, wahrscheinlich hat die Rundung dünne Streben "
-                    "geschwächt. Dann hilft auch eine kleinere Rundung mit „Neu fertigstellen“."
-                )
-            return text
-        return (
-            f"{kopf} Mit so wenig Material war die Grenze nicht zu erreichen. Empfohlen sind "
-            f"{self.reduktion_empfohlen} % Gewichtsreduktion, das ist eine Schätzung. Ein weiterer "
-            f"Lauf rechnet mit {_laenge(self.im_lauf_mm)} mm."
+        else:
+            text = (
+                f"{kopf} Mit so wenig Material war die Grenze nicht zu erreichen. Empfohlen sind "
+                f"{self.reduktion_empfohlen} % Gewichtsreduktion, das ist eine Schätzung. Ein "
+                f"weiterer Lauf rechnet mit der Grenze {im_lauf}."
+            )
+        if self.im_lauf_mm * RUNDUNG_VERDACHT < self.grenze_mm:
+            text += (
+                " Der Unterschied ist groß, wahrscheinlich hat die Rundung dünne Streben "
+                "geschwächt. Dann hilft auch eine kleinere Rundung mit „Neu fertigstellen“."
+            )
+        return text
+
+    def nicht_unter(self, voll: float) -> Verformungsempfehlung:
+        """Dieselbe Empfehlung, aber nie strenger, als das voll gefüllte Bauteil es kann.
+
+        `voll`: der größte Grenzanteil am vollen Entwurfsraum (`groesster_grenzanteil`). Weniger
+        Material kommt nicht darunter; ein Lauf mit strengerer Grenze liefe ihr nur hinterher
+        (Motorhalter, 30.12.2026: verlangt wären 0,092 Grad, voll gefüllt sind es 0,114). Dann
+        hilft nur mehr Material.
+        """
+        mindestens = min(VOLL_ABSTAND * voll, 1.0) * self.grenze_mm
+        if self.im_lauf_mm >= mindestens:
+            return self
+        r = self.erreicht_mm / self.grenze_mm
+        return replace(
+            self,
+            im_lauf_mm=mindestens,
+            reduktion_empfohlen=min(
+                self.reduktion_empfohlen, _weniger_reduktion(self.reduktion_bestellt, r)
+            ),
         )
 
     def als_json(self) -> dict[str, Any]:
@@ -209,6 +269,8 @@ class Verformungsempfehlung:
             im_lauf_mm=float(daten["im_lauf_mm"]),
             reduktion_bestellt=float(daten["reduktion_bestellt"]),
             reduktion_empfohlen=int(daten["reduktion_empfohlen"]),
+            kraft=str(daten.get("kraft", "")),
+            einheit=str(daten.get("einheit", "mm")),
         )
 
 
@@ -216,8 +278,22 @@ def _laenge(wert_mm: float) -> str:
     return f"{wert_mm:.3g}".replace(".", ",")
 
 
+def _weniger_reduktion(bestellt: float, r: float) -> int:
+    """Die Reduktion in ganzen Prozent, wenn das Material nicht reicht; `r`: erreicht / Grenze."""
+    anteil = 1.0 - bestellt / 100.0
+    neu = min(naechster_volumenanteil(anteil, r), 0.5 * (1.0 + anteil))
+    empfohlen = min(math.floor(100.0 * (1.0 - neu) + 1e-9), math.ceil(bestellt) - 1)
+    return max(empfohlen, int(REDUKTION_MIN_PROZENT))
+
+
 def empfehle_bei_verformung(
-    aufgabe: Aufgabe, erreicht_mm: float, im_lauf_erreicht_mm: float, im_lauf_eingehalten: bool
+    aufgabe: Aufgabe,
+    erreicht_mm: float,
+    im_lauf_erreicht_mm: float,
+    im_lauf_eingehalten: bool,
+    grenze: float | None = None,
+    kraft: str = "",
+    einheit: str = "mm",
 ) -> Verformungsempfehlung | None:
     """Wie ein weiterer Lauf die Verformungsgrenze am fertigen Netz trifft; `None`, wenn sie hält.
 
@@ -225,8 +301,12 @@ def empfehle_bei_verformung(
     bei 1 mm: Netz zu Lauf 1,1 bis 1,4). Der nächste Lauf rechnet mit der Grenze geteilt durch
     dieses Verhältnis. Hielt schon der Lauf seine Grenze nicht, reicht das Material nicht; dann
     gibt die Formel von `naechster_volumenanteil` eine geringere Reduktion.
+
+    `grenze`, `kraft`, `einheit`: die eigene Grenze einer Kraft (`Verformungsempfehlung`); ohne sie
+    gilt die gemeinsame.
     """
-    grenze = aufgabe.ziel.verformung_mm
+    if grenze is None:
+        grenze = aufgabe.ziel.verformung_mm
     if grenze is None or erreicht_mm <= grenze:
         return None
     verhaeltnis = max(erreicht_mm / im_lauf_erreicht_mm, 1.0) if im_lauf_erreicht_mm > 0 else 1.0
@@ -236,17 +316,15 @@ def empfehle_bei_verformung(
     bestellt = float(aufgabe.ziel.gewichtsreduktion_prozent)
     empfohlen = int(math.floor(bestellt + 1e-9))
     if not im_lauf_eingehalten:
-        neu = min(
-            naechster_volumenanteil(aufgabe.ziel.verbleibender_anteil, erreicht_mm / grenze),
-            0.5 * (1.0 + aufgabe.ziel.verbleibender_anteil),
-        )
-        empfohlen = min(math.floor(100.0 * (1.0 - neu) + 1e-9), math.ceil(bestellt) - 1)
+        empfohlen = _weniger_reduktion(bestellt, erreicht_mm / grenze)
     return Verformungsempfehlung(
         erreicht_mm=float(erreicht_mm),
         grenze_mm=float(grenze),
         im_lauf_mm=float(im_lauf),
         reduktion_bestellt=bestellt,
-        reduktion_empfohlen=max(empfohlen, int(REDUKTION_MIN_PROZENT)),
+        reduktion_empfohlen=empfohlen,
+        kraft=kraft,
+        einheit=einheit,
     )
 
 
@@ -399,13 +477,44 @@ def pruefe_vollen_entwurfsraum(
 
 def verformung_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "automatisch") -> float:
     """Die größte Verschiebung an den Lastflächen, wenn der Entwurfsraum ganz gefüllt ist (mm)."""
+    _, loesungen = _loese_vollen_entwurfsraum(aufgabe, verfahren, None)
+    return _groesste_verschiebung(aufgabe, loesungen)
+
+
+def _groesste_verschiebung(aufgabe: Aufgabe, loesungen: Sequence[np.ndarray]) -> float:
+    """Die größte Verschiebung an den Lastflächen über alle Lastfälle (mm)."""
     from voxwerk.optimize.verformung import lastknoten
 
-    _, loesungen = _loese_vollen_entwurfsraum(aufgabe, verfahren, None)
     knoten = lastknoten(aufgabe.lastfaelle)
     return max(
         float(np.linalg.norm(np.asarray(u).reshape(-1, 3)[knoten], axis=1).max()) for u in loesungen
     )
+
+
+def groesster_grenzanteil(
+    aufgabe: Aufgabe,
+    grenzen: Sequence[Kraftgrenze],
+    gemeinsam_mm: float | None,
+    loesungen: Sequence[np.ndarray],
+) -> float:
+    """Wie weit die engste Grenze für Verschiebung oder Verdrehung ausgenutzt ist (1: ganz).
+
+    `grenzen` leer: Es gibt nur die gemeinsame Verformungsgrenze."""
+    if grenzen:
+        nummern = [fall.nummer for fall in aufgabe.lastfaelle]
+        befund = engste(pruefe_loesungen(grenzen, nummern, loesungen, gemeinsam_mm))
+        return 0.0 if befund is None else befund.anteil
+    if gemeinsam_mm is None:
+        raise ValueError("Es gibt keine Grenze für Verschiebung oder Verdrehung.")
+    return _groesste_verschiebung(aufgabe, loesungen) / gemeinsam_mm
+
+
+def grenzanteil_vollstaendig_gefuellt(
+    aufgabe: Aufgabe, grenzen: Sequence[Kraftgrenze], gemeinsam_mm: float | None
+) -> float:
+    """`groesster_grenzanteil` am vollständig gefüllten Entwurfsraum."""
+    _, loesungen = _loese_vollen_entwurfsraum(aufgabe, "automatisch", None)
+    return groesster_grenzanteil(aufgabe, grenzen, gemeinsam_mm, loesungen)
 
 
 def pruefe_verformungsziel(aufgabe: Aufgabe) -> str:
@@ -413,22 +522,55 @@ def pruefe_verformungsziel(aufgabe: Aufgabe) -> str:
 
     Voll gefüllt ist das Bauteil am steifsten. Nur mit Eigengewicht, Beschleunigung oder Fliehkraft
     kann weniger Material auch weniger Last heißen; dann ist es ein Hinweis (Rückgabe), kein
-    Abbruch. Ohne Grenze und wenn sie erreichbar ist, kommt ein leerer Text zurück.
+    Abbruch. Ebenso bei knapper Überschreitung (`VOXEL_SPIELRAUM`): Entschieden wird am Netz. Ohne
+    Grenze und wenn sie erreichbar ist, kommt ein leerer Text zurück.
 
     Raises:
         ValueError: wenn die Grenze sicher nicht erreichbar ist.
     """
+    if aufgabe.kraftgrenzen:
+        befund = engste(_grenzen_voll(aufgabe))
+        if befund is None or befund.eingehalten:
+            return ""
+        return _nicht_erreichbar(aufgabe, befund)
     grenze = aufgabe.ziel.verformung_mm
     if grenze is None:
         return ""
     voll = verformung_vollstaendig_gefuellt(aufgabe)
     if voll <= grenze:
         return ""
-    satz = (
-        f"Schon das voll gefüllte Bauteil verformt sich um {_laenge(voll)} mm, erlaubt sind "
-        f"{_laenge(grenze)} mm."
+    return _nicht_erreichbar(aufgabe, Grenzbefund("", "", VERSCHIEBUNG, "alle", voll, grenze))
+
+
+def _grenzen_voll(aufgabe: Aufgabe) -> list[Grenzbefund]:
+    """Alle Grenzen am vollständig gefüllten Entwurfsraum."""
+    _, loesungen = _loese_vollen_entwurfsraum(aufgabe, "automatisch", None)
+    nummern = [fall.nummer for fall in aufgabe.lastfaelle]
+    return pruefe_loesungen(aufgabe.kraftgrenzen, nummern, loesungen, aufgabe.ziel.verformung_mm)
+
+
+def _satz_voll(b: Grenzbefund) -> str:
+    erreicht, grenze = _laenge(b.erreicht), _laenge(b.grenze)
+    if not b.kraft:
+        return (
+            f"Schon das voll gefüllte Bauteil verformt sich um {erreicht} mm, erlaubt sind "
+            f"{grenze} mm."
+        )
+    if b.art == VERDREHUNG:
+        return (
+            f"Schon am voll gefüllten Bauteil verdreht sich '{b.kraft}' um {erreicht} Grad, "
+            f"erlaubt sind {grenze} Grad."
+        )
+    return (
+        f"Schon am voll gefüllten Bauteil verschiebt sich '{b.kraft}' um {erreicht} mm, erlaubt "
+        f"sind {grenze} mm."
     )
-    if any(fall.volumenlast is not None for fall in aufgabe.lastfaelle):
+
+
+def _nicht_erreichbar(aufgabe: Aufgabe, befund: Grenzbefund) -> str:
+    satz = _satz_voll(befund)
+    unsicher = any(fall.volumenlast is not None for fall in aufgabe.lastfaelle)
+    if unsicher or befund.anteil <= VOXEL_SPIELRAUM:
         return f"{satz} Die Verformungsgrenze ist wahrscheinlich nicht erreichbar."
     raise ValueError(
         f"{satz} Die Verformungsgrenze ist damit nicht erreichbar: Erhöhe sie, oder ändere Last, "
