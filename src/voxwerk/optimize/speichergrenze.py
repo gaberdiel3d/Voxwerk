@@ -9,17 +9,23 @@ statt auszulagern (und den Lauf zu verlangsamen) bricht der Lauf **vor dem
 Start** mit einer Meldung ab, wenn die Optimierung nicht in den freien Speicher
 passt.
 
-**Optimierung, neu gemessen am 12.12.2026** (ganzer Produktlauf mit Vorgaben, Prozess-Spitze
-samt Kindprozessen, alle 20 ms abgetastet; Stand nach Matrixfreiheit, Mehrgitter und adaptivem
-beta): Kragarm 1 mm, 318.087 Elemente: 1,33 GB (4,2 GB je Million); Fontblock 0,65 mm, 985.920
-Elemente, b1n und drei Strebenrunden: 3,30 GB (3,35). Angesetzt: 5,0 GB je Million (rund 20 % über
-dem höheren Wert, [A] bis mehr Teile gemessen sind). Die alte Basis vom 18.11.2026 (bis 9,1 GB je
-Million, angesetzt 11,0) galt vor diesen Umbauten und lehnte den Fontblock 0,65 mm ab (geschätzt
-10,8 GB, gemessen 3,3). Die Festigkeitsprüfung liegt kurz über der Optimierung, weil fTetWild
-daneben im eigenen Prozess vernetzt (Kragarm 2,03 GB, davon 0,88 im Kindprozess; Fontblock 3,85,
-davon 0,60); beides deckt die geschätzte Spitze des ganzen Laufs. Ganzer Lauf gemessen: Kragarm
-5,31 GB (Nachweis, 147.897 Tetraeder), Fontblock 4,19 GB (Nachweis, 101.375 Tetraeder); die
-Schätzung mit Volumen sagte 6,2 und 5,9 GB.
+**Optimierung, neu gemessen am 30.12.2026** (ganze Produktläufe mit Vorgaben, belegter
+Arbeitsspeicher samt Kindprozessen, etwa alle 30 ms abgetastet; Stand nach der Übertragung ohne
+Matrix und dem blockweisen Muster). Höchster Wert vor dem Nachweis:
+
+| Bauteil | Elemente | Optimierung | Strebenrunden | Festigkeitsprüfung |
+|---|---|---|---|---|
+| Kragarm 1 mm | 318.087 | 1,05 GB | -- | 1,54 GB |
+| Wandwinkel 1,2 mm | 830.300 | 1,94 GB | 2,93 GB | 2,63 GB |
+| Fontblock 0,65 mm | 985.920 | 2,27 GB | 3,39 GB | 3,33 GB |
+| Halter1 0,7 mm | 1.009.152 | 2,21 GB | -- | 2,80 GB |
+| Halter1 0,5 mm | 2.684.176 | 5,14 GB | -- | 5,68 GB |
+
+Angesetzt: 0,8 GB Grundbedarf plus 3,2 GB je Million Elemente; das liegt 17 bis 18 % über den
+Punkten, die binden (Kragarm, Wandwinkel, Fontblock), und deckt Strebenrunden und
+Festigkeitsprüfung mit. [A]: Strebenrunden sind nur bis 1 Million Elemente gemessen, darüber ist
+linear fortgeschrieben. Vorher galten 5,0 GB je Million ohne Grundbedarf (12.12.2026) und 11,0
+(18.11.2026).
 
 * Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): Prozess-Spitze
   5,29 GB (Kragarm 1 mm, 150.890 Tetraeder), 5,41 GB (x_achse 0,55 mm) und
@@ -47,7 +53,7 @@ Schätzung mit Volumen sagte 6,2 und 5,9 GB.
 
 **Sicherheitsfaktor** 1,15 auf jede Schätzung gegen den freien Speicher.
 Die Koeffizienten sind Annahmen [A], bis mehr Teile gemessen sind; der Koeffizient der
-Optimierung stammt seit dem 12.12.2026 von zwei ganzen Läufen (Kragarm, Fontblock).
+Optimierung stammt seit dem 30.12.2026 von fünf ganzen Läufen an vier Bauteilen.
 """
 
 from __future__ import annotations
@@ -58,8 +64,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-GB_JE_MILLION_ELEMENTE: float = 5.0
-"""Spitze der Optimierung je Million Elemente (gemessen höchstens 4,2; 12.12.2026) [A]."""
+GRUNDBEDARF_GB: float = 0.8
+"""Fester Teil der Spitze vor dem Nachweis in GB (Prozess, Bibliotheken; 30.12.2026) [A]."""
+
+GB_JE_MILLION_ELEMENTE: float = 3.2
+"""Anteil dieser Spitze je Million Elemente (Optimierung samt Strebenrunden; 30.12.2026) [A]."""
 
 NACHWEIS_GB: float = 10.5
 """Spitze des Nachweises am Netz, wenn das Volumen nicht bekannt ist; gemessen 5,3, 5,4 und 9,1 GB
@@ -162,7 +171,7 @@ def schaetze_speicher(
             "Für die Schätzung des Nachweises gehören das Volumen und die Voxelkante zusammen; "
             f"angegeben ist nur {'das Volumen' if voxelkante_mm is None else 'die Voxelkante'}."
         )
-    opt = GB_JE_MILLION_ELEMENTE * elemente / 1.0e6
+    opt = GRUNDBEDARF_GB + GB_JE_MILLION_ELEMENTE * elemente / 1.0e6
     tetraeder: int | None = None
     nachweis = NACHWEIS_GB
     if material_mm3 is not None and voxelkante_mm is not None:

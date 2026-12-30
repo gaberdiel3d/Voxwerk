@@ -97,7 +97,8 @@ Bauteile, aber rechne mit Ecken und Kanten. Rückmeldungen und Fehlerberichte si
 
 **Was dein Bauteil braucht**, hängt von der Zahl der Voxel (Elemente) ab:
 
-- Arbeitsspeicher: grob **10 GB je Million Elemente**.
+- Arbeitsspeicher: grob **1 GB plus gut 3 GB je Million Elemente**. Die Prüfung am Ende braucht je
+  nach Größe des Bauteils zusätzlich Platz, oft 4 bis 8 GB insgesamt.
 - Halbe Voxelgröße ergibt **8-mal so viele Elemente**, also 8-mal so viel Speicher und einen deutlich
   längeren Lauf.
 - Vor jedem Lauf schätzt Voxwerk Speicher und Zeit und warnt dich, wenn es nicht passt.

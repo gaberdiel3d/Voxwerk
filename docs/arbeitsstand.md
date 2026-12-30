@@ -15092,3 +15092,31 @@ in `spikes/archiv/`. In `test_mehrgitter_fest.py` waren Umlaute zerstört, jetzt
 (einmal von Hand geprüft, 2e-14). Gut 1200 betroffene Tests bestanden, ruff sauber. Die volle Suite und der CalculiX-Eichsatz liefen nicht.
 
 *Lehre:* Dauerbedarf und Spitze sind zweierlei. Vor einer Aussage zur Spitze messen, **wann** sie auftritt.
+
+### Speicherwarnung an den neuen Bedarf angepasst (30.12.2026)
+
+**Analyse.** *Gemessen:* fünf ganze Läufe mit Nachweis, belegter Arbeitsspeicher samt Kindprozessen, etwa alle 30 ms. Die ersten
+vier liefen zu zweit nebeneinander, ihre Zeiten sind deshalb nicht vergleichbar; frei blieben immer über 7 GB.
+
+| Bauteil | Elemente | Optimierung | Strebenrunden | Festigkeit | Nachweis | Schätzung alt | Schätzung neu |
+|---|---|---|---|---|---|---|---|
+| Kragarm 1 mm | 318.087 | 1,05 | -- | 1,54 | 2,33 | 1,6 | 1,8 |
+| Wandwinkel 1,2 mm | 830.300 | 1,94 | 2,93 | 2,63 | 3,37 | 4,2 | 3,5 |
+| Fontblock 0,65 mm | 985.920 | 2,27 | 3,39 | 3,33 | 2,44 | 4,9 | 4,0 |
+| Halter1 0,7 mm | 1.009.152 | 2,21 | -- | 2,80 | 2,34 | 5,0 | 4,0 |
+| Halter1 0,5 mm | 2.684.176 | 5,14 | -- | 5,68 | 2,82 | 13,4 | 9,4 |
+
+(GB; „Schätzung“ ist der Teil vor dem Nachweis.) Die Spitze des ganzen Fontblock-Laufs ist damit 3,39 GB. Am 29.12. waren es 4,73 GB,
+dort ohne Nachweis; die Vermutung, dieser Wert bleibe gleich, war falsch.
+*Geändert:* `GRUNDBEDARF_GB` 0,8 (neu) und `GB_JE_MILLION_ELEMENTE` 5,0 -> 3,2, dazu die Zahlen in `konzept.md` und den Readmes.
+Halter1 mit 0,5 mm wurde bei 14,4 GB frei abgelehnt und lief mit `--speicher-ignorieren` ohne Engpass durch; jetzt startet er.
+*Angenommen [A]:* Strebenrunden über 1 Million Elemente sind fortgeschrieben, nicht gemessen. Läufe mit Bolzenlagern und mit
+mehreren Lastfällen sind nicht eigens gemessen.
+*Vorgemerkt:* (a) Die Strebenrunden brauchen rund 1 GB mehr als die Optimierung davor; Ursache nicht untersucht. (b) Der Nachweis
+wird nach zugesagtem Speicher geschätzt und liegt 1,6- bis 2,3-fach über dem belegten; dadurch warnt das Programm eher zu früh.
+(c) `groesste_elementzahl` springt beim festen Ansatz 10,5 GB: 3,0 Mio. Elemente bei 12 GB frei, 0,2 Mio. bei 12,4 GB. Das war
+schon vorher so und macht den Startwert der Voxelkante dort gröber als nötig.
+
+**Aufräumen.** Alte Messwerte im Modulkopf ersetzt. **Optimierung.** Keine. **Richtigkeit.** Betroffene Tests bestanden, ruff sauber.
+Drei Tests hingen an der alten Zahl und wurden angepasst (Messpunkte; freier Speicher 24 -> 22 GB und 0,5 -> 1,0 GB).
+Volle Suite und CalculiX-Eichsatz liefen nicht.

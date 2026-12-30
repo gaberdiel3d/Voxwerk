@@ -67,7 +67,7 @@ class TestVoxelgroesse:
 
     def test_der_speicher_macht_sie_groeber(self) -> None:
         frei = voxelgroesse_isotrop(np.array([200.0, 200.0, 5.0]))
-        knapp = voxelgroesse_isotrop(np.array([200.0, 200.0, 5.0]), verfuegbar_gb=0.5)
+        knapp = voxelgroesse_isotrop(np.array([200.0, 200.0, 5.0]), verfuegbar_gb=1.0)
         assert knapp > frei
 
     def test_unbrauchbare_ausdehnung_wird_gemeldet(self) -> None:

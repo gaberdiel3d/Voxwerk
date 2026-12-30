@@ -92,7 +92,8 @@ parts, but expect rough edges. Feedback and bug reports are very welcome on
 
 **How much your part needs** depends on the number of voxels (elements):
 
-- Memory: roughly **10 GB of RAM per million elements**.
+- Memory: roughly **1 GB plus a good 3 GB of RAM per million elements**. Depending on the size of your
+  part, the final check needs its own share, often 4 to 8 GB in total.
 - Halving the voxel size gives **8 times as many elements**, so 8 times the memory and a much longer run.
 - Before each run Voxwerk estimates memory and time and warns you if it won't fit.
 

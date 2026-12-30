@@ -17,6 +17,7 @@ import pytest
 
 from voxwerk.optimize.speichergrenze import (
     GB_JE_MILLION_ELEMENTE,
+    GRUNDBEDARF_GB,
     NACHWEIS_GB,
     NACHWEIS_GB_JE_TETRAEDER,
     NACHWEIS_GRUNDBEDARF_GB,
@@ -33,11 +34,14 @@ from voxwerk.optimize.speichergrenze import (
 
 
 class TestSchaetzung:
-    # Gemessene Prozess-Spitzen der Optimierung am 12.12.2026 (ganze Produktlaeufe mit
-    # Vorgaben, samt Kindprozessen): (Elemente, GB). Die Schaetzung darf keinen unterschreiten.
+    # Gemessene Spitzen vor dem Nachweis am 30.12.2026 (ganze Produktläufe, samt Kindprozessen;
+    # Optimierung, Strebenrunden und Festigkeitsprüfung): (Elemente, GB).
     GEMESSEN = (
-        (318_087, 1.33),  # Kragarm 1 mm
-        (985_920, 3.30),  # Fontblock 0,65 mm, b1n und drei Strebenrunden
+        (318_087, 1.54),  # Kragarm 1 mm (Festigkeitsprüfung)
+        (830_300, 2.93),  # Wandwinkel 1,2 mm (Strebenrunden)
+        (985_920, 3.39),  # Fontblock 0,65 mm (Strebenrunden)
+        (1_009_152, 2.80),  # Halter1 0,7 mm (Festigkeitsprüfung)
+        (2_684_176, 5.68),  # Halter1 0,5 mm (Festigkeitsprüfung)
     )
 
     def test_gemessene_punkte_werden_nicht_unterschaetzt(self) -> None:
@@ -45,9 +49,9 @@ class TestSchaetzung:
             assert schaetze_speicher(elemente).optimierung_gb >= gb, elemente
 
     def test_reserve_ueber_dem_gemessenen_maximum(self) -> None:
-        """Mindestens 10 % ueber der hoechsten gemessenen Spitze je Million Elemente."""
-        hoechste = max(gb / (n / 1.0e6) for n, gb in self.GEMESSEN)
-        assert GB_JE_MILLION_ELEMENTE >= 1.1 * hoechste
+        """Mindestens 10 % über jedem gemessenen Punkt."""
+        for elemente, gb in self.GEMESSEN:
+            assert schaetze_speicher(elemente).optimierung_gb >= 1.1 * gb, elemente
 
     def test_der_nachweis_liegt_ueber_den_gemessenen_spitzen(self) -> None:
         # Kragarm 1 mm 5,29 GB, x_achse 0,55 mm 5,41 GB, Kopfhalter 9,14 GB (Prozess-Spitze)
@@ -56,8 +60,12 @@ class TestSchaetzung:
     def test_wachst_linear_mit_den_elementen(self) -> None:
         a = schaetze_speicher(100_000).optimierung_gb
         b = schaetze_speicher(200_000).optimierung_gb
-        assert b == pytest.approx(2.0 * a)
-        assert a == pytest.approx(0.1 * GB_JE_MILLION_ELEMENTE)
+        assert b - a == pytest.approx(0.1 * GB_JE_MILLION_ELEMENTE)
+        assert a == pytest.approx(GRUNDBEDARF_GB + 0.1 * GB_JE_MILLION_ELEMENTE)
+
+    def test_halter1_mit_05_mm_wird_nicht_mehr_abgelehnt(self) -> None:
+        # Abgelehnt mit 13,4 GB geschätzt bei 14,4 GB frei; gemessen 5,68 GB (30.12.2026).
+        assert not pruefe_speicher(2_684_176, verfuegbar_gb=14.4).abbruch
 
     def test_produktspitze_ist_nie_kleiner_als_beide_teile(self) -> None:
         for n in (50_000, 318_087, 621_000, 2_000_000):
@@ -175,7 +183,7 @@ class TestNachweisAusVolumenUndKante:
     def test_der_nachweis_allein_ist_eine_warnung_kein_abbruch(self) -> None:
         """Passt die Optimierung, aber nicht der Nachweis: Warnung mit Hinweis, kein Abbruch."""
         u = pruefe_speicher(
-            599_950, verfuegbar_gb=24.0, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75
+            599_950, verfuegbar_gb=22.0, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75
         )
         assert u.zustand == "warnung" and not u.abbruch
         assert "Nachweis" in u.text and "GB" in u.text
@@ -237,7 +245,7 @@ class TestPruefungFuerEineAufgabe:
         assert "GB, Nachweis" in u.text and "Tetraeder), Spitze" in u.text
 
     def test_ein_grosses_teil_bekommt_die_warnung_zum_nachweis(self) -> None:
-        # 600.000 Elemente zu 1,75 mm: Optimierung rund 6,6 GB passt in 24 GB, der Nachweis nicht
+        # 600.000 Elemente zu 1,75 mm: Optimierung rund 2,7 GB passt in 24 GB, der Nachweis nicht
         a = self._aufgabe(600_000, 0, 0.5, 1.75)
         u = pruefe_speicher_aufgabe(a, verfuegbar_gb=24.0)
         assert u.zustand == "warnung" and "Nachweis" in u.text
