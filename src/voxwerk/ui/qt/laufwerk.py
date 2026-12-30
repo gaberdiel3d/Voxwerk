@@ -23,7 +23,10 @@ Qt dafuer vorsieht: Sie werden in die Warteschlange des Zielfadens gelegt.
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6 import QtCore
 
@@ -87,6 +90,20 @@ class Laufwerk(QtCore.QThread):
         self._knicken = knicken
         self._ueberschreiben = ueberschreiben
 
+    def _laufangaben(self) -> dict[str, Any]:
+        """Was ein einzelner Lauf und jede Runde von „So leicht wie möglich“ gemeinsam haben."""
+        return dict(
+            iterationen=self._iterationen,
+            kein_nachweis=self._kein_nachweis,
+            kein_original=self._kein_original,
+            resonanzen=self._resonanzen,
+            resonanz_bis_Hz=self._resonanz_bis_Hz,
+            knicken=self._knicken,
+            ueberschreiben=self._ueberschreiben,
+            speicher_ignorieren=self._speicher_ignorieren,
+            melde=self.meldung.emit,
+        )
+
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
         from voxwerk import prioritaet
         from voxwerk.optimize import Konstanten
@@ -103,18 +120,10 @@ class Laufwerk(QtCore.QThread):
                 code = rechne_projekt(
                     self._datei,
                     self._ausgabe,
-                    iterationen=self._iterationen,
-                    kein_nachweis=self._kein_nachweis,
-                    kein_original=self._kein_original,
-                    resonanzen=self._resonanzen,
-                    resonanz_bis_Hz=self._resonanz_bis_Hz,
-                    knicken=self._knicken,
-                    ueberschreiben=self._ueberschreiben,
-                    speicher_ignorieren=self._speicher_ignorieren,
-                    melde=self.meldung.emit,
                     je_iteration=je_iteration,
                     fertigstellen_aus=self._fertigstellen_aus,
                     warmstart_aus=self._warmstart_aus,
+                    **self._laufangaben(),
                 )
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             # **Ein Fehler im Faden darf das Programm nicht mitnehmen.** Eine
@@ -124,6 +133,86 @@ class Laufwerk(QtCore.QThread):
             self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}")
             return
         self.fertig.emit(int(code), str(self._ausgabe))
+
+
+class Suchwerk(Laufwerk):
+    """Fährt „So leicht wie möglich“ (`voxwerk.leichtsuche`): mehrere Läufe hintereinander."""
+
+    runde = QtCore.Signal(int)
+    """Die Nummer der Runde, die gerade beginnt."""
+
+    gefunden = QtCore.Signal(object)
+    """Das `Suchergebnis`; ersetzt `fertig`."""
+
+    def __init__(
+        self, konfigurationsdatei: Path, ordner_fuer: Callable[[int], Path], **angaben: Any
+    ) -> None:
+        super().__init__(konfigurationsdatei, Path(konfigurationsdatei).parent, **angaben)
+        self._ordner_fuer = ordner_fuer
+        self._beendet = threading.Event()
+        self.ordner: list[Path] = []
+        """Die Ordner der begonnenen Runden."""
+
+    def beende(self) -> None:
+        """Bricht die laufende Optimierung bei der nächsten Iteration ab; ein laufender Nachweis
+        wird noch fertig. Das beste Ergebnis bis dahin bleibt."""
+        self._beendet.set()
+
+    def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
+        from voxwerk import prioritaet
+        from voxwerk.leichtsuche import suche_leichtestes
+        from voxwerk.optimize import Konstanten
+
+        geplant = Konstanten().max_iterationen if self._iterationen is None else self._iterationen
+        beginn: list[int] = []  # Weitergerechnet zählt die Iteration ab dem Anfang der alten Runde
+
+        def ordner_fuer(nummer: int) -> Path:
+            beginn.clear()
+            ordner = Path(self._ordner_fuer(nummer))
+            self.ordner.append(ordner)
+            self.runde.emit(nummer)
+            return ordner
+
+        def je_iteration(zeile) -> None:
+            if not beginn:
+                beginn.append(int(zeile.iteration))
+            self.fortschritt.emit(int(zeile.iteration) - beginn[0], geplant)
+
+        try:
+            with prioritaet.niedrige_prioritaet():
+                ergebnis = suche_leichtestes(
+                    self._datei,
+                    ordner_fuer,
+                    je_iteration=je_iteration,
+                    beendet=self._beendet.is_set,
+                    **self._laufangaben(),
+                )
+        except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
+            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}{protokoll_hinweis(fehler)}")
+            return
+        self.gefunden.emit(ergebnis)
+
+
+class VollWerk(QtCore.QThread):
+    """Rechnet, wie weit sich das voll gefüllte Bauteil verformt (`analyse.verformung_voll_mm`)."""
+
+    fertig = QtCore.Signal(float)
+    gescheitert = QtCore.Signal(str)
+
+    def __init__(self, konfigurationsdatei: Path, parent: QtCore.QObject | None = None) -> None:
+        super().__init__(parent)
+        self._datei = Path(konfigurationsdatei)
+
+    def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
+        from voxwerk.analyse.ablauf import verformung_voll_mm
+        from voxwerk.config.lesen import lies_konfiguration
+
+        try:
+            wert = verformung_voll_mm(lies_konfiguration(self._datei))
+        except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
+            self.gescheitert.emit(str(fehler))
+            return
+        self.fertig.emit(wert)
 
 
 class OriginalWerk(QtCore.QThread):

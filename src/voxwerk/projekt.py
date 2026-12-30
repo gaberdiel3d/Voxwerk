@@ -1512,6 +1512,26 @@ def _verformungsschritt(nachweis, grenze_mm: float) -> Schritt:
     )
 
 
+def _messwerte(aufgabe, festigkeit, nachweis, netzbefund) -> dict[str, float | int]:
+    """Die Zahlen hinter dem Urteil für `status.json`; was nicht gerechnet wurde, fehlt."""
+    werte: dict[str, float | int] = {
+        "gewichtsreduktion_prozent": float(aufgabe.ziel.gewichtsreduktion_prozent),
+        "koerper": int(netzbefund.anzahl_koerper),
+    }
+    if festigkeit is not None:
+        werte["auslastung_voxel"] = float(festigkeit.auslastung())
+    if nachweis.gelaufen:
+        werte["auslastung_netz"] = float(nachweis.auslastung_netz)
+        if nachweis.verformung_an_lasten is not None:
+            werte["verformung_mm"] = float(nachweis.verformung_an_lasten.an_lasten_mm)
+            if aufgabe.ziel.verformung_mm is not None:
+                werte["verformung_grenze_mm"] = float(aufgabe.ziel.verformung_mm)
+        fall = None if nachweis.knicken is None else nachweis.knicken.kleinster
+        if fall is not None and fall.faktor is not None:
+            werte["knickfaktor"] = float(fall.faktor)
+    return werte
+
+
 def _knickschritt(befund) -> Schritt:
     """Das Knicken im Urteil, nur wenn verlangt: unter 1 beanstandet, ein Hinweis zählt nicht."""
     from voxwerk.validation.knicken import FAKTOR_GRENZE
@@ -2618,6 +2638,7 @@ def rechne_projekt(
         urteil,
         None if empfehlung is None else empfehlung.als_json(),
         None if verformungsempfehlung is None else verformungsempfehlung.als_json(),
+        _messwerte(aufgabe, festigkeit, nachweis, netzbefund),
     )
 
     melde(f"\nGeschrieben nach '{ziel}':")

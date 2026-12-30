@@ -36,7 +36,7 @@ import math
 import re
 import shutil
 import weakref
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -152,7 +152,7 @@ from voxwerk.ui.qt.farbskala import Farbskala
 from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
-from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
+from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk, Suchwerk, VollWerk
 from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild
 from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
@@ -427,6 +427,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._warmstart_aus: Path | None = None
         # Die strengere Verformungsgrenze dieses einen Starts (`Zielvorgabe.verformung_im_lauf_mm`).
         self._verformung_im_lauf: float | None = None
+        # „So leicht wie möglich“: die Verformung des voll gefüllten Bauteils (mm, None: ließ sich
+        # nicht rechnen) und der Schlüssel der Aufgabe, zu der sie gehört.
+        self._voll_werk: VollWerk | None = None
+        self._voll_verformung: tuple[str, float | None] | None = None
+        self._voll_gefragt: str | None = None  # der Schlüssel der laufenden Rechnung
         # **Spannung am Original ohne Lauf** (Knopf, 16.11.2026): das Feld und der Schlüssel der
         # Aufgabe, für die es gerechnet ist. Passt der Schlüssel nicht mehr (anderes Bauteil, andere
         # Last), gilt es nicht; der Zwischenspeicher kann es trotzdem noch haben.
@@ -749,6 +754,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         prozentfeld = QtWidgets.QDoubleSpinBox()
         prozentfeld.setDecimals(0)
         prozentfeld.setSuffix(" %")
+        # **So leicht wie möglich** (Nutzer, 30.12.2026): Das Programm sucht die Reduktion selbst
+        # (`voxwerk/leichtsuche.py`).
+        self._zielart = QtWidgets.QComboBox()
+        uebersetzter_eintrag(self._zielart, "Gewichtsreduktion festlegen", "fest")
+        uebersetzter_eintrag(self._zielart, "So leicht wie möglich", "leicht")
+        self._zielart.setToolTip(
+            "„So leicht wie möglich“: Das Programm sucht die größte Gewichtsreduktion, bei der das "
+            "Bauteil die Festigkeit mit Sicherheitsfaktor und deine Verformungsgrenze einhält. "
+            "Dafür rechnet es bis zu vier ganze Läufe hintereinander, das dauert entsprechend "
+            "länger. Jede Runde bleibt als eigener Lauf erhalten."
+        )
+        self._zielart.currentIndexChanged.connect(self._zielart_geaendert)
+        bereich.zeile("Ziel", self._zielart)
+
         self._reduktion = Schieber(prozentfeld, 1, 5, 95)
         self._reduktion.setValue(60)
         self._reduktion.valueChanged.connect(self._reduktion_geaendert)
@@ -803,6 +822,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._verformung_mm.setEnabled(False)
         self._verformung_an.toggled.connect(self._zeige_original_schalter)
         self._verformung_an.toggled.connect(self._extras_geaendert)
+        self._verformung_an.toggled.connect(self._volle_verformung_rechnen)
         self._verformung_mm.valueChanged.connect(self._extras_geaendert)
         reihe = QtWidgets.QHBoxLayout()
         reihe.setContentsMargins(0, 0, 0, 0)
@@ -811,6 +831,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         huelle = QtWidgets.QWidget()
         huelle.setLayout(reihe)
         bereich.zeile("", huelle)
+        self._volltext = Umbruchtext("")
+        self._volltext.setProperty("rolle", "hinweis")
+        self._verformung_mm.valueChanged.connect(self._zeige_volltext)
+        bereich.zeile("", self._volltext)
 
         # **Was der Lauf ausserdem braucht** (gehoert zur Optimierungseinstellung, nicht
         # zum Bauteil):
@@ -887,6 +911,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._nachweis_an = QtWidgets.QCheckBox("Nachweis am fertigen Netz")
         self._nachweis_an.setChecked(True)
         self._nachweis_an.toggled.connect(self._extras_geaendert)
+        self._nachweis_an.toggled.connect(self._volle_verformung_rechnen)
         bereich.zeile("", self._nachweis_an)
         # **Resonanzfrequenzen** (Nutzer, 22.12.2026): kosten zusätzliche Lösungen am Netz des
         # Nachweises, deshalb aus, bis man sie will.
@@ -1155,6 +1180,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
             "Last noch hält (Diagramm: größte Reduktion je Sicherheitsfaktor)."
         )
         self._knopf_analyse.clicked.connect(self._zeige_analyse)
+        self._knopf_suche_beenden = QtWidgets.QPushButton("Suche beenden")
+        self._knopf_suche_beenden.setToolTip(
+            "Bricht die laufende Optimierung ab und behält das leichteste Ergebnis, das bisher "
+            "gehalten hat. Läuft gerade der Nachweis, wird er noch fertig."
+        )
+        self._knopf_suche_beenden.clicked.connect(self._suche_beenden)
+        self._knopf_suche_beenden.hide()
 
     def _baue_ansicht(self) -> QtWidgets.QWidget:
         from pyvistaqt import QtInteractor
@@ -2244,9 +2276,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._verformung_an.setChecked(k.ziel.verformung_mm is not None)
         self._verformung_mm.setze_intern(k.ziel.verformung_mm or VERFORMUNG_STANDARD_MM)
         self._zeige_original_schalter()
-        self._sicherheit.blockSignals(True)
-        self._sicherheit.setValue(k.material.sicherheitsfaktor)
-        self._sicherheit.blockSignals(False)
+        self._setze_sicherheitsfaktor(k.material.sicherheitsfaktor)
         self._aktion_profil.setEnabled(False)
 
         self._profile_einlesen()
@@ -2514,9 +2544,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         else:
             self._material_entwurf = profil
 
-        self._sicherheit.blockSignals(True)
-        self._sicherheit.setValue(self._material_stand().sicherheitsfaktor)
-        self._sicherheit.blockSignals(False)
+        self._setze_sicherheitsfaktor(self._material_stand().sicherheitsfaktor)
 
         offen = self._material_entwurf is not None
         self._aktion_profil.setEnabled(offen)
@@ -2766,9 +2794,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Entwurf faellt weg -- er gehoerte zum alten Profil.
         self.konfiguration = replace(self.konfiguration, material=profil, material_name=name)
         self._material_entwurf = None
-        self._sicherheit.blockSignals(True)
-        self._sicherheit.setValue(profil.sicherheitsfaktor)
-        self._sicherheit.blockSignals(False)
+        self._setze_sicherheitsfaktor(profil.sicherheitsfaktor)
         self._aktion_profil.setEnabled(False)
         self._veraltet = True
         self._material.aktualisiere()
@@ -2867,6 +2893,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self.konfiguration = replace(self.konfiguration, material=neu, material_name=name)
         self._material_entwurf = None
+        self._setze_sicherheitsfaktor(neu.sicherheitsfaktor)
         # Neu einlesen: Die Liste und die sichtbare Auswahl zeigen das neue Profil (Audit B25).
         self._profile_einlesen()
         self._profilliste_filtern()
@@ -3036,11 +3063,132 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knicken_an.setEnabled(nachweis)
         self._verformung_an.setEnabled(nachweis)
         self._verformung_mm.setEnabled(nachweis and self._verformung_an.isChecked())
+        # Die Suche bestimmt Reduktion und Masse selbst und fragt nach den Runden nicht nach.
+        leicht = self._leicht()
+        for feld in (self._reduktion.zeile, self._zielmasse, self._bauteilmasse):
+            feld.setEnabled(not leicht)
+        self._nachrechnung_an.setEnabled(not leicht)
+        self._zeige_volltext()
         for feld in (self._resonanz_art, self._resonanz_anzahl, self._resonanz_bis):
             feld.setEnabled(nachweis and self._resonanz_an.isChecked())
         bis = self._resonanz_art.currentIndex() == 1
         self._resonanz_anzahl.setVisible(not bis)
         self._resonanz_bis.setVisible(bis)
+
+    def _leicht(self) -> bool:
+        """Ob das Programm die Gewichtsreduktion selbst sucht („So leicht wie möglich“)."""
+        return self._zielart.currentData() == "leicht"
+
+    def _zielart_geaendert(self) -> None:
+        self._zeige_original_schalter()
+        self._extras_geaendert()
+        self._volle_verformung_rechnen()
+
+    def _braucht_volltext(self) -> bool:
+        """Ob die Hilfe zur Verformungsgrenze dasteht: Eine gilt, oder die Suche braucht eine."""
+        return self._leicht() or self._verformungsgrenze_mm() is not None
+
+    def _volle_verformung_rechnen(self) -> None:
+        """Rechnet die Verformung des voll gefüllten Bauteils: die Hilfe neben der
+        Verformungsgrenze. Nur zum aktuellen Aufbau und nur, wenn sie noch fehlt."""
+        from voxwerk.ui.entwurf import was_fehlt
+
+        if not self._braucht_volltext():
+            return
+        if self.aufbau is None or self.pfad is None or self._veraltet:
+            return
+        if self._laufende_vorgaenge():
+            return
+        konfiguration = self.aktuelle_konfiguration()
+        if was_fehlt(konfiguration):
+            return
+        schluessel = analyse_schluessel(konfiguration)
+        if self._voll_verformung is not None and self._voll_verformung[0] == schluessel:
+            self._zeige_volltext()
+            return
+        datei = self.pfad.parent / ".oberflaeche.yaml"
+        schreibe_konfiguration(datei, konfiguration)
+        # Gesperrt wie bei jeder Rechnung im eigenen Faden: Zwei zugleich vertragen sich nicht.
+        self._balken.setVisible(True)
+        self._balken.setRange(0, 0)
+        self._setze_bedienbar(False)
+        self._voll_werk = VollWerk(datei)
+        self._voll_gefragt = schluessel
+        self._voll_werk.fertig.connect(self._volle_verformung_da)
+        self._voll_werk.gescheitert.connect(self._volle_verformung_fehlt)
+        self._voll_werk.start()
+        self._zeige_volltext()
+
+    def _volle_verformung_da(self, wert_mm: float | None) -> None:
+        self._balken.setVisible(False)
+        self._setze_bedienbar(True)
+        self._voll_verformung = (self._voll_gefragt or "", wert_mm)
+        self._voll_gefragt = None
+        self._zeige_volltext()
+
+    def _volle_verformung_fehlt(self, grund: str) -> None:
+        """Nur eine Hilfe: Woran es liegt, sagt spätestens der Lauf; hier genügt das Protokoll."""
+        self._protokolliere(
+            f"Die Verformung des voll gefüllten Bauteils ließ sich nicht rechnen: {grund}"
+        )
+        self._volle_verformung_da(None)
+
+    def _faktortext(self) -> str:
+        """Mit welchem Sicherheitsfaktor gerechnet wird. Ein geänderter Wert im Feld gilt erst, wenn
+        er im Profil steht (`_material_entwurf`)."""
+        feld = self._sicherheit.value()
+        gilt = feld if self.konfiguration is None else self.konfiguration.material.sicherheitsfaktor
+        if math.isclose(feld, gilt, abs_tol=0.005):  # das Feld zeigt zwei Nachkommastellen
+            return vorlage(
+                "Eingehalten wird Sicherheitsfaktor {faktor} (links unter „Material“).",
+                faktor=zahlen.kurz(gilt),
+            )
+        return vorlage(
+            "Gerechnet wird mit Sicherheitsfaktor {faktor}. Der geänderte Wert {neu} gilt erst "
+            "nach „Profil speichern“ (links unter „Material“).",
+            faktor=zahlen.kurz(gilt),
+            neu=zahlen.kurz(feld),
+        )
+
+    def _setze_sicherheitsfaktor(self, wert: float) -> None:
+        """Aus Datei oder Profil, ohne dass es als Eingabe des Nutzers gilt."""
+        with QtCore.QSignalBlocker(self._sicherheit):
+            self._sicherheit.setValue(wert)
+        self._zeige_volltext()
+
+    def _zeige_volltext(self) -> None:
+        """Unter der Verformungsgrenze: wie weit sich das volle Bauteil verformt und welcher
+        Sicherheitsfaktor gilt (nur bei der Suche: Sie hält ihn ein, sonst wird er nur geprüft)."""
+        text = ""
+        if self._braucht_volltext():
+            text = uebersetze(
+                "Trage ein, wie weit sich die belasteten Flächen höchstens verschieben dürfen."
+            )
+            if self._voll_gefragt is not None:
+                text = uebersetze("Die Verformung des voll gefüllten Bauteils wird gerechnet ...")
+            elif self._voll_verformung is not None and self._voll_verformung[1] is not None:
+                schluessel, voll = self._voll_verformung
+                if self.konfiguration is not None and schluessel == analyse_schluessel(
+                    self.aktuelle_konfiguration()
+                ):
+                    laenge = eh.formatiere(voll, self._einheiten.einheit("laenge"), 0.001)
+                    text = (
+                        vorlage(
+                            "Voll gefüllt verformt sich das Bauteil um etwa {laenge}. Deine Grenze "
+                            "muss darüber liegen.",
+                            laenge=laenge,
+                        )
+                        if self._verformung_mm.intern() > voll
+                        else vorlage(
+                            "Voll gefüllt verformt sich das Bauteil schon um etwa {laenge}. Deine "
+                            "Grenze ist damit wahrscheinlich nicht erreichbar.",
+                            laenge=laenge,
+                        )
+                    )
+            if self._leicht():
+                text = f"{text}\n{self._faktortext()}"
+        self._volltext.setText(text)
+        self._volltext.setVisible(bool(text))
 
     def _verformungsgrenze_mm(self) -> float | None:
         """Die Verformungsgrenze, wie sie gilt: nur mit Haken und Nachweis."""
@@ -3145,9 +3293,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._original_an.setChecked(o.original_spannung if o is not None else False)
         self._setze_resonanzen(*((o.resonanzfrequenzen, o.resonanz_bis_Hz) if o else (0, 0.0)))
         self._knicken_an.setChecked(o.knicken if o is not None else False)
+        self._setze_zielart(o is not None and o.so_leicht_wie_moeglich)
         for feld in felder:
             feld.blockSignals(False)
         self._zeige_original_schalter()
+
+    def _setze_zielart(self, leicht: bool) -> None:
+        """Ohne Signal; das Rechnen der vollen Verformung stößt der Aufrufer an."""
+        with QtCore.QSignalBlocker(self._zielart):
+            self._zielart.setCurrentIndex(self._zielart.findData("leicht" if leicht else "fest"))
 
     def _optimierung_aus_fenster(self) -> bib.Optimierungsvorgaben:
         n, nachrechnung, nachweis = self._opt_extras()
@@ -3163,6 +3317,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._feldglaettung_wert(),
             *self._resonanzen_verlangt(),
             self._knicken_an.isChecked(),
+            self._leicht(),
         )
 
     def _setze_optimierung(self, o: bib.Optimierungsvorgaben) -> None:
@@ -3205,6 +3360,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._original_an.setChecked(o.original_spannung)
         self._setze_resonanzen(o.resonanzfrequenzen, o.resonanz_bis_Hz)
         self._knicken_an.setChecked(o.knicken)
+        self._setze_zielart(o.so_leicht_wie_moeglich)
         for feld in felder:
             feld.blockSignals(False)
         self._zeige_original_schalter()
@@ -3836,6 +3992,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         for bereich in (self._drucker, self._material):
             bereich.aktualisiere()
         self._zeige_zusammenfassung()
+        self._volle_verformung_rechnen()
 
     def _ziel_umrechnen(self) -> None:
         """Ein offenes Masseziel nach dem Aufbau in Prozent umrechnen und in den Schieber."""
@@ -5916,7 +6073,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
                 return
 
-        if not self._frage_nach_analyse():
+        iterationen, _nachrechnung, nachweis = self._opt_extras()
+        if self._leicht():
+            from voxwerk.leichtsuche import pruefe_suche
+
+            try:
+                pruefe_suche(self.aktuelle_konfiguration(), kein_nachweis or not nachweis)
+            except ValueError as fehler:
+                QtWidgets.QMessageBox.information(
+                    self, uebersetze("So leicht wie möglich"), uebersetze(str(fehler))
+                )
+                return
+        elif not self._frage_nach_analyse():
             return
 
         # **Im Projekt:** Die Einstellungen werden vor dem Lauf gespeichert (der Lauf kopiert sie
@@ -5927,6 +6095,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ziel = pdatei.naechster_lauf(self._projektdatei)
         else:
             ziel = self.pfad.parent / "ergebnis"
+            if self._leicht():
+                ziel = ziel / "runde_1"
         # **Nicht stillschweigend ueberschreiben.** Der Ablauf bricht
         # sonst ab; hier wird gefragt, weil ein Nutzer am Fenster den
         # vorigen Lauf meist wirklich ersetzen will -- aber eben
@@ -5960,10 +6130,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
         self._setze_bedienbar(False)
 
-        iterationen, _nachrechnung, nachweis = self._opt_extras()
         self._letzter_lauf = {
             "datei": gerechnete_datei,
             "ziel": ziel,
+            "suche": self._leicht(),
             "iterationen": iterationen,
             "kein_nachweis": kein_nachweis or not nachweis,
             "kein_original": not self._original_an.isChecked(),
@@ -6041,13 +6211,92 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Startet den Lauf mit den Angaben des letzten Starts."""
         angaben = dict(self._letzter_lauf or {})
         datei, ziel = angaben.pop("datei"), angaben.pop("ziel")
-        self._laufwerk = Laufwerk(datei, ziel, speicher_ignorieren=speicher_ignorieren, **angaben)
+        angaben["speicher_ignorieren"] = speicher_ignorieren
+        if angaben.pop("suche", False):
+            suchwerk = Suchwerk(datei, self._ordner_der_runden(Path(ziel)), **angaben)
+            suchwerk.runde.connect(self._runde_beginnt)
+            suchwerk.gefunden.connect(self._suche_fertig)
+            self._laufwerk = suchwerk
+            self._knopf_suche_beenden.setEnabled(True)
+            self._knopf_suche_beenden.show()
+        else:
+            self._laufwerk = Laufwerk(datei, ziel, **angaben)
         self._laufwerk.meldung.connect(self._protokolliere)
         self._laufwerk.fortschritt.connect(self._zeige_fortschritt)
         self._laufwerk.fertig.connect(self._lauf_fertig)
         self._laufwerk.gescheitert.connect(self._lauf_gescheitert)
         self._laufwerk.start()
         self.statusBar().showMessage("Der Lauf rechnet ...")
+
+    def _ordner_der_runden(self, erste: Path) -> Callable[[int], Path]:
+        """Der Ordner jeder Runde: im Projekt je ein Lauf, sonst `runde_N` nebeneinander."""
+        projekt = self._projektdatei
+
+        def ordner_fuer(nummer: int) -> Path:
+            if nummer == 1:
+                return erste
+            if projekt is not None:
+                return pdatei.naechster_lauf(projekt)
+            return erste.with_name(f"runde_{nummer}")
+
+        return ordner_fuer
+
+    def _runde_beginnt(self, nummer: int) -> None:
+        from voxwerk.optimize.leichtsuche import RUNDEN_MAX
+
+        self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration dieser Runde da ist
+        self.statusBar().showMessage(
+            vorlage(
+                "So leicht wie möglich: Runde {n} von höchstens {max} rechnet ...",
+                n=nummer,
+                max=RUNDEN_MAX,
+            )
+        )
+
+    def _suche_beenden(self) -> None:
+        if isinstance(self._laufwerk, Suchwerk):
+            self._laufwerk.beende()
+            self._knopf_suche_beenden.setEnabled(False)
+            self.statusBar().showMessage(uebersetze("Die Suche wird beendet ..."))
+
+    def _suche_fertig(self, ergebnis) -> None:
+        """Die Runden ins Projekt übernehmen, das leichteste haltbare Ergebnis zeigen, berichten."""
+        werk = self._laufwerk
+        self._balken.setVisible(False)
+        self._knopf_suche_beenden.hide()
+        self._setze_bedienbar(True)
+        ordner = [o for o in werk.ordner if o.is_dir()] if isinstance(werk, Suchwerk) else []
+        bestes = ergebnis.bestes
+        if self._projektdatei is not None:
+            for befund in ergebnis.befunde:
+                if befund.ordner is None or not befund.ordner.is_dir():
+                    continue
+                muster = (
+                    "So leicht wie möglich: {n} %, Ergebnis"
+                    if befund is bestes
+                    else "Suche: {n} %, hält"
+                    if befund.haelt
+                    else "Suche: {n} %, hält nicht"
+                )
+                try:
+                    pdatei.benenne_lauf(befund.ordner, vorlage(muster, n=befund.reduktion))
+                except (OSError, ValueError) as fehler:
+                    self._protokolliere(f"Der Lauf ließ sich nicht benennen: {fehler}")
+        self._uebernimm_in_projekt(ordner)
+        text = "\n\n".join(uebersetze(satz) for satz in ergebnis.text.split("\n"))
+        self._protokoll.appendPlainText(text)
+        gezeigt = bestes
+        if bestes is not None:
+            self._reduktion.setValue(bestes.reduktion)
+            self.statusBar().showMessage(uebersetze("Das leichteste Ergebnis wird gezeigt."))
+        else:
+            # Zum Nachsehen, wo es hakt; der Text sagt, dass es nicht hält.
+            gezeigt = next((b for b in reversed(ergebnis.befunde) if b.ordner is not None), None)
+            self.statusBar().showMessage(uebersetze("Kein Ergebnis hält alle Grenzen ein."))
+        if gezeigt is not None and gezeigt.ordner is not None:
+            self._zeige_ergebnis(gezeigt.ordner)
+            self._zeige_bericht(gezeigt.ordner / "bericht.html")
+        QtWidgets.QMessageBox.information(self, uebersetze("So leicht wie möglich"), text)
 
     def _protokolliere(self, zeile: str) -> None:
         self._protokoll.appendPlainText(uebersetze(zeile.rstrip()))
@@ -6069,27 +6318,33 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setVisible(False)
         self._setze_bedienbar(True)
         self.statusBar().showMessage(f"{_urteilssatz(code)} Ergebnisse in '{ziel}'.")
-        # **Die Werte, mit denen der Lauf gerechnet hat, gehoeren in seinen Ordner.** So bleibt er
-        # nachvollziehbar, auch wenn sich Projekt oder Bibliotheken spaeter aendern.
-        if self._projektdatei is not None and Path(ziel).is_dir():
-            try:
-                pdatei.schreibe_laufwerte(Path(ziel), self._projektdatei)
-            except (OSError, ValueError) as fehler:
-                self._protokolliere(f"Die Werte ließen sich nicht in den Lauf kopieren: {fehler}")
-            # Die Läufe stecken in der Projektdatei: Dieser kommt jetzt hinein.
-            try:
-                pdatei.uebernimm_laeufe(self._projektdatei)
-            except (OSError, ValueError) as fehler:
-                self._protokolliere(
-                    f"Der Lauf ließ sich nicht in die Projektdatei übernehmen: {fehler}. "
-                    "Er bleibt im Arbeitsordner und kommt beim nächsten Speichern hinein."
-                )
+        self._uebernimm_in_projekt([Path(ziel)])
         self._zeige_ergebnis(Path(ziel))
         # **Der Bericht wird immer gezeigt**, auch bei 2 und 3: Dann
         # steht dort, was zu tun ist. Nur ein Programmfehler (`code` 1,
         # ueber `_lauf_gescheitert`) kommt hier gar nicht an.
         self._zeige_bericht(Path(ziel) / "bericht.html")
         self._frage_nach_empfehlung(Path(ziel))
+
+    def _uebernimm_in_projekt(self, ordner: Sequence[Path]) -> None:
+        """Fertige Läufe in die Projektdatei übernehmen, jeden mit den Werten, mit denen er
+        gerechnet hat: So bleibt er nachvollziehbar, auch wenn sich Projekt oder Bibliotheken
+        später ändern."""
+        vorhanden = [o for o in ordner if o.is_dir()]
+        if self._projektdatei is None or not vorhanden:
+            return
+        try:
+            for lauf in vorhanden:
+                pdatei.schreibe_laufwerte(lauf, self._projektdatei)
+        except (OSError, ValueError) as fehler:
+            self._protokolliere(f"Die Werte ließen sich nicht in den Lauf kopieren: {fehler}")
+        try:
+            pdatei.uebernimm_laeufe(self._projektdatei)
+        except (OSError, ValueError) as fehler:
+            self._protokolliere(
+                f"Der Lauf ließ sich nicht in die Projektdatei übernehmen: {fehler}. "
+                "Er bleibt im Arbeitsordner und kommt beim nächsten Speichern hinein."
+            )
 
     def _frage_nach_empfehlung(self, ziel: Path) -> None:
         """Hält die Festigkeit oder die Verformungsgrenze nicht: fragen, ob weitergerechnet wird.
@@ -6126,7 +6381,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted.value:
             return
         self._reduktion.setValue(dialog.reduktion())
-        self._warmstart_aus = Path(ziel)
+        self._warmstart_aus = Path(ziel) if dialog.ab_letztem_ergebnis() else None
         self._verformung_im_lauf = None if verformung is None else verformung.im_lauf_mm
         try:
             self._generieren()
@@ -6245,6 +6500,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _lauf_gescheitert(self, meldung: str) -> None:
         self._balken.setVisible(False)
+        self._knopf_suche_beenden.hide()
         self._setze_bedienbar(True)
         self.statusBar().showMessage("Der Lauf ist gescheitert.")
         self._protokolliere(f"FEHLER: {meldung}")
@@ -6310,6 +6566,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._ergebnisnetz is not None and self._projektdatei is not None
         )
 
+    def _mit_grenze_des_laufs(self, konfiguration, quelle: Path):
+        """Die strengere Verformungsgrenze, mit der `quelle` gerechnet hat, dazunehmen.
+
+        Sie steht nur im Lauf, nicht im Projekt; ohne sie gälte der Lauf als andere Aufgabe. Ist
+        sein übriges Ziel anders als das im Fenster, bleibt es bei der Ablehnung mit Meldung.
+        """
+        try:
+            ziel = lies_konfiguration(quelle / "konfiguration.yaml").ziel
+        except (OSError, ValueError):
+            return konfiguration
+        if replace(ziel, verformung_im_lauf_mm=None) != konfiguration.ziel:
+            return konfiguration
+        return replace(konfiguration, ziel=ziel)
+
     def _neu_fertigstellen(self) -> None:
         """Den gezeigten Lauf mit der eingestellten Rundung neu fertigstellen (ohne Optimierung).
 
@@ -6335,7 +6605,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         ziel = pdatei.naechster_lauf(self._projektdatei)
         gerechnete_datei = self.pfad.parent / ".oberflaeche.yaml"
-        schreibe_konfiguration(gerechnete_datei, self.aktuelle_konfiguration())
+        schreibe_konfiguration(
+            gerechnete_datei, self._mit_grenze_des_laufs(self.aktuelle_konfiguration(), quelle)
+        )
         self._protokoll.clear()
         self._balken.setVisible(True)
         self._balken.setRange(0, 0)
@@ -6812,6 +7084,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 resonanzfrequenzen=self._resonanzen_verlangt()[0],
                 resonanz_bis_Hz=self._resonanzen_verlangt()[1],
                 knicken=self._knicken_an.isChecked(),
+                so_leicht_wie_moeglich=self._leicht(),
                 maschine_name=self._maschine_name,
                 optimierung_name=self._optimierung_name,
             )
@@ -6889,7 +7162,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _laufende_vorgaenge(self) -> list:
         """Die Rechenthreads, die gerade laufen (Lauf, Original, STEP-Export, Kalibrierung)."""
         laufend = []
-        for name in ("_laufwerk", "_original_werk", "_stepwerk", "_kalibrierung"):
+        for name in ("_laufwerk", "_original_werk", "_voll_werk", "_stepwerk", "_kalibrierung"):
             werk = getattr(self, name, None)
             pruefe = getattr(werk, "isRunning", None)
             if pruefe is not None and pruefe():

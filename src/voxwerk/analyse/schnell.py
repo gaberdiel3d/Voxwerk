@@ -75,6 +75,9 @@ class Stuetzpunkt:
 
     reduktion_prozent: float
     r: float | None
+    verformung_mm: float | None = None
+    """Größte Verschiebung an den Lastflächen im Kurzlauf; nur auf Verlangen und nicht in der Datei
+    der Analyse (`analyse/speicher.py`): Nur „So leicht wie möglich“ braucht sie."""
 
 
 @dataclass(frozen=True)

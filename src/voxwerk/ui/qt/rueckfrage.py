@@ -24,6 +24,7 @@ Prozent gerundet wie im Hauptfenster.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from PySide6 import QtCore, QtWidgets
@@ -94,6 +95,20 @@ class EmpfehlungDialog(QtWidgets.QDialog):
         # Schleife.
         self._schieber.valueChanged.connect(self._feld.setValue)
         self._feld.valueChanged.connect(self._schieber.setValue)
+        # Ab einem fertigen Ergebnis Material wegzunehmen, zerstört den Entwurf (Halter1: 29 %
+        # weicher, ein Lager abgerissen; 30.12.2026). Dann rechnet das Programm von vorn.
+        self._bestellt = float(empfehlung.reduktion_bestellt)
+        self._von_vorn = QtWidgets.QLabel(
+            uebersetze(
+                "Das ist mehr Gewichtsreduktion als im letzten Lauf. Das Programm rechnet dann "
+                "von vorn, denn ab dem letzten Ergebnis könnte das Bauteil zerfallen."
+            )
+        )
+        self._von_vorn.setWordWrap(True)
+        self._von_vorn.setVisible(not self.ab_letztem_ergebnis())
+        self._feld.valueChanged.connect(
+            lambda _wert: self._von_vorn.setVisible(not self.ab_letztem_ergebnis())
+        )
         self._schieber.setEnabled(moeglich)
         self._feld.setEnabled(moeglich)
 
@@ -151,11 +166,16 @@ class EmpfehlungDialog(QtWidgets.QDialog):
         aussen = QtWidgets.QVBoxLayout(self)
         aussen.addWidget(self._text)
         aussen.addLayout(raster)
+        aussen.addWidget(self._von_vorn)
         aussen.addLayout(knoepfe)
 
     def reduktion(self) -> int:
         """Die gewählte Gewichtsreduktion in ganzen Prozent."""
         return int(self._feld.value())
+
+    def ab_letztem_ergebnis(self) -> bool:
+        """Ob ab dem letzten Ergebnis weitergerechnet wird: nur ohne zusätzliche Reduktion."""
+        return self.reduktion() <= math.ceil(self._bestellt)
 
     # ----------------------------------------------------------------- #
     # Massen

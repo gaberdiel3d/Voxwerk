@@ -326,6 +326,10 @@ class Optimierungsvorgaben:
     """Ob der Lauf nach dem Nachweis je Lastfall den Knickfaktor rechnet (`validation/knicken.py`);
     in der Datei nur, wenn ja."""
 
+    so_leicht_wie_moeglich: bool = False
+    """Ob das Programm die größte Gewichtsreduktion sucht, die hält, statt die eingestellte zu
+    rechnen (`voxwerk/leichtsuche.py`); in der Datei nur, wenn ja."""
+
     def __post_init__(self) -> None:
         if not math.isfinite(self.voxelgroesse_mm) or self.voxelgroesse_mm <= 0.0:
             raise ValueError(
@@ -364,6 +368,11 @@ class Optimierungsvorgaben:
             raise ValueError(
                 f"'knicken' muss true oder false sein, angegeben ist {self.knicken!r}."
             )
+        if not isinstance(self.so_leicht_wie_moeglich, bool):
+            raise ValueError(
+                "'so_leicht_wie_moeglich' muss true oder false sein, angegeben ist "
+                f"{self.so_leicht_wie_moeglich!r}."
+            )
 
 
 _FELDER_OPTIMIERUNG = (
@@ -378,6 +387,7 @@ _FELDER_OPTIMIERUNG = (
     "resonanzfrequenzen",
     "resonanz_bis_Hz",
     "knicken",
+    "so_leicht_wie_moeglich",
 )
 
 
@@ -401,6 +411,8 @@ def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
         daten["resonanz_bis_Hz"] = float(o.resonanz_bis_Hz)
     if o.knicken:
         daten["knicken"] = True
+    if o.so_leicht_wie_moeglich:
+        daten["so_leicht_wie_moeglich"] = True
     return daten
 
 
@@ -442,6 +454,7 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
             daten.get("resonanzfrequenzen", 0),
             daten.get("resonanz_bis_Hz", 0.0),
             daten.get("knicken", False),
+            daten.get("so_leicht_wie_moeglich", False),
         )
     except ValueError as fehler:
         raise ValueError(f"{fehler} (in {wo})") from fehler
@@ -526,6 +539,11 @@ def vergleiche_optimierung(
             ("Resonanzfrequenzen", projekt.resonanzfrequenzen, bibliothek.resonanzfrequenzen),
             ("Resonanzfrequenzen bis", projekt.resonanz_bis_Hz, bibliothek.resonanz_bis_Hz),
             ("Knicken", projekt.knicken, bibliothek.knicken),
+            (
+                "So leicht wie möglich",
+                projekt.so_leicht_wie_moeglich,
+                bibliothek.so_leicht_wie_moeglich,
+            ),
             # Fehlt die Angabe, gilt die Voreinstellung wie im Lauf; sonst meldete jede alte
             # Bibliothekszeile eine Abweichung zu einem Projekt mit den üblichen 10 Schritten.
             (

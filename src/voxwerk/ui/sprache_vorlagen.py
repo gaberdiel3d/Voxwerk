@@ -5059,4 +5059,34 @@ VORLAGEN: dict[str, str] = {
         "Vector and result array need the same number type, float32 or float64, but {0} and {1} "
         "were given."
     ),
+    "'so_leicht_wie_moeglich' muss true oder false sein, angegeben ist {0}.": (
+        "'so_leicht_wie_moeglich' must be true or false, but {0} was given."
+    ),
+    "\nRunde {0} von höchstens {1}: {2} % Gewichtsreduktion": (
+        "\nRound {0} of at most {1}: {2} % weight reduction"
+    ),
+    "Das Bauteil zerfällt in {0} lose Teile.": "The part falls apart into {0} loose pieces.",
+    "Das leichteste Ergebnis, das hält, hat {0} % Gewichtsreduktion.": (
+        "The lightest result that holds has {0} % weight reduction."
+    ),
+    "Der Lauf '{0}' trägt keine Messwerte für die Suche.": (
+        "The run '{0}' contains no measured values for the search."
+    ),
+    "Die Kennzahl '{0}' ist keine brauchbare Zahl: {1}.": (
+        "The ratio '{0}' is not a usable number: {1}."
+    ),
+    "Der Lauf ließ sich nicht benennen: {0}": "The run could not be named: {0}",
+    "Die Verformung des voll gefüllten Bauteils ließ sich nicht rechnen: {0}": (
+        "The deformation of the completely filled part could not be calculated: {0}"
+    ),
+    "  Die Schnellanalyse liefert keinen Startwert: {0}": (
+        "  The quick analysis provides no starting value: {0}"
+    ),
+    "Die nächste Runde ließ sich nicht rechnen: {0}": "The next round could not be calculated: {0}",
+    "{0} % Gewichtsreduktion: hält.": "{0} % weight reduction: holds.",
+    "{0} % Gewichtsreduktion: hält nicht.": "{0} % weight reduction: does not hold.",
+    "Ausgenutzt: Festigkeit {0} %, Verformung {1} %.": "Used: strength {0} %, deformation {1} %.",
+    "Ausgenutzt: Festigkeit {0} %, Verformung {1} %, Knicken {2} %.": (
+        "Used: strength {0} %, deformation {1} %, buckling {2} %."
+    ),
 }

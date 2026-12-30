@@ -68,7 +68,7 @@ def test_unbrauchbare_anzahl_wird_abgelehnt(anzahl):
 def test_die_kommandozeile_reicht_die_anzahl_weiter(tmp_path, monkeypatch):
     gerufen: list[dict] = []
     monkeypatch.setattr(cli, "rechne_projekt", lambda *_a, **k: gerufen.append(k) or 0)
-    monkeypatch.setattr(cli, "_werte_in_den_lauf", lambda _args: None)
+    monkeypatch.setattr(cli, "_werte_in_den_lauf", lambda _args, _ordner: None)
     cli.haupt(["rechne", str(tmp_path / "x.yaml"), "--still"])
     cli.haupt(["rechne", str(tmp_path / "x.yaml"), "--still", "--resonanzfrequenzen", "4"])
     assert [k["resonanzen"] for k in gerufen] == [0, 4]

@@ -5,7 +5,7 @@ Code, Messung, Durchsicht. Reihenfolge ist mein Vorschlag. Neue Prüfungen nur m
 
 | Nr. | Punkt | Schon da | Es fehlt | Stand |
 |---|---|---|---|---|
-| 1 | So leicht wie möglich | Schnellanalyse, Empfehlung nach dem Lauf, Weiterrechnen ab einem Ergebnis | Suche der kleinsten Masse | Vorschlag unten |
+| 1 | So leicht wie möglich | Schnellanalyse, Empfehlung nach dem Lauf, Weiterrechnen ab einem Ergebnis | Suche der kleinsten Masse | gebaut, Handtest bestanden (30.12.2026) |
 | 2 | Verformungsgrenze je Fläche und Richtung | eine Grenze für alle belasteten Flächen | mehrere Grenzen mit Fläche und Richtung | offen |
 | 3 | Varianten nacheinander | mehrere Läufe je Projekt | Liste von Reduktionen oder Werkstoffen in einem Auftrag, Vergleichstabelle | offen |
 | 4 | 3MF für den Slicer | STL, „Öffnen in“ | 3MF mit Drucklage; Einstellungen je Slicer prüfen | offen |
@@ -26,25 +26,55 @@ vorher im CAD aus. Vorgemerkt für das generative Design (`v3.md` Punkt 1), wo M
 **Berichtigung zum Marktvergleich:** Die Festigkeit ist zurzeit **keine** aktive Bedingung der Optimierung
 (`FESTIGKEIT_IN_SCHLEIFE = False` seit 19.11.2026). Sie wird am Ergebnis geprüft. Aktiv sind Volumen und Verformungsgrenze.
 
-## Punkt 1: So leicht wie möglich (Vorschlag, nicht gebaut)
+## Punkt 1: So leicht wie möglich (gebaut 30.12.2026)
 
 **Bedienung.** Beim Ziel gibt es zwei Möglichkeiten: „Gewichtsreduktion festlegen“ (wie heute, bleibt Vorgabe) und „So leicht wie
 möglich“. Bei der zweiten zeigt das Fenster vor dem Start, was eingehalten wird (Sicherheitsfaktor, Verformungsgrenze, falls gesetzt) und wie
 lange es höchstens dauert.
 
-**Ablauf.**
-1. Startwert aus der Schnellanalyse.
-2. Ganze Optimierung mit dieser Reduktion, dann Festigkeit und Verformung prüfen.
-3. Hält das Teil: mehr Reduktion versuchen. Hält es nicht: weniger. Jede weitere Runde rechnet ab dem letzten Ergebnis weiter.
+**Ablauf** (nach der Messung unten geändert: von leicht nach schwer).
+1. Startwert aus der Schnellanalyse, am leichten Ende ihrer Spanne.
+2. Ganze Optimierung mit dieser Reduktion, dann prüfen: Festigkeit, Verformungsgrenze, ein zusammenhängendes Teil mit allen Lagern und Lasten.
+3. Hält es nicht: weniger Reduktion, weiter ab dem letzten Ergebnis. Hält schon der erste Lauf: ein **frischer** Lauf mit mehr Reduktion.
 4. Schluss, wenn die Grenze auf 2 Prozentpunkte eingeschachtelt ist, nach höchstens vier Runden [A] oder auf Knopfdruck. Geliefert
    wird das leichteste Ergebnis, das gehalten hat, nie eines, das nicht hält.
-5. Der Nachweis am Netz läuft am Ergebnis. Hält er nicht, folgt eine weitere Runde mit weniger Reduktion innerhalb der vier.
+5. Der Nachweis am Netz entscheidet, nicht das Voxelmodell.
 
 **Warum nicht direkt im Optimierer.** Die Festigkeitsbedingung ist aus, weil sie bei scharfer Form kaum wirkte (0 bis 5 % weniger Auslastung) und 50 bis 60 % Laufzeit kostete.
 Sie als einzige Grenze zu nutzen, wäre unsicher. Die Suche von außen nutzt nur geprüfte Teile.
 
-**Grenzen.** Bestimmt eine schlanke Stelle die Festigkeit (Kopfhalter), ändert die Reduktion wenig; die Suche hört dann auf und
-sagt es. Der Nachweis streut zwischen zwei Vernetzungen um 3 bis 10 %, genauer als 2 Prozentpunkte lohnt sich daher nicht.
+**Grenzen.** Der Nachweis streut zwischen zwei Vernetzungen um 3 bis 10 %; genauer als 2 Prozentpunkte lohnt sich daher nicht.
 
-**Zuerst messen (ohne Einbau).** Mit `--weiter-ab` am Wandwinkel und am Motorhalter je drei Runden: Wie lange dauert eine weitere Runde, und
-ist das Ergebnis so gut wie ein frischer Lauf mit derselben Reduktion? Ist es mehr als 2 % weicher, rechnet die letzte Runde frisch.
+**Gemessen (30.12.2026, ganze Läufe mit Nachweis, nacheinander, je ein Lauf).**
+
+| Teil | Reduktion | Weg | Dauer | Nachgiebigkeit am Netz | Auslastung am Netz | Verformung |
+|---|---|---|---|---|---|---|
+| Halter1 0,7 mm | 60 % | frisch | 345 s | 45,4 N mm | 1,28 | 0,20 mm |
+| | 60 % | weiter ab 50 % | 258 s | **58,7 N mm** | 1,15 | 0,35 mm, 3 lose Teile |
+| | 50 % | frisch (neben einem anderen Lauf) | 354 s | 43,8 N mm | 1,15 | 0,19 mm |
+| | 50 % | weiter ab 60 % | 213 s | 43,8 N mm | 1,27 | 0,20 mm |
+| Motorhalter 1 mm | 55 % | frisch | 123 s | 1,28 N mm | 0,30 | 0,43 mm |
+| | 55 % | weiter ab 40 % | 112 s | 1,30 N mm | 0,28 | 0,46 mm |
+| | 40 % | frisch | 110 s | 1,24 N mm | 0,26 | 0,41 mm |
+| | 40 % | weiter ab 55 % | 108 s | 1,20 N mm | 0,31 | 0,36 mm |
+
+- **Material wegnehmen ab einem fertigen Ergebnis ist unbrauchbar** (Halter1 29 % weicher, ein Lager abgerissen). **Material dazugeben geht** (gleich
+  gut oder besser). Der Knopf „Weiter mit neuen Werten“ geht mit seiner Empfehlung immer in die gute Richtung; wer dort selbst mehr Reduktion
+  einstellt, landet in der schlechten.
+- **Die Festigkeit bestimmt die Masse hier kaum.** Halter1 hat am Voxelmodell 0,81 voll, 0,83 bei 50 und bei 60 %; Motorhalter liegt am Netz bei
+  0,26 bis 0,31. Ohne Verformungsgrenze liefe die Suche bis zum Zerfall des Teils.
+- Zwei Teile, je ein Lauf je Fall [A].
+
+**Suche gemessen (30.12.2026, Verformungsgrenze 0,5 mm, je ein Lauf [A]).** „Nein“ heißt: hielt nicht. Prozent in Klammern: höchste Auslastung.
+
+| Teil, Fassung | Dauer | Runden | Ergebnis |
+|---|---|---|---|
+| Motorhalter, strenge Laufgrenze, weiter ab dem zu dünnen Entwurf | 11:50 min | 70 nein (463), 41 ja (36), 54 ja (36), 61 ja (46) | 61 % |
+| Motorhalter, ohne strenge Laufgrenze, weiter ab dem zu dünnen Entwurf | 11:16 min | 70 nein, 41 ja (80), 48 nein (109), 45 nein (102) | 41 % |
+| Motorhalter, ohne strenge Laufgrenze, frisch nach dem zu dünnen Entwurf | 13:56 min | 70 nein (434), 42 ja (96), 49 ja (71), 54 ja (77) | 54 % |
+| **Motorhalter, strenge Laufgrenze, frisch (eingebaut)** | 13:43 min | 70 nein (458), 42 ja (28), 56 ja (29), 63 nein (119) | **56 %** |
+| Halter1 | 23:19 min | 85 nein (Festigkeit 119), 55 nein (122) | keines; „Auslastung sinkt mit mehr Material kaum“ |
+
+Die erste und die eingebaute Fassung liegen 5 Prozentpunkte auseinander; mit je einem Lauf ist das kein Beleg für die erste. Eingebaut ist die
+Fassung, die nie ab einem Entwurf mit bekannter Schwachstelle weiterrechnet und die strenge Laufgrenze behält. Ein Teil der Läufe lief
+neben Tests, die Dauern sind deshalb eher zu hoch.

@@ -187,6 +187,7 @@ def packe_projekt(
     resonanzfrequenzen: int = 0,
     resonanz_bis_Hz: float = 0.0,
     knicken: bool = False,
+    so_leicht_wie_moeglich: bool = False,
     maschine_name: str | None = None,
     optimierung_name: str | None = None,
     vorschau: bytes | None = None,
@@ -209,6 +210,7 @@ def packe_projekt(
             keine).
         resonanz_bis_Hz: statt der Anzahl alle bis zu dieser Frequenz.
         knicken: ob der Lauf je Lastfall den Knickfaktor rechnet.
+        so_leicht_wie_moeglich: ob das Programm die größte Reduktion sucht, die hält.
         maschine_name, optimierung_name: Namen der Bibliothekseinträge, aus denen die Werte
             stammen, oder
             ``None`` (dann gibt es beim Öffnen nichts zu vergleichen).
@@ -284,6 +286,7 @@ def packe_projekt(
         resonanzfrequenzen,
         resonanz_bis_Hz,
         knicken,
+        so_leicht_wie_moeglich,
     )
     meta = {
         "format": FORMAT_VERSION,

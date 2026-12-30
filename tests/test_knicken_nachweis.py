@@ -198,7 +198,7 @@ def test_unbrauchbare_angaben_werden_abgelehnt(felder):
 def test_die_kommandozeile_reicht_beides_weiter(tmp_path, monkeypatch):
     gerufen: list[dict] = []
     monkeypatch.setattr(cli, "rechne_projekt", lambda *_a, **k: gerufen.append(k) or 0)
-    monkeypatch.setattr(cli, "_werte_in_den_lauf", lambda _args: None)
+    monkeypatch.setattr(cli, "_werte_in_den_lauf", lambda _args, _ordner: None)
     ziel = str(tmp_path / "x.yaml")
     cli.haupt(["rechne", ziel, "--still"])
     cli.haupt(["rechne", ziel, "--still", "--knicken", "--resonanz-bis", "500"])

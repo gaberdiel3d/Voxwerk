@@ -49,7 +49,9 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, ZIEL_ELEMENTE, Kurzlaufplan
 from voxwerk.geometry_in.aufbau import baue_aufgabe
@@ -91,6 +93,17 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
     code = rechne_projekt(
         args.konfiguration,
         getattr(args, "ausgabe", None),
+        fortsetzung=fortsetzung,
+        warmstart_aus=getattr(args, "weiter_ab", None),
+        **_laufangaben(args),
+    )
+    _werte_in_den_lauf(args, [getattr(args, "ausgabe", None)])
+    return code
+
+
+def _laufangaben(args) -> dict[str, Any]:
+    """Was ein einzelner Lauf und jede Runde von „So leicht wie möglich“ gemeinsam haben."""
+    return dict(
         lage=args.lage,
         iterationen=args.iterationen,
         kein_nachweis=getattr(args, "kein_nachweis", False),
@@ -103,26 +116,57 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         stuetzmodus=getattr(args, "stuetzmodus", None),
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
-        fortsetzung=fortsetzung,
-        warmstart_aus=getattr(args, "weiter_ab", None),
         melde=print,
         je_iteration=_fortschritt if args.fortschritt else None,
     )
-    _werte_in_den_lauf(args)
-    return code
 
 
-def _werte_in_den_lauf(args) -> None:
-    """Bei einem Lauf aus einer Projektdatei: die benutzten Werte in den Laufordner kopieren und
-    den Lauf in die Projektdatei übernehmen (die Läufe stecken in der Datei)."""
+def _werte_in_den_lauf(args, ordner: Sequence[str | Path | None]) -> None:
+    """Bei Läufen aus einer Projektdatei: die benutzten Werte in die Laufordner kopieren und die
+    Läufe in die Projektdatei übernehmen (sie stecken in der Datei)."""
     projekt = getattr(args, "projektdatei", None)
-    ordner = getattr(args, "ausgabe", None)
-    if projekt is None or ordner is None or not Path(ordner).is_dir():
+    vorhanden = [Path(o) for o in ordner if o is not None and Path(o).is_dir()]
+    if projekt is None or not vorhanden:
         return
     from voxwerk.config.projektdatei import schreibe_laufwerte, uebernimm_laeufe
 
-    schreibe_laufwerte(ordner, projekt)
+    for lauf in vorhanden:
+        schreibe_laufwerte(lauf, projekt)
     uebernimm_laeufe(projekt)
+
+
+def _suche(args) -> int:
+    """„So leicht wie möglich“: jede Runde bekommt einen eigenen Ordner, im Projekt einen Lauf."""
+    from voxwerk.leichtsuche import suche_leichtestes
+
+    if args.weiter_ab is not None:
+        raise ValueError(
+            "„So leicht wie möglich“ und '--weiter-ab' gehen nicht zusammen: Die Suche wählt "
+            "selbst, ab welcher Runde sie weiterrechnet."
+        )
+    projekt = getattr(args, "projektdatei", None)
+    eigener = args.ausgabe is not None and not getattr(args, "ausgabe_aus_projekt", False)
+    ordner: list[Path] = []
+
+    def ordner_fuer(nummer: int) -> Path:
+        if projekt is not None and not eigener:
+            from voxwerk.config.projektdatei import naechster_lauf
+
+            ziel = naechster_lauf(projekt)
+        else:
+            wurzel = _ausgabeordner(args.ausgabe, Path(args.konfiguration))
+            ziel = wurzel / f"runde_{nummer}"
+        ordner.append(ziel)
+        return ziel
+
+    try:
+        ergebnis = suche_leichtestes(args.konfiguration, ordner_fuer, **_laufangaben(args))
+    finally:
+        _werte_in_den_lauf(args, ordner)
+    print(f"\n{ergebnis.text}")
+    if ergebnis.bestes is not None:
+        print(f"Ergebnis: {ergebnis.bestes.ordner}")
+    return ergebnis.rueckgabewert
 
 
 def pruefe(args) -> int:
@@ -258,6 +302,8 @@ def ausrichtung(args) -> int:
 
 
 def rechne(args) -> int:
+    if getattr(args, "so_leicht_wie_moeglich", False):
+        return _suche(args)
     return _durchlauf(args, None)
 
 
@@ -667,7 +713,16 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         dest="weiter_ab",
         metavar="LAUFORDNER",
         help="ab dem Optimiererstand dieses Laufs weiterrechnen, etwa mit der empfohlenen "
-        "geringeren Gewichtsreduktion; geändert haben darf sich nur die Reduktion",
+        "geringeren Gewichtsreduktion; geändert haben darf sich nur die Reduktion. Mit mehr "
+        "Reduktion besser ohne diesen Schalter rechnen: Der Entwurf kann sonst zerfallen",
+    )
+    r.add_argument(
+        "--so-leicht-wie-moeglich",
+        dest="so_leicht_wie_moeglich",
+        action="store_true",
+        help="die größte Gewichtsreduktion suchen, die alle Grenzen einhält (höchstens vier ganze "
+        "Läufe); braucht 'verformung_mm' im Abschnitt 'ziel' und den Nachweis. Die Reduktion der "
+        "Datei wird nicht benutzt; je Runde entsteht ein Unterordner runde_N, im Projekt ein Lauf",
     )
     r.add_argument(
         "--ueberschreiben",
@@ -874,9 +929,13 @@ def _projekt_oeffnen(args) -> None:
                 args.resonanz_bis_Hz = o.resonanz_bis_Hz
         args.knicken = bool(getattr(args, "knicken", False)) or o.knicken
     if args.fkt is rechne:
-        if args.ausgabe is None:
-            args.ausgabe = str(naechster_lauf(projekt))
         o = offen.daten.optimierung
+        args.so_leicht_wie_moeglich = (
+            bool(getattr(args, "so_leicht_wie_moeglich", False)) or o.so_leicht_wie_moeglich
+        )
+        if args.ausgabe is None:
+            args.ausgabe_aus_projekt = True
+            args.ausgabe = str(naechster_lauf(projekt))
         if args.iterationen is None:
             args.iterationen = o.iterationen
         args.kein_nachweis = bool(args.kein_nachweis) or not o.nachweis

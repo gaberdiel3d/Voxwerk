@@ -326,6 +326,13 @@ class TestImFenster:
     offen = _Fenster.offen
     _antwort = _Fenster._antwort
 
+    @pytest.fixture(autouse=True)
+    def _ohne_hilfsrechnung(self, monkeypatch):
+        """Der Haken rechnet sonst im eigenen Faden, und das Fenster fragt beim Schließen nach."""
+        from voxwerk.ui.qt.fenster import Hauptfenster
+
+        monkeypatch.setattr(Hauptfenster, "_volle_verformung_rechnen", lambda *_a: None)
+
     def test_haken_und_wert_gehen_in_die_konfiguration(self, offen):
         f, _ = offen
         f._nachweis_an.setChecked(True)

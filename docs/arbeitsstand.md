@@ -15153,3 +15153,26 @@ Stand `4b070d3`, Windows: 324 Testdateien in vier Strängen, 6939 bestanden, 29 
 bestanden (50). Eichsatz gegen CalculiX: 32 von 32 bestanden. Neu: `plan_marktluecken.md` (Liste der fehlenden Funktionen, Auftrag des Nutzers).
 
 *Lehre:* Nach neuen Meldungen immer `test_uebersetzung_vollstaendig.py` mitlaufen lassen, nicht nur die Sprachtests.
+
+### So leicht wie möglich (30.12.2026, Plan Marktlücken Punkt 1)
+
+Wahl beim Ziel (Fenster) und `--so-leicht-wie-moeglich` (Konsole). Ablauf im Konzept, Messtabellen in `plan_marktluecken.md`.
+
+**Analyse.** *Gemessen:* Weiterrechnen mit weniger Material ist unbrauchbar, mit mehr Material brauchbar (acht Läufe, zwei Teile). Die Suche liefert am
+Motorhalter 56 % in 13:43 min; an Halter1 bricht sie nach zwei Runden (23:19 min) ohne haltbares Ergebnis ab und nennt den Grund.
+*Angenommen [A]:* alle Konstanten der Suche; dass die strenge Laufgrenze allgemein hilft (belegt an einem Teil: 61 % frisch zerfiel ohne
+sie in zwei Teile, mit ihr hielt es). Das Ergebnis streut zwischen den Fassungen um mehrere Prozentpunkte: Es ist das leichteste **gefundene** Bauteil, nicht das
+leichteste mögliche. *Nicht gemessen:* mehrere Lastfälle, Bolzenlager und Knicken in der Suche.
+*Früherer Befund, der nicht mehr gilt:* „Weiter mit neuen Werten“ durfte bei jeder Reduktion ab dem letzten Ergebnis rechnen; bei mehr Reduktion beginnt
+der Lauf jetzt frisch.
+*Vorgemerkt:* (a) Ein im Feld geänderter Sicherheitsfaktor geht erst nach „Profil speichern“ in die Rechnung ein; bei „So leicht wie
+möglich“ sagt das jetzt die Hinweiszeile, sonst nur die Statuszeile für 10 s. (b) Mindestdicke und Brücken steuern die Suche nicht; leichte Ergebnisse
+werden dort eher beanstandet.
+
+**Aufräumen.** Das Setzen des Sicherheitsfaktors stand dreimal im Fenster, jetzt einmal (`_setze_sicherheitsfaktor`). **Optimierung.** Keine an
+der Rechnung selbst; die Fassung der Suche ist nach der Messtabelle gewählt.
+**Richtigkeit.** Betroffene Tests bestanden, ruff sauber, Zeile „Ziel“ und Knopf „Suche beenden“ im Bild angesehen. Volle Suite und
+CalculiX-Eichsatz liefen nicht (Löser und Optimierung sind unverändert). Handtest bestanden (Nutzer, 30.12.2026).
+
+*Ergänzt am selben Tag (Nutzer):* Die Verformung des voll gefüllten Bauteils steht auch bei fester Reduktion da, sobald „Verformung begrenzen“
+angehakt ist. Die Rechnung dafür sperrt das Fenster kurz (Motorhalter 5,8 s, Halter1 1,6 s). Der Satz zum Sicherheitsfaktor steht nur bei der Suche.

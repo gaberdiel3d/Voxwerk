@@ -213,6 +213,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.laufphase.setWordWrap(True)
         self.laufphase.setProperty("rolle", "hinweis")
         rechts.addWidget(self.laufphase)
+        rechts.addWidget(self.f._knopf_suche_beenden)
         self.anwenden = QtWidgets.QPushButton("Übernehmen")
         self.anwenden.setObjectName("uebernehmen")
         self.anwenden.setProperty("offen", False)
@@ -266,6 +267,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             "Modus": "Optimierungsziel",
             "Einstellung": "Erweitert",
             "Voxelgröße": "Auflösung",
+            "Ziel": "Optimierungsziel",
             "Gewichtsreduktion": "Optimierungsziel",
             "Ausgangsmasse": "Optimierungsziel",
             "Zielmasse": "Optimierungsziel",

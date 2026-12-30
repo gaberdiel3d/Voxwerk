@@ -1376,13 +1376,6 @@ KATALOG: dict[str, str] = {
     (
         "Weiterrechnen ab einem Lauf geht nicht zugleich mit Fortsetzen oder neu Fertigstellen."
     ): "Continuing from a run cannot be combined with resuming or finishing again.",
-    (
-        "ab dem Optimiererstand dieses Laufs weiterrechnen, etwa mit der empfohlenen geringeren "
-        "Gewichtsreduktion; geändert haben darf sich nur die Reduktion"
-    ): (
-        "continue from the optimiser state of this run, e.g. with the recommended lower weight "
-        "reduction; only the reduction may have changed"
-    ),
     "Nachweis am fertigen Netz": "Verification on the finished mesh",
     "Spannung am Original rechnen": "Calculate stress on the original",
     "Spannung am Original jetzt rechnen ...": "Calculate stress on the original now ...",
@@ -4784,6 +4777,147 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "Schwer- und Fliehkraft brauchen die Dichte des Modells.": (
         "Gravity and centrifugal force need the density of the model."
+    ),
+    (
+        "Bricht die laufende Optimierung ab und behält das leichteste Ergebnis, das bisher "
+        "gehalten hat. Läuft gerade der Nachweis, wird er noch fertig."
+    ): (
+        "Stops the current optimisation and keeps the lightest result that has held so far. If "
+        "the verification is running, it is completed first."
+    ),
+    "Das leichteste Ergebnis wird gezeigt.": "The lightest result is shown.",
+    "Die Suche wird beendet ...": "Ending the search ...",
+    "Die Verformung des voll gefüllten Bauteils wird gerechnet ...": (
+        "Calculating the deformation of the completely filled part ..."
+    ),
+    "Gewichtsreduktion festlegen": "Set the weight reduction",
+    "So leicht wie möglich": "As light as possible",
+    "Ziel": "Goal",
+    "Suche beenden": "End search",
+    "So leicht wie möglich: {n} %, Ergebnis": "As light as possible: {n} %, result",
+    "Suche: {n} %, hält": "Search: {n} %, holds",
+    "Suche: {n} %, hält nicht": "Search: {n} %, does not hold",
+    "So leicht wie möglich: Runde {n} von höchstens {max} rechnet ...": (
+        "As light as possible: calculating round {n} of at most {max} ..."
+    ),
+    "Trage ein, wie weit sich die belasteten Flächen höchstens verschieben dürfen.": (
+        "Enter how far the loaded faces may move at most."
+    ),
+    "Eingehalten wird Sicherheitsfaktor {faktor} (links unter „Material“).": (
+        "Safety factor {faktor} is kept (on the left under “Material”)."
+    ),
+    (
+        "Gerechnet wird mit Sicherheitsfaktor {faktor}. Der geänderte Wert {neu} gilt erst "
+        "nach „Profil speichern“ (links unter „Material“)."
+    ): (
+        "The calculation uses safety factor {faktor}. The changed value {neu} only applies after "
+        "“Save profile” (on the left under “Material”)."
+    ),
+    "Voll gefüllt verformt sich das Bauteil um etwa {laenge}. Deine Grenze muss darüber liegen.": (
+        "Completely filled, the part deforms by about {laenge}. Your limit must be above that."
+    ),
+    (
+        "Voll gefüllt verformt sich das Bauteil schon um etwa {laenge}. Deine Grenze ist damit "
+        "wahrscheinlich nicht erreichbar."
+    ): (
+        "Even completely filled, the part deforms by about {laenge}. Your limit is therefore "
+        "probably out of reach."
+    ),
+    (
+        "„So leicht wie möglich“: Das Programm sucht die größte Gewichtsreduktion, bei der das "
+        "Bauteil die Festigkeit mit Sicherheitsfaktor und deine Verformungsgrenze einhält. "
+        "Dafür rechnet es bis zu vier ganze Läufe hintereinander, das dauert entsprechend "
+        "länger. Jede Runde bleibt als eigener Lauf erhalten."
+    ): (
+        "“As light as possible”: The program searches for the largest weight reduction at "
+        "which the part meets the strength requirement with the safety factor and your "
+        "deformation limit. To do so it calculates up to four complete runs one after the "
+        "other, which takes correspondingly longer. Every round is kept as a run of its own."
+    ),
+    (
+        "Das ist mehr Gewichtsreduktion als im letzten Lauf. Das Programm rechnet dann von "
+        "vorn, denn ab dem letzten Ergebnis könnte das Bauteil zerfallen."
+    ): (
+        "This is more weight reduction than in the last run. The program then starts from the "
+        "beginning, because continuing from the last result could make the part fall apart."
+    ),
+    (
+        "ab dem Optimiererstand dieses Laufs weiterrechnen, etwa mit der empfohlenen "
+        "geringeren Gewichtsreduktion; geändert haben darf sich nur die Reduktion. Mit mehr "
+        "Reduktion besser ohne diesen Schalter rechnen: Der Entwurf kann sonst zerfallen"
+    ): (
+        "continue from the optimiser state of this run, for example with the recommended lower "
+        "weight reduction; only the reduction may have changed. With more reduction it is "
+        "better to calculate without this switch: the design may otherwise fall apart"
+    ),
+    (
+        "die größte Gewichtsreduktion suchen, die alle Grenzen einhält (höchstens vier ganze "
+        "Läufe); braucht 'verformung_mm' im Abschnitt 'ziel' und den Nachweis. Die Reduktion "
+        "der Datei wird nicht benutzt; je Runde entsteht ein Unterordner runde_N, im Projekt "
+        "ein Lauf"
+    ): (
+        "search for the largest weight reduction that meets all limits (at most four complete "
+        "runs); needs 'verformung_mm' in the section 'ziel' and the verification. The "
+        "reduction in the file is not used; each round creates a subfolder runde_N, in a "
+        "project a run"
+    ),
+    (
+        "„So leicht wie möglich“ und '--weiter-ab' gehen nicht zusammen: Die Suche wählt "
+        "selbst, ab welcher Runde sie weiterrechnet."
+    ): (
+        "“As light as possible” and '--weiter-ab' cannot be combined: the search itself "
+        "chooses the round from which it continues."
+    ),
+    (
+        "Die Auslastung sinkt mit mehr Material kaum. Eine einzelne Stelle bestimmt die "
+        "Festigkeit: Schau in der Ansicht „Spannung optimiert“ nach, wo sie liegt, und "
+        "verstärke das Bauteil dort oder verteile Last und Lager auf eine größere Fläche."
+    ): (
+        "The utilisation hardly drops with more material. A single spot governs the strength: "
+        "use the view “Optimised stress” to see where it is, and reinforce the part there or "
+        "spread the load and fixtures over a larger area."
+    ),
+    "Du hast die Suche beendet.": "You ended the search.",
+    (
+        "Genauer lässt sich die Grenze nicht eingrenzen, denn die Prüfungen streuen selbst um "
+        "einige Prozent."
+    ): (
+        "The limit cannot be narrowed down further, because the checks themselves scatter by a "
+        "few percent."
+    ),
+    "Kein Ergebnis hält alle Grenzen ein.": "No result meets all limits.",
+    "Mehr Gewichtsreduktion ist nicht einstellbar.": "No higher weight reduction can be set.",
+    (
+        "Weniger Gewichtsreduktion ist nicht einstellbar. Ändere Last, Werkstoff, Lager oder "
+        "Entwurfsraum."
+    ): (
+        "No lower weight reduction can be set. Change the load, material, fixtures or design space."
+    ),
+    "Die Suche hört nach vier Runden auf.": "The search stops after four rounds.",
+    "Die Suche braucht mindestens eine Runde, bevor sie die nächste wählt.": (
+        "The search needs at least one round before it chooses the next one."
+    ),
+    "Für die erste Runde braucht es mindestens einen gültigen Kurzlauf.": (
+        "The first round needs at least one valid short run."
+    ),
+    (
+        "„So leicht wie möglich“ braucht den Nachweis am fertigen Netz: Er entscheidet, ob das "
+        "Bauteil hält."
+    ): (
+        "“As light as possible” needs the verification on the finished mesh: it decides "
+        "whether the part holds."
+    ),
+    (
+        "„So leicht wie möglich“ braucht eine Verformungsgrenze. Ohne sie nähme die Suche "
+        "Material weg, bis das Bauteil zerfällt. Setze „Verformung begrenzen“ und trage ein, "
+        "wie weit sich das Bauteil unter Last bewegen darf."
+    ): (
+        "“As light as possible” needs a deformation limit. Without it, the search would remove "
+        "material until the part falls apart. Tick “Limit deformation” and enter how far the "
+        "part may move under load."
+    ),
+    "So leicht wie möglich: Die Schnellanalyse schätzt die erste Gewichtsreduktion ...": (
+        "As light as possible: the quick analysis estimates the first weight reduction ..."
     ),
 }
 

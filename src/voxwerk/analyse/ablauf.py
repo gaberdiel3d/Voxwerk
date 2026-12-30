@@ -78,6 +78,9 @@ class Analyseergebnis:
     """Wann die Analyse gerechnet wurde (Datum und Uhrzeit als Text)."""
     grenzen: tuple[Haltegrenze, ...] = ()
     """Die Haltegrenze zu jedem Faktor in `sicherheiten`: die Linie des Diagramms."""
+    verformung_voll_mm: float | None = None
+    """Die Verformung des vollen Entwurfsraums am groben Gitter; nur mit `mit_verformung` und nicht
+    in der Datei der Analyse."""
 
 
 def analyse_schluessel(konfiguration) -> str:
@@ -123,6 +126,50 @@ def feines_gitter_passt(volumen_mm3: float, h_mm: float) -> bool:
     return not pruefe_speicher(geschaetzt, verfuegbarer_speicher_gb()).abbruch
 
 
+def _grobe_aufgabe(konfiguration, lage: str | None, ziel_elemente: int, reduktion: float):
+    """Die Aufgabe auf dem groben Gitter der Schnellanalyse, ohne Verformungsgrenze."""
+    from voxwerk.config.lesen import ZielAngabe
+    from voxwerk.geometry_in.aufbau import baue_aufgabe, lade_vorschau
+
+    volumen = abs(float(lade_vorschau(konfiguration, lage).geometrie.netz.volume))
+    h = waehle_voxelkante(volumen, konfiguration.voxelgroesse_mm, ziel_elemente)
+    grob = replace(konfiguration, voxelgroesse_mm=h, ziel=ZielAngabe("prozent", reduktion))
+    return baue_aufgabe(grob, bettflaeche=lage).aufgabe
+
+
+def verformung_voll_mm(
+    konfiguration, *, lage: str | None = None, ziel_elemente: int = ZIEL_ELEMENTE
+) -> float:
+    """Wie weit sich das voll gefüllte Bauteil an den Lastflächen verschiebt (mm), auf grobem
+    Gitter.
+
+    Die Hilfe neben der Verformungsgrenze: Ein leichteres Bauteil verformt sich fast immer mehr. Nur
+    zur Orientierung; ob die Grenze erreichbar ist, prüft jeder Lauf am eigenen Gitter
+    (`nachrechnung.pruefe_verformungsziel`).
+    """
+    from voxwerk.optimize.nachrechnung import verformung_vollstaendig_gefuellt
+
+    return verformung_vollstaendig_gefuellt(
+        _grobe_aufgabe(konfiguration, lage, ziel_elemente, REDUKTIONEN[0])
+    )
+
+
+def _verformung_im_kurzlauf(aufgabe, lauf) -> float:
+    """Die größte Verschiebung an den Lastflächen des (noch grauen) Kurzlaufs, in mm."""
+    import numpy as np
+
+    from voxwerk.fem.operator import simp_skalierung
+    from voxwerk.optimize.verformung import lastknoten
+
+    knoten = lastknoten(aufgabe.lastfaelle)
+    skalierung = simp_skalierung(lauf.ergebnis.dichte, e_min=1e-9, strafexponent=3.0)
+    kraefte = [np.asarray(fall.kraft_N, dtype=np.float64) for fall in aufgabe.lastfaelle]
+    loesungen = lauf.funktionale.operator.loese_mehrere(skalierung, kraefte, "automatisch")
+    return max(
+        float(np.linalg.norm(np.asarray(u).reshape(-1, 3)[knoten], axis=1).max()) for u in loesungen
+    )
+
+
 def _pruefe_reduktionen(reduktionen: tuple[float, ...]) -> tuple[float, ...]:
     if len(reduktionen) < 2:
         raise ValueError("Die Schnellanalyse braucht mindestens zwei Reduktionen für die Kurve.")
@@ -145,6 +192,7 @@ def analysiere(
     reduktionen: tuple[float, ...] = REDUKTIONEN,
     plan: Kurzlaufplan | None = None,
     lage: str | None = None,
+    mit_verformung: bool = False,
     melde: Callable[[str], None] = lambda _text: None,
 ) -> Analyseergebnis:
     """Schätzt, bis zu welcher Gewichtsreduktion das Teil hält.
@@ -158,6 +206,8 @@ def analysiere(
         reduktionen: Die Reduktionen der Kurzläufe in Prozent, mindestens zwei.
         plan: Iterationen und Fortführung der Kurzläufe; ohne Angabe der aus dem Spike.
         lage: Name der Bauteillage; ohne Angabe gilt `richtung_wahl`.
+        mit_verformung: auch die Verformung an den Lastflächen je Kurzlauf und voll gefüllt
+            (`Stuetzpunkt.verformung_mm`, `verformung_voll_mm`); je eine Lösung mehr.
         melde: Für Zwischenstände.
 
     Raises:
@@ -167,7 +217,10 @@ def analysiere(
     from voxwerk.geometry_in.aufbau import baue_aufgabe, lade_vorschau
     from voxwerk.optimize import Konstanten
     from voxwerk.optimize.lauf import fuehre_lauf_aus
-    from voxwerk.optimize.nachrechnung import auslastung_vollstaendig_gefuellt
+    from voxwerk.optimize.nachrechnung import (
+        auslastung_vollstaendig_gefuellt,
+        verformung_vollstaendig_gefuellt,
+    )
     from voxwerk.postprocess.fertigstellen import fertiges_netz
     from voxwerk.strength.pruefung import pruefe_festigkeit
     from voxwerk.strength.zusammenhang import LastknotenOhneMaterial
@@ -241,6 +294,7 @@ def analysiere(
             erstellt=erstellt,
         )
 
+    voll_mm = verformung_vollstaendig_gefuellt(erste) if mit_verformung else None
     konstanten = Konstanten(
         max_iterationen=plan.iterationen,
         strafexponent_alle=plan.strafexponent_alle,
@@ -274,7 +328,8 @@ def analysiere(
             break  # höhere Reduktionen zerfallen erst recht
         r = auslastung / voll_mit  # Verhältnis: der Werkstofffaktor kürzt sich heraus
         melde(f"  Reduktion {reduktion:.0f} %: Auslastung {auslastung:.4f}, R = {r:.2f}")
-        punkte.append(Stuetzpunkt(reduktion, r))
+        verformung = _verformung_im_kurzlauf(aufgabe, lauf) if mit_verformung else None
+        punkte.append(Stuetzpunkt(reduktion, r, verformung))
         gueltig = [p for p in punkte if p.r is not None]
         # Abbruch am Faktor 1, nicht am gewählten: Die Linie im Diagramm reicht bis dahin.
         if len(gueltig) >= 2 and r * voll > ABBRUCH_FAKTOR:
@@ -294,6 +349,7 @@ def analysiere(
         voll_h,
         sicherheiten=raster,
         grenzen=haltegrenzen_je_sicherheit(punkte, voll, raster),
+        verformung_voll_mm=voll_mm,
         sicherheit_werkstoff=faktor_werkstoff,
         schluessel=schluessel,
         erstellt=erstellt,
