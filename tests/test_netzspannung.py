@@ -368,7 +368,9 @@ class TestImLauf:
         lauf = pd.ergebnisordner(projekt) / "lauf_001"
         n = lies_netzspannung(lauf / "spannung_netz.npz")
         assert n.hat("optimiert") and not n.hat("original")
-        assert "Original am Netz scheiterte" in (lauf / "bericht.html").read_text(encoding="utf-8")
+        assert "Original ließ sich am Netz nicht berechnen" in (lauf / "bericht.html").read_text(
+            encoding="utf-8"
+        )
 
     def test_kein_original_rechnet_nur_das_optimierte_teil(self, tmp_path, monkeypatch) -> None:
         from voxwerk import projekt as modul
@@ -384,9 +386,9 @@ class TestImLauf:
         n = lies_netzspannung(lauf / "spannung_netz.npz")
         assert n.hat("optimiert") and not n.hat("original")
         # Abgewählt ist keine Störung: keine Warnung im Bericht
-        assert "Original am Netz scheiterte" not in (lauf / "bericht.html").read_text(
-            encoding="utf-8"
-        )
+        assert "Original ließ sich am Netz nicht berechnen" not in (
+            lauf / "bericht.html"
+        ).read_text(encoding="utf-8")
 
     def test_die_projektoption_schaltet_das_original_ab(self, tmp_path, monkeypatch) -> None:
         from voxwerk import projekt as modul

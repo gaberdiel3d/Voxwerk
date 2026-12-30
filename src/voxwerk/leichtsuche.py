@@ -3,9 +3,10 @@
 """„So leicht wie möglich“: ganze Läufe, bis die größte Gewichtsreduktion gefunden ist, die hält.
 
 Ablauf (Konzept, Abschnitt „So leicht wie möglich“): Die Schnellanalyse schätzt die erste
-Reduktion, dann rechnet jede Runde einen ganzen Lauf mit Nachweis (`projekt.rechne_projekt`), und
-`optimize/leichtsuche.py` wählt aus den Prüfungen die nächste. Jede Runde behält ihren Ordner.
-Geliefert wird das leichteste Ergebnis, das gehalten hat, nie eines, das nicht hält.
+Reduktion, und der Nachweis am vollen Teil sagt, ob es überhaupt Reserve hat. Dann rechnet jede
+Runde einen ganzen Lauf mit Nachweis (`projekt.rechne_projekt`), und `optimize/leichtsuche.py`
+wählt aus den Prüfungen die nächste. Jede Runde behält ihren Ordner. Geliefert wird das leichteste
+Ergebnis, das gehalten hat, nie eines, das nicht hält.
 
 **Was „hält“ heißt:** Festigkeit am Voxelmodell und am fertigen Netz, die Verformungsgrenze am
 fertigen Netz, ein zusammenhängendes Teil, das alle Lager und Lasten erreicht, und das Knicken,
@@ -16,7 +17,6 @@ und steuern die Suche nicht.
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -34,9 +34,10 @@ from voxwerk.optimize.leichtsuche import (
     startreduktion,
 )
 from voxwerk.optimize.nachrechnung import (
-    GRUND_VOLL_REICHT_NICHT,
     RUNDUNG_VERDACHT,
+    ganze_prozent,
     lies_verformungsempfehlung,
+    voll_text,
 )
 from voxwerk.urteil import (
     BEANSTANDET,
@@ -82,6 +83,10 @@ class Suchergebnis:
 
     rueckgabewert: int
     """Der des besten Laufs; ohne ein Ergebnis, das hält, „beanstandet“."""
+
+    voll_reicht_nicht: bool = False
+    """Ob schon das Bauteil ohne Gewichtsreduktion nicht oder nur knapp hält; dann lief keine
+    Runde."""
 
     @property
     def bestes(self) -> Rundenbefund | None:
@@ -176,7 +181,7 @@ def _erste_reduktion(konfiguration, lage: str | None, melde: Callable[[str], Non
         return START_OHNE_ANALYSE, {}, ""
     voll = {"festigkeit": analyse.auslastung_voll * analyse.sicherheit_werkstoff}
     if voll["festigkeit"] > 1.0:
-        return START_OHNE_ANALYSE, voll, GRUND_VOLL_REICHT_NICHT
+        return START_OHNE_ANALYSE, voll, voll_text(voll["festigkeit"])
     grenze = konfiguration.ziel.verformung_mm
     if analyse.verformung_voll_mm is not None:
         voll["verformung"] = analyse.verformung_voll_mm / grenze
@@ -203,11 +208,7 @@ def _befundtext(b: Rundenbefund) -> str:
     )
     zeilen = [kopf]
     if b.kennzahlen:
-        # Ganze Prozent, aber nie „100 %“ für ein knapp verfehltes Ergebnis.
-        wert = {
-            n: str(math.ceil(100.0 * w) if w > 1.0 else round(100.0 * w))
-            for n, w in b.kennzahlen.items()
-        }
+        wert = {n: str(ganze_prozent(w)) for n, w in b.kennzahlen.items()}
         fest, weg = wert.get("festigkeit", "–"), wert.get("verformung", "–")
         knick = wert.get("knicken")
         zeilen.append(
@@ -250,7 +251,8 @@ def suche_leichtestes(
     Raises:
         ValueError: ohne Verformungsgrenze oder Nachweis, und was die erste Runde meldet.
     """
-    from voxwerk.projekt import rechne_projekt
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import pruefe_volles_teil, rechne_projekt
 
     pfad = Path(konfigurationsdatei)
     konfiguration = lies_konfiguration(pfad)
@@ -275,8 +277,14 @@ def suche_leichtestes(
         reduktion, voll, hindernis = _erste_reduktion(konfiguration, lage, melde_analyse)
     except SucheBeendet:
         return _ergebnis([], {}, GRUND_TEXT["beendet"])
+    if not hindernis:
+        if beendet():
+            return _ergebnis([], {}, GRUND_TEXT["beendet"])
+        aufbau = baue_aufgabe(konfiguration, bettflaeche=lage)
+        hindernis = pruefe_volles_teil(konfiguration, aufbau, melde).text
     if hindernis:
-        return Suchergebnis((), hindernis, RUECKGABE_BEANSTANDET)
+        text = "\n".join([hindernis, "Deshalb startet die Suche nicht."])
+        return Suchergebnis((), text, RUECKGABE_BEANSTANDET, voll_reicht_nicht=True)
     schritt: Runde | Ende = Runde(reduktion, None)
     befunde: list[Rundenbefund] = []
     codes: dict[int, int] = {}
@@ -303,6 +311,7 @@ def suche_leichtestes(
                     melde=melde,
                     je_iteration=iteration,
                     warmstart_aus=schritt.weiter_ab,
+                    voll_pruefen=False,  # schon geschehen
                     **laufangaben,
                 )
                 befund = lies_befund(ordner, schritt.reduktion)

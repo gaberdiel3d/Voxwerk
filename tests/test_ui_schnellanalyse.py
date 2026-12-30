@@ -238,7 +238,8 @@ class TestWarnungVorDemGenerieren:
         class Attrappe:
             def __init__(self, datei, ziel, **kw):
                 gestartet.append(kw)
-                for n in ("meldung", "fortschritt", "fertig", "gescheitert"):
+                namen = "meldung fortschritt fertig gescheitert voll_reicht_nicht abgelehnt"
+                for n in namen.split():
                     setattr(self, n, type("S", (), {"connect": staticmethod(lambda *a: None)})())
 
             def start(self):

@@ -48,6 +48,12 @@ class Laufwerk(QtCore.QThread):
     gescheitert = QtCore.Signal(str)
     """Die Meldung eines Fehlers, in Worten und nicht als Abbruchspur."""
 
+    voll_reicht_nicht = QtCore.Signal(str)
+    """Schon das Bauteil ohne Gewichtsreduktion hält nicht. Der Faden wartet auf `antworte`."""
+
+    abgelehnt = QtCore.Signal()
+    """Nach `antworte(False)`: Es wurde nicht gerechnet."""
+
     def __init__(
         self,
         konfigurationsdatei: Path,
@@ -89,6 +95,19 @@ class Laufwerk(QtCore.QThread):
         self._resonanz_bis_Hz = resonanz_bis_Hz
         self._knicken = knicken
         self._ueberschreiben = ueberschreiben
+        self._antwort_da = threading.Event()
+        self._trotzdem = False
+
+    def antworte(self, trotzdem: bool) -> None:
+        """Ob trotz `voll_reicht_nicht` gerechnet wird."""
+        self._trotzdem = trotzdem
+        self._antwort_da.set()
+
+    def _frage(self, text: str) -> bool:
+        self._antwort_da.clear()
+        self.voll_reicht_nicht.emit(text)
+        self._antwort_da.wait()
+        return self._trotzdem
 
     def _laufangaben(self) -> dict[str, Any]:
         """Was ein einzelner Lauf und jede Runde von „So leicht wie möglich“ gemeinsam haben."""
@@ -107,7 +126,7 @@ class Laufwerk(QtCore.QThread):
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
         from voxwerk import prioritaet
         from voxwerk.optimize import Konstanten
-        from voxwerk.projekt import rechne_projekt
+        from voxwerk.projekt import LaufAbgelehnt, rechne_projekt
 
         geplant = Konstanten().max_iterationen if self._iterationen is None else self._iterationen
 
@@ -123,8 +142,12 @@ class Laufwerk(QtCore.QThread):
                     je_iteration=je_iteration,
                     fertigstellen_aus=self._fertigstellen_aus,
                     warmstart_aus=self._warmstart_aus,
+                    bei_voll=self._frage,
                     **self._laufangaben(),
                 )
+        except LaufAbgelehnt:
+            self.abgelehnt.emit()
+            return
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             # **Ein Fehler im Faden darf das Programm nicht mitnehmen.** Eine
             # Ausnahme, die aus `run` herausfliegt, beendet den Faden ohne

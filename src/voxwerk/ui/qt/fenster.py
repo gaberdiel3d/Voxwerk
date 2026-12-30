@@ -6221,6 +6221,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._knopf_suche_beenden.show()
         else:
             self._laufwerk = Laufwerk(datei, ziel, **angaben)
+            self._laufwerk.voll_reicht_nicht.connect(self._volles_teil_haelt_nicht)
+            self._laufwerk.abgelehnt.connect(self._lauf_abgelehnt)
         self._laufwerk.meldung.connect(self._protokolliere)
         self._laufwerk.fortschritt.connect(self._zeige_fortschritt)
         self._laufwerk.fertig.connect(self._lauf_fertig)
@@ -6283,7 +6285,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 except (OSError, ValueError) as fehler:
                     self._protokolliere(f"Der Lauf ließ sich nicht benennen: {fehler}")
         self._uebernimm_in_projekt(ordner)
-        text = "\n\n".join(uebersetze(satz) for satz in ergebnis.text.split("\n"))
+        text = (
+            self._zeige_volles_teil(ergebnis.text)
+            if ergebnis.voll_reicht_nicht
+            else "\n\n".join(uebersetze(satz) for satz in ergebnis.text.split("\n"))
+        )
         self._protokoll.appendPlainText(text)
         gezeigt = bestes
         if bestes is not None:
@@ -6497,6 +6503,46 @@ class Hauptfenster(QtWidgets.QMainWindow):
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
         self.statusBar().showMessage(f"{uebersetze('Archiv geschrieben')}: {ziel}", 8000)
+
+    def _zeige_volles_teil(self, text: str) -> str:
+        """Schaltet auf „Spannung Original“, wenn die Prüfung des vollen Teils sie abgelegt hat, und
+        gibt den übersetzten Text für die Meldung zurück."""
+        saetze = text.split("\n")
+        self._aktualisiere_original_ansicht()
+        if self._original_vorhanden():
+            self._zeige_original_ansicht()
+            saetze.append("Die Ansicht „Spannung Original“ zeigt, wo die Spannung hoch ist.")
+        return "\n\n".join(uebersetze(satz) for satz in saetze)
+
+    def _volles_teil_haelt_nicht(self, text: str) -> None:
+        """Vor der Optimierung: fragen, ob trotzdem gerechnet wird. Der Rechenfaden wartet."""
+        werk = self._laufwerk
+        weiter = False
+        try:
+            weiter = self._frage_volles_teil(self._zeige_volles_teil(text))
+        finally:
+            if werk is not None:
+                werk.antworte(weiter)  # sonst wartete der Faden für immer
+
+    def _frage_volles_teil(self, text: str) -> bool:
+        box = QtWidgets.QMessageBox(
+            QtWidgets.QMessageBox.Icon.Warning, uebersetze("Lauf"), text, parent=self
+        )
+        nein = box.addButton(
+            uebersetze("Nicht rechnen"), QtWidgets.QMessageBox.ButtonRole.RejectRole
+        )
+        knopf = box.addButton(
+            uebersetze("Trotzdem rechnen"), QtWidgets.QMessageBox.ButtonRole.AcceptRole
+        )
+        box.setDefaultButton(nein)
+        box.setEscapeButton(nein)
+        box.exec()
+        return box.clickedButton() is knopf
+
+    def _lauf_abgelehnt(self) -> None:
+        self._balken.setVisible(False)
+        self._setze_bedienbar(True)
+        self.statusBar().showMessage(uebersetze("Es wurde nicht gerechnet."))
 
     def _lauf_gescheitert(self, meldung: str) -> None:
         self._balken.setVisible(False)

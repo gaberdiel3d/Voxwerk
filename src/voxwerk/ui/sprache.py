@@ -4885,7 +4885,29 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "The limit cannot be narrowed down further, because the checks themselves scatter by a "
         "few percent."
     ),
+    "Deshalb startet die Suche nicht.": "The search therefore does not start.",
+    "Nicht rechnen": "Do not run",
+    "Es wurde nicht gerechnet.": "Nothing was calculated.",
+    "  Hält das Bauteil ohne Gewichtsreduktion?": "  Does the part hold without weight reduction?",
+    "  Das prüft eine Rechnung am fertigen Netz ...": (
+        "  A calculation on the finished mesh is checking this ..."
+    ),
     "Kein Ergebnis hält alle Grenzen ein.": "No result meets all limits.",
+    "Das Bauteil hält auch ohne Gewichtsreduktion nicht.": (
+        "The part does not hold even without weight reduction."
+    ),
+    "Das Bauteil ist schon ohne Gewichtsreduktion an der Grenze.": (
+        "The part is already at its limit without weight reduction."
+    ),
+    (
+        "Ändern kannst du die Last, den Werkstoff, den Sicherheitsfaktor, die Lager oder das "
+        "Bauteil selbst."
+    ): (
+        "You can change the load, the material, the safety factor, the fixtures or the part itself."
+    ),
+    "Die Ansicht „Spannung Original“ zeigt, wo die Spannung hoch ist.": (
+        "The view “Original stress” shows where the stress is high."
+    ),
     "Mehr Gewichtsreduktion ist nicht einstellbar.": "No higher weight reduction can be set.",
     (
         "Weniger Gewichtsreduktion ist nicht einstellbar. Ändere Last, Werkstoff, Lager oder "

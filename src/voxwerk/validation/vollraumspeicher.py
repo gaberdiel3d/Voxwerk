@@ -115,7 +115,8 @@ def schluessel_vollraum(aufgabe: Any) -> str:
 def lade_vollraum(schluessel: str) -> dict[str, Any]:
     """Was zu diesem Schlüssel abgelegt ist; ein leeres Wörterbuch, wenn nichts (Fehler = nichts).
 
-    Mögliche Einträge: ``nachgiebigkeit`` (float), ``auslastung`` (float), ``von_mises``
+    Mögliche Einträge: ``nachgiebigkeit`` (float), ``auslastung`` (float),
+    ``auslastung_netz`` (float, am Tetraedernetz mit der Kante des Nachweises), ``von_mises``
     (Form (nel,), MPa) und mit Bolzenkontakt ``kontaktmengen`` (je Lastfallnummer die
     stillstehende Kontaktmenge, bool; der Anfang für das Original am Netz).
     """
@@ -125,7 +126,7 @@ def lade_vollraum(schluessel: str) -> dict[str, Any]:
             return {}
         aus: dict[str, Any] = {}
         with np.load(datei) as d:
-            for name in ("nachgiebigkeit", "auslastung"):
+            for name in ("nachgiebigkeit", "auslastung", "auslastung_netz"):
                 if name in d.files:
                     wert = float(d[name])
                     if np.isfinite(wert):

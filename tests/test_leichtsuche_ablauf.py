@@ -20,7 +20,7 @@ from test_analyse_ablauf import trimesh  # noqa: F401  (überspringt ohne trimes
 from voxwerk import leichtsuche, projekt
 from voxwerk.config.bibliothek import optimierung_als_daten, optimierung_aus_daten
 from voxwerk.config.lesen import lies_konfiguration
-from voxwerk.optimize.nachrechnung import GRUND_VOLL_REICHT_NICHT, STATUS_JSON
+from voxwerk.optimize.nachrechnung import STATUS_JSON, voll_text
 
 GRENZE = 0.5
 datei = _datei
@@ -73,8 +73,15 @@ class Ersatz:
 def suche(mit_grenze: Path, tmp_path: Path, monkeypatch):
     """Die Suche mit Ersatzläufen; der Startwert steht fest."""
 
-    def fahre(ersatz: Ersatz, start: int = 80, hindernis: str = "", **angaben):
+    def fahre(
+        ersatz: Ersatz, start: int = 80, hindernis: str = "", voll_netz: float = 0.2, **angaben
+    ):
         monkeypatch.setattr(projekt, "rechne_projekt", ersatz)
+        monkeypatch.setattr(
+            projekt,
+            "pruefe_volles_teil",
+            lambda *_a, **_k: projekt.Vollbefund(voll_text(voll_netz), voll_netz),
+        )
         monkeypatch.setattr(
             leichtsuche,
             "_erste_reduktion",
@@ -160,10 +167,40 @@ def test_nichts_haelt(suche):
     assert "Kein Ergebnis hält" in ergebnis.text
 
 
-def test_schon_voll_reicht_nicht(suche):
+def test_ein_hindernis_beendet_die_suche_vor_der_ersten_runde(suche):
     ersatz = Ersatz(50)
-    ergebnis = suche(ersatz, hindernis=GRUND_VOLL_REICHT_NICHT)
-    assert ersatz.aufrufe == [] and ergebnis.text == GRUND_VOLL_REICHT_NICHT
+    ergebnis = suche(ersatz, hindernis="Grund")
+    assert ersatz.aufrufe == [] and ergebnis.text.startswith("Grund\n")
+    assert ergebnis.rueckgabewert == 2 and ergebnis.voll_reicht_nicht
+
+
+@pytest.mark.parametrize(
+    ("voll_netz", "satz"),
+    [
+        (1.018, "hält auch ohne Gewichtsreduktion nicht"),
+        (0.944, "ist schon ohne Gewichtsreduktion an der Grenze"),
+    ],
+)
+def test_haelt_schon_das_volle_teil_nicht_sagt_es_das_sofort(suche, voll_netz, satz):
+    """Halter1 (Nutzer, 30.12.2026): voll 0,94 und 1,02 am Netz, 0,81 am Voxelmodell; die Suche
+    lief 23 Minuten umsonst."""
+    ersatz = Ersatz(50)
+    ergebnis = suche(ersatz, voll_netz=voll_netz)
+    assert ersatz.aufrufe == [] and ergebnis.bestes is None and ergebnis.voll_reicht_nicht
+    assert satz in ergebnis.text and ergebnis.rueckgabewert == 2
+
+
+def test_mit_reserve_laeuft_die_suche(suche):
+    ersatz = Ersatz(55)
+    ergebnis = suche(ersatz, voll_netz=0.8)
+    assert ersatz.aufrufe and not ergebnis.voll_reicht_nicht
+    assert all(a["voll_pruefen"] is False for a in ersatz.aufrufe)
+
+
+def test_das_voxelmodell_reicht_auch_schon_fuer_die_aussage():
+    assert "101 %" in voll_text(1.004)
+    assert "hält auch ohne Gewichtsreduktion nicht" in voll_text(1.004)
+    assert voll_text(0.9) == ""
 
 
 def test_beenden_behaelt_das_beste(suche):

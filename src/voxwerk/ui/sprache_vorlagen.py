@@ -4586,9 +4586,6 @@ VORLAGEN: dict[str, str] = {
     "  Mindestdicke:  {0}": "  Min. thickness: {0}",
     "  Warnung:       {0}": "  Warning:       {0}",
     "  Markerdateien: Einheit {0} ({1})": "  Marker files: unit {0} ({1})",
-    "Die Spannung am Original am Netz scheiterte: {0}": (
-        "The stress on the original on the mesh failed: {0}"
-    ),
     "  GESCHEITERT: {0}": "  FAILED: {0}",
     "{0} ({1} aktiv)": "{0} ({1} active)",
     "{0} beanstandete Stelle(n)": "{0} spot(s) with findings",
@@ -5082,6 +5079,17 @@ VORLAGEN: dict[str, str] = {
     "  Die Schnellanalyse liefert keinen Startwert: {0}": (
         "  The quick analysis provides no starting value: {0}"
     ),
+    (
+        "Die Festigkeit mit deinem Sicherheitsfaktor ist zu {0} % ausgenutzt. Mit weniger Material "
+        "wird es nicht fester."
+    ): (
+        "The strength with your safety factor is {0} % used. Less material does not make it "
+        "stronger."
+    ),
+    "  Das volle Bauteil ließ sich nicht prüfen: {0}": (
+        "  The completely filled part could not be checked: {0}"
+    ),
+    "  Ja, die Festigkeit ist zu {0} % ausgenutzt.": "  Yes, the strength is {0} % used.",
     "Die nächste Runde ließ sich nicht rechnen: {0}": "The next round could not be calculated: {0}",
     "{0} % Gewichtsreduktion: hält.": "{0} % weight reduction: holds.",
     "{0} % Gewichtsreduktion: hält nicht.": "{0} % weight reduction: does not hold.",

@@ -13,6 +13,7 @@ from test_weiterrechnen import _empfehlung, anwendung, fenster  # noqa: F401  (F
 from voxwerk.config import projektdatei as pd
 from voxwerk.leichtsuche import Suchergebnis
 from voxwerk.optimize.leichtsuche import Rundenbefund
+from voxwerk.optimize.nachrechnung import voll_text
 from voxwerk.ui.qt.laufwerk import Suchwerk
 
 _antwort = _Fenster._antwort
@@ -202,6 +203,18 @@ def test_haelt_nichts_steht_das_da(f, monkeypatch):
     f._laufwerk = werk
     f._suche_fertig(ergebnis)
     assert "Kein Ergebnis hält" in f.meldungen[-1] and f._reduktion.value() == vorher
+
+
+def test_haelt_schon_das_volle_teil_nicht_zeigt_das_fenster_wo(f, monkeypatch):
+    gezeigt: list[str] = []
+    monkeypatch.setattr(f, "_aktualisiere_original_ansicht", lambda: None)
+    monkeypatch.setattr(f, "_original_vorhanden", lambda: True)
+    monkeypatch.setattr(f, "_zeige_original_ansicht", lambda: gezeigt.append("original"))
+    f._laufwerk = Suchwerk(f.pfad, lambda _n: Path("."))
+    f._suche_fertig(Suchergebnis((), voll_text(1.018), 2, voll_reicht_nicht=True))
+    assert gezeigt == ["original"]
+    assert "hält auch ohne Gewichtsreduktion nicht" in f.meldungen[-1]
+    assert "„Spannung Original“" in f.meldungen[-1]
 
 
 def test_mehr_reduktion_in_der_rueckfrage_rechnet_von_vorn(offen, monkeypatch):  # noqa: F811

@@ -31,7 +31,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -82,11 +82,14 @@ from voxwerk.optimize import (
 )
 from voxwerk.optimize.ablauf import Ablaufergebnis, fuehre_festigkeitslauf_aus
 from voxwerk.optimize.nachrechnung import (
+    VOLL_NETZPRUEFUNG_AB,
     empfehle_bei_verformung,
     empfehle_reduktion,
+    ganze_prozent,
     nachgiebigkeit_vollstaendig_gefuellt,
     pruefe_verformungsziel,
     pruefe_vollen_entwurfsraum,
+    voll_text,
 )
 from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from voxwerk.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
@@ -1303,9 +1306,30 @@ def _rechne_original(
     des Bolzenkontakts am Netz; ohne ihn beginnt er bei allen anliegend. `netz_vorab`: das Netz
     aus `_starte_original_netz`; ohne es wird hier vernetzt.
     """
+    melde("  Spannung am Original (zweite Rechnung am Netz) ...")
+    feld, ergebnis = _original_am_netz(
+        aufgabe, konfiguration, aufbau, melde, schluessel, kontakt_anfang, netz_vorab
+    )
+    if not ergebnis.gelaufen:
+        warnungen.append(
+            "Die Spannung am Original ließ sich am Netz nicht berechnen; die Ansicht "
+            f"„Spannung Original“ fehlt. Grund: {ergebnis.grund}"
+        )
+    return feld
+
+
+def _original_am_netz(
+    aufgabe,
+    konfiguration,
+    aufbau,
+    melde,
+    schluessel,
+    kontakt_anfang=None,
+    netz_vorab=None,
+) -> tuple[dict, Netznachweis]:
+    """Das Feld (leer, wenn es nicht gelang) und der Nachweis des voll gefüllten Bauraums."""
     feld_original: dict = {}
     try:
-        melde("  Spannung am Original (zweite Rechnung am Netz) ...")
         with tempfile.TemporaryDirectory(prefix="so_original_") as ordner:
             original = Path(ordner) / "original.stl"
             aufbau.system.netz_hin(aufbau.geometrie.netz).export(str(original))
@@ -1322,18 +1346,91 @@ def _rechne_original(
                 kontakt_anfang=kontakt_anfang,
                 netz_vorab=netz_vorab,
             )
-        if not ergebnis.gelaufen:
-            feld_original = {}
-            warnungen.append(
-                "Die Spannung am Original ließ sich am Netz nicht berechnen; die Ansicht "
-                f"„Spannung Original“ fehlt. Grund: {ergebnis.grund}"
-            )
     except (OSError, ValueError, RuntimeError) as fehler:
-        feld_original = {}
-        warnungen.append(f"Die Spannung am Original am Netz scheiterte: {fehler}")
+        ergebnis = Netznachweis(grund=str(fehler))
+    if not ergebnis.gelaufen:
+        return {}, ergebnis
     if feld_original and schluessel is not None:
         netzspeicher.speichere_original(schluessel, feld_original)
-    return feld_original
+    return feld_original, ergebnis
+
+
+class LaufAbgelehnt(Exception):
+    """Der Nutzer wollte nicht rechnen, weil schon das volle Bauteil nicht hält."""
+
+
+@dataclass(frozen=True)
+class Vollbefund:
+    """Was die Prüfung des Bauteils ohne Gewichtsreduktion ergab (`pruefe_volles_teil`)."""
+
+    text: str
+    """Was gegen das volle Teil spricht (`voll_text`); leer, wenn es Reserve hat."""
+
+    auslastung: float | None
+    """Die höhere von Voxelmodell und Netz; `None`, wenn sie sich nicht bestimmen ließ."""
+
+
+def _voller_entwurfsraum(aufgabe, vorlage=None) -> dict:
+    """Auslastung, Spannungsbild und Kontaktmengen des vollen Entwurfsraums am Voxelmodell, aus dem
+    Zwischenspeicher oder gerechnet und dort abgelegt (`validation/vollraumspeicher.py`)."""
+    schluessel = vollraumspeicher.schluessel_vollraum(aufgabe)
+    abgelegt = vollraumspeicher.lade_vollraum(schluessel)
+    # Mit Bolzenkontakt gehören die Kontaktmengen dazu (Anfang des Originals am Netz); einem
+    # Eintrag von vor dem 16.12.2026 fehlen sie, dann wird einmal neu gerechnet.
+    if (
+        "auslastung" in abgelegt
+        and "von_mises" in abgelegt
+        and (aufgabe.bolzenkontakt is None or "kontaktmengen" in abgelegt)
+    ):
+        return abgelegt
+    voll = pruefe_vollen_entwurfsraum(aufgabe, vorlage=vorlage, mit_spannungsbild=True)
+    werte = dict(
+        auslastung=voll.auslastung(), von_mises=voll.von_mises_mpa, kontaktmengen=voll.kontaktmengen
+    )
+    vollraumspeicher.speichere_vollraum(schluessel, **werte)
+    return werte
+
+
+def pruefe_volles_teil(
+    konfiguration, aufbau, melde: Callable[[str], None], *, am_netz: bool = True
+) -> Vollbefund:
+    """Hält das Bauteil ohne jede Gewichtsreduktion? (Nutzer, 30.12.2026)
+
+    Zuerst am Voxelmodell; das braucht der Lauf ohnehin und findet es danach im Zwischenspeicher.
+    Ab `VOLL_NETZPRUEFUNG_AB` auch am Netz, denn das Voxelmodell ist zu günstig (Halter1: 0,81
+    gegen 0,94 bis 1,03). Das Spannungsfeld liegt danach für die Ansicht „Spannung Original“ bereit.
+    Lässt sich etwas nicht rechnen, steht der Grund in der Meldung; der Lauf hängt nicht daran.
+    """
+    aufgabe = aufbau.aufgabe
+    melde("  Hält das Bauteil ohne Gewichtsreduktion?")
+    try:
+        voll = _voller_entwurfsraum(aufgabe)
+    except (RuntimeError, ValueError, MemoryError) as fehler:
+        melde(f"  Das volle Bauteil ließ sich nicht prüfen: {fehler}")
+        return Vollbefund("", None)
+    auslastung = float(voll["auslastung"])
+    if am_netz and VOLL_NETZPRUEFUNG_AB <= auslastung <= GRENZE:
+        schluessel = vollraumspeicher.schluessel_vollraum(aufgabe)
+        netz = vollraumspeicher.lade_vollraum(schluessel).get("auslastung_netz")
+        if netz is None:
+            melde("  Das prüft eine Rechnung am fertigen Netz ...")
+            _, nachweis = _original_am_netz(
+                aufgabe,
+                konfiguration,
+                aufbau,
+                melde,
+                original_schluessel(konfiguration, aufbau),
+                _kontakt_anfang(aufgabe, voll.get("kontaktmengen")),
+            )
+            if nachweis.gelaufen:
+                netz = nachweis.auslastung_netz
+                vollraumspeicher.speichere_vollraum(schluessel, auslastung_netz=netz)
+            else:
+                melde(f"  Das volle Bauteil ließ sich nicht prüfen: {nachweis.grund}")
+        auslastung = max(auslastung, netz or 0.0)
+    if not (text := voll_text(auslastung)):
+        melde(f"  Ja, die Festigkeit ist zu {ganze_prozent(auslastung)} % ausgenutzt.")
+    return Vollbefund(text, auslastung)
 
 
 def _gesamturteil(
@@ -1669,6 +1766,8 @@ def rechne_projekt(
     je_iteration: Callable[[Protokollzeile], None] | None = None,
     fertigstellen_aus: str | Path | None = None,
     warmstart_aus: str | Path | None = None,
+    voll_pruefen: bool = True,
+    bei_voll: Callable[[str], bool] | None = None,
     aufraeumen: contextlib.ExitStack,
 ) -> int:
     """Rechnet ein Projekt von der Konfiguration bis zum Bericht.
@@ -1695,6 +1794,13 @@ def rechne_projekt(
     neuen Werten“, Nutzer 18.12.2026). Der Lauf beginnt bei dessen Optimiererstand
     (`checkpoint.npz`) und bekommt die volle Iterationsgrenze obendrauf; geändert haben darf sich
     nur das Ziel (`_aufgaben_hash(..., ohne_ziel=True)`).
+
+    `voll_pruefen`: Bei einem neuen Lauf wird zuerst geprüft, ob das Bauteil ohne Gewichtsreduktion
+    hält (`pruefe_volles_teil`). Spricht etwas dagegen, fragt `bei_voll(text)`, ob trotzdem
+    gerechnet wird; ohne `bei_voll` steht es nur in der Meldung und im Bericht.
+
+    Raises:
+        LaufAbgelehnt: wenn `bei_voll` nein sagt.
     """
     lauf_beginn = time.perf_counter()
     pfad = Path(konfigurationsdatei)
@@ -1736,6 +1842,7 @@ def rechne_projekt(
     ziel = _ausgabeordner(ausgabe, pfad)
     if (fortsetzung is None or weiter_ab is not None) and not ueberschreiben:
         _pruefe_frei(ziel)
+    neu_angelegt = not ziel.exists()
     ziel.mkdir(parents=True, exist_ok=True)
 
     aufbau = baue_aufgabe(konfiguration, bettflaeche=lage)
@@ -1750,6 +1857,18 @@ def rechne_projekt(
     melde(f"  Feinkern:       {feinkern_info()}")
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
+    vollbefund = Vollbefund("", None)
+    if voll_pruefen and fortsetzung is None:
+        vollbefund = pruefe_volles_teil(konfiguration, aufbau, melde, am_netz=not kein_nachweis)
+        if vollbefund.text:
+            melde("  ACHTUNG:")
+            for satz in vollbefund.text.split("\n"):
+                melde(f"  {satz}")
+            if bei_voll is not None and not bei_voll(vollbefund.text):
+                if neu_angelegt:
+                    with contextlib.suppress(OSError):  # nur, wenn er noch leer ist
+                        ziel.rmdir()
+                raise LaufAbgelehnt
     original_vorab = (
         _starte_original_netz(konfiguration, aufbau, aufraeumen)
         if stuetzmodus is None and not kein_nachweis and not kein_original
@@ -2037,6 +2156,8 @@ def rechne_projekt(
     warnungen.extend(zulaessig.warnungen)
     if verformungshinweis:
         warnungen.append(verformungshinweis)
+    if vollbefund.text:
+        warnungen.extend(vollbefund.text.split("\n")[:2])
     if umschaltung is not None and not umschaltung.umgeschaltet and umschalttext is not None:
         warnungen.append(umschalttext)
     zonen_exakt, zonenwarnungen = _exakte_zonen(konfiguration, aufbau, melde)
@@ -2214,27 +2335,10 @@ def rechne_projekt(
     vollraum_kontakt = None
     if festigkeit is not None:
         try:
-            # Mit Bolzenkontakt gehören die Kontaktmengen dazu (Anfang des Originals am Netz);
-            # einem Eintrag von vor dem 16.12.2026 fehlen sie, dann wird einmal neu gerechnet.
-            if (
-                "auslastung" in vollraum
-                and "von_mises" in vollraum
-                and (aufgabe.bolzenkontakt is None or "kontaktmengen" in vollraum)
-            ):
-                vorher_auslastung = vollraum["auslastung"]
-                originalbild = vollraum["von_mises"]
-                vollraum_kontakt = vollraum.get("kontaktmengen")
-            else:
-                voll = pruefe_vollen_entwurfsraum(aufgabe, vorlage=vorlage, mit_spannungsbild=True)
-                vorher_auslastung = voll.auslastung()
-                originalbild = voll.von_mises_mpa
-                vollraum_kontakt = voll.kontaktmengen
-                vollraumspeicher.speichere_vollraum(
-                    vollraum_schluessel,
-                    auslastung=vorher_auslastung,
-                    von_mises=originalbild,
-                    kontaktmengen=vollraum_kontakt,
-                )
+            voll = _voller_entwurfsraum(aufgabe, vorlage)
+            vorher_auslastung = voll["auslastung"]
+            originalbild = voll["von_mises"]
+            vollraum_kontakt = voll.get("kontaktmengen")
         except (RuntimeError, ValueError, MemoryError) as fehler:
             melde(f"  Auslastung 'vorher' nicht bestimmbar: {fehler}")
         else:
@@ -2296,7 +2400,11 @@ def rechne_projekt(
     # Wandwinkel 137 min automatische Nachrechnung neben 88 min Optimierung.
     empfehlung = None
     if festigkeit is not None and not festigkeit.in_ordnung:
-        empfehlung = empfehle_reduktion(aufgabe, festigkeit.auslastung(), vorher_auslastung)
+        # Hält das volle Teil am Netz nicht, hilft auch weniger Reduktion nicht.
+        bekannt = [a for a in (vorher_auslastung, vollbefund.auslastung) if a is not None]
+        empfehlung = empfehle_reduktion(
+            aufgabe, festigkeit.auslastung(), max(bekannt, default=None)
+        )
         if empfehlung is not None:
             melde(f"\n{empfehlung.text()}")
             if empfehlung.reduktion_empfohlen is not None:

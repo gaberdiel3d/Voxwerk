@@ -52,6 +52,17 @@ GRUND_VOLL_REICHT_NICHT = (
     "Mehr Material kann es also nicht richten -- die Last, der Werkstoff, die "
     "Lagerung oder der Entwurfsraum selbst müssen sich ändern."
 )
+VOLL_OHNE_RESERVE = 0.9
+"""Ab dieser Auslastung sagt das Programm, dass schon das Bauteil ohne Gewichtsreduktion an der
+Grenze ist: Der Nachweis am Netz streut zwischen zwei Vernetzungen um 3 bis 10 %, und weniger
+Material macht es nicht fester. Halter1: voll 0,94 bis 1,03 am Netz, mit 55 und 85 % Reduktion 1,22
+und 1,18 (30.12.2026) [A]."""
+
+VOLL_NETZPRUEFUNG_AB = 0.6
+"""Ab dieser Auslastung am Voxelmodell wird das volle Teil auch am Netz geprüft. Am Netz kam an
+Halter1 das 1,16- bis 1,27-Fache heraus (0,81 am Voxelmodell), am Motorhalter das 1,6-Fache bei
+kleinen Werten (0,055 und 0,088); darunter bleibt es am Netz unter `VOLL_OHNE_RESERVE` [A]."""
+
 GRUND_AM_RAND = (
     f"Weniger Gewichtsreduktion geht nicht: Die Reduktion steht schon an der Untergrenze von "
     f"{REDUKTION_MIN_PROZENT:.0f} %. Ändern müssen sich Last, Werkstoff, Lagerung, "
@@ -295,6 +306,33 @@ def empfehle_reduktion(
     empfohlen = max(empfohlen, int(REDUKTION_MIN_PROZENT))
     return ergebnis(
         empfohlen, eingeschachtelt, GRUND_EINGESCHACHTELT if eingeschachtelt else GRUND_FORMEL
+    )
+
+
+def ganze_prozent(kennzahl: float) -> int:
+    """Eine Ausnutzung in ganzen Prozent, aber nie „100 %“ für eine knapp verfehlte Grenze."""
+    return math.ceil(100.0 * kennzahl) if kennzahl > 1.0 else round(100.0 * kennzahl)
+
+
+def voll_text(auslastung: float) -> str:
+    """Was gegen das Bauteil ohne Gewichtsreduktion spricht; leer, wenn es Reserve hat.
+
+    Je Zeile ein Satz oder mehrere, die sich einzeln übersetzen lassen.
+    """
+    if auslastung <= VOLL_OHNE_RESERVE:
+        return ""
+    if auslastung > GRENZE:
+        kopf = "Das Bauteil hält auch ohne Gewichtsreduktion nicht."
+    else:
+        kopf = "Das Bauteil ist schon ohne Gewichtsreduktion an der Grenze."
+    return "\n".join(
+        [
+            kopf,
+            f"Die Festigkeit mit deinem Sicherheitsfaktor ist zu {ganze_prozent(auslastung)} % "
+            "ausgenutzt. Mit weniger Material wird es nicht fester.",
+            "Ändern kannst du die Last, den Werkstoff, den Sicherheitsfaktor, die Lager oder das "
+            "Bauteil selbst.",
+        ]
     )
 
 

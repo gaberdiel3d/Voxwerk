@@ -15176,3 +15176,23 @@ CalculiX-Eichsatz liefen nicht (Löser und Optimierung sind unverändert). Handt
 
 *Ergänzt am selben Tag (Nutzer):* Die Verformung des voll gefüllten Bauteils steht auch bei fester Reduktion da, sobald „Verformung begrenzen“
 angehakt ist. Die Rechnung dafür sperrt das Fenster kurz (Motorhalter 5,8 s, Halter1 1,6 s). Der Satz zum Sicherheitsfaktor steht nur bei der Suche.
+
+### Hält das volle Bauteil? Prüfung vor jedem Lauf (30.12.2026, Nutzer)
+
+**Analyse.** *Gemessen:* Warum die Suche „So leicht wie möglich“ an Halter1 nichts fand: Schon das volle Teil ist am fertigen Netz zu 94, 97, 102 und 103 %
+ausgenutzt (vier Vernetzungen), am Laschenfuß unter der Kraft. Das Voxelmodell sagte 81 %. *Geändert:* Vor jedem neuen Lauf und vor der Suche prüft
+`projekt.pruefe_volles_teil` das volle Teil; Ablauf im Konzept. Hält das volle Teil am Netz nicht, empfiehlt der Lauf danach auch keine
+geringere Reduktion mehr.
+
+| Teil | bis zur Antwort, erster Lauf | zweiter Lauf | Ergebnis |
+|---|---|---|---|
+| Halter1 0,7 mm | 72 s | 6 s | „an der Grenze“, 97 %; vorher 23 min Suche ohne Ergebnis |
+| Motorhalter 1 mm | 7 s (samt Aufbau) | 2 s | 5 %, keine Netzrechnung nötig |
+
+Die Voxelrechnung am vollen Teil gab es schon, nur am Ende des Laufs; sie ist nach vorn gezogen und kommt danach aus dem Zwischenspeicher.
+*Angenommen [A]:* die Schwellen 90 und 60 %; das Verhältnis Netz zu Voxelmodell stammt von zwei Teilen (1,16 bis 1,6).
+*Widerlegt unterwegs:* Die scharfe 90°-Innenkante ist nicht die Ursache; mit 2 mm Ausrundung blieben es 98 und 105 %.
+
+**Aufräumen.** Die Rechnung am vollen Entwurfsraum steht einmal (`_voller_entwurfsraum`), die am Original am Netz auch (`_original_am_netz`).
+**Optimierung.** Die Netzrechnung läuft nur ab 60 % und nur einmal je Aufgabe (Zahlen oben).
+**Richtigkeit.** Betroffene Tests bestanden, ruff sauber; Halter1 und Motorhalter echt gerechnet. Volle Suite und CalculiX-Eichsatz liefen nicht. Handtest offen.
