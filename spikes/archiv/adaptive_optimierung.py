@@ -1,6 +1,6 @@
 """Ganze Optimierung auf einem gemischten Gitter gegen das volle feine (Weg B, Versuch 1).
 
-Aufruf: python spikes/beschleunigung/adaptive_optimierung.py PROJEKT.sopt lauf_001 ART ORDNER [N]
+Aufruf: python spikes/archiv/adaptive_optimierung.py PROJEKT.sopt lauf_001 ART ORDNER [N]
 ART: "voll", "kontrolle" (voll, Suchtoleranz 1e-5 statt 1e-4: wie stark streut die Form von
 allein?), "stoerung" (voll, Steifigkeit je Bereich zufällig um rund 1 % verändert: wie stark ändert
 sich die Form bei einem Modellfehler dieser Größe?) oder der Rand in Zellen ("1", "3"). Mit "g"

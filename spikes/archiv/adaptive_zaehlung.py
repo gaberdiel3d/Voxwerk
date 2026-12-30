@@ -4,7 +4,7 @@
 
 Zählung an fertigen Entwürfen, nichts wird gerechnet (docs/vorschlag_adaptive_voxel.md).
 
-    python spikes/beschleunigung/adaptive_zaehlung.py examples/Fontblock.sopt lauf_004
+    python spikes/archiv/adaptive_zaehlung.py examples/Fontblock.sopt lauf_004
 """
 
 from __future__ import annotations

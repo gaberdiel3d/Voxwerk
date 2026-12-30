@@ -1,6 +1,6 @@
 """Vergleicht die Entwürfe aus `adaptive_optimierung.py`, alle auf dem vollen feinen Gitter.
 
-Aufruf: python spikes/beschleunigung/adaptive_vergleich.py BILD.png ORDNER_VOLL ORDNER...
+Aufruf: python spikes/archiv/adaptive_vergleich.py BILD.png ORDNER_VOLL ORDNER...
 """
 
 import sys

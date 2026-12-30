@@ -1,6 +1,6 @@
 """Genauigkeit eines gemischten Gitters: K_ad = T'KT, Grobstufen des Programms unveraendert.
 
-Aufruf: python spikes/beschleunigung/adaptive_genauigkeit.py PROJEKT.sopt lauf_001 1,3
+Aufruf: python spikes/archiv/adaptive_genauigkeit.py PROJEKT.sopt lauf_001 1,3
 """
 
 import gc

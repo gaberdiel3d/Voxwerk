@@ -162,7 +162,7 @@ class TestGalerkin:
         assert len(struktur.stufen) >= 3
         matrizen, prolongationen = mg.galerkin_grobmatrizen(struktur, k, s)
         a = sp.csr_matrix(k)
-        for nummer, p in enumerate(prolongationen):
+        for nummer, p in enumerate(map(mg._als_csr, prolongationen)):
             produkt = (p.T @ a @ p).tocsr()
             d = produkt.diagonal()
             produkt = (produkt + sp.diags(np.where(d == 0.0, 1.0, 0.0))).tocsr()
@@ -174,14 +174,14 @@ class TestGalerkin:
         operator, k, s, _ = _modell((7, 5, 9))
         struktur = _struktur(operator, grobste_ndof=30)
         _, prolongationen = mg.galerkin_grobmatrizen(struktur, k, s)
-        zeilen = np.asarray(abs(prolongationen[0]).sum(axis=1)).ravel()
+        zeilen = np.asarray(abs(mg._als_csr(prolongationen[0])).sum(axis=1)).ravel()
         assert np.all(zeilen[operator.gesperrte_dofs] == 0.0)
 
     def test_tote_grobfreiheitsgrade_haben_eins_auf_der_diagonalen(self):
         operator, k, s, _ = _modell((7, 5, 9), lager="dick")
         struktur = _struktur(operator, grobste_ndof=30)
         matrizen, prolongationen = mg.galerkin_grobmatrizen(struktur, k, s)
-        tot = np.asarray(abs(prolongationen[0]).sum(axis=0)).ravel() == 0.0
+        tot = np.asarray(abs(mg._als_csr(prolongationen[0])).sum(axis=0)).ravel() == 0.0
         assert tot.any(), "Zwei gesperrte Knotenebenen sollten tote Grob-Freiheitsgrade erzeugen."
         assert np.all(matrizen[1].diagonal()[tot] == 1.0)
         assert np.all(matrizen[1].diagonal() > 0.0)

@@ -1,6 +1,6 @@
 """Ein heutiger Lauf (volles Gitter) mit Uhren: Löserzeiten, Speicher und Dichten zwischendurch.
 
-Aufruf: python spikes/beschleunigung/adaptive_basislauf.py PROJEKT.sopt lauf_004 ORDNER
+Aufruf: python spikes/archiv/adaptive_basislauf.py PROJEKT.sopt lauf_004 ORDNER
 
 Schreibt `basis.json` (je Löser Aufbauzeit, Lösezeit, Schritte, Bytes) und `dichte_NNN.npy` für
 `adaptive_zeit.py`. Ohne Netznachweis; am Ergebnis ändert sich nichts.

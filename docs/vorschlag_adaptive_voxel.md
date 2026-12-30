@@ -11,7 +11,7 @@ heute achtmal so viele Elemente: Der Fontblock (0,65 mm, 0,88 Mio. Elemente im F
 
 ## Gemessen: Wie viele Zellen spart das?
 
-Zählung an fertigen Entwürfen (`spikes/beschleunigung/adaptive_zaehlung.py`), nur Elemente im FE-Modell. „Rand" = so viele
+Zählung an fertigen Entwürfen (`spikes/archiv/adaptive_zaehlung.py`), nur Elemente im FE-Modell. „Rand" = so viele
 feine Zellen bleiben beiderseits der Strukturoberfläche fein. Zwei Zellgrößen, Verhältnis 2:1.
 
 | Bauteil | Elemente heute | Material | gleiche Kante, Rand 3 | halbe Kante, Rand 6 (gleichmäßig fein: 8-fach) |
@@ -30,7 +30,7 @@ feine Zellen bleiben beiderseits der Strukturoberfläche fein. Zwei Zellgrößen
 
 ## Gemessen: Wie genau rechnet ein gemischtes Gitter?
 
-Fertiger Entwurf, einmal voll fein und einmal gemischt gerechnet (`spikes/beschleunigung/adaptive_genauigkeit.py`,
+Fertiger Entwurf, einmal voll fein und einmal gemischt gerechnet (`spikes/archiv/adaptive_genauigkeit.py`,
 Dichten bleiben in beiden Fällen fein). Vergleich gegen das volle Gitter mit denselben Lasten.
 
 | Bauteil | Rand | Zellen | Unbekannte | Nachgiebigkeit | größter Verschiebungsfehler | CG-Schritte |
@@ -80,7 +80,7 @@ ist (Wandwinkel2: 97 % der Zellen).
 
 ## Ergebnis von Versuch 1 (29.12.2026)
 
-Ganze Optimierung mit gemischtem Gitter (`spikes/beschleunigung/adaptive_optimierung.py`), alle Entwürfe auf dem vollen
+Ganze Optimierung mit gemischtem Gitter (`spikes/archiv/adaptive_optimierung.py`), alle Entwürfe auf dem vollen
 feinen Gitter nachgerechnet (`adaptive_vergleich.py`). Je Zeile **ein** Lauf. „1g" = Rand 1, dazu bleiben graue Zellen
 (Dichte 0,1 bis 0,9) fein. „Störung" = volles Gitter, Steifigkeit mit einem festen glatten Zufallsfeld (Streuung 1 %) verändert.
 
@@ -138,3 +138,6 @@ Drittel), am Anfang sind 96 % der Zellen fein, und die Spitze dieses Laufs lag m
 **Nebenbefund.** Die Übertragung zwischen feinster und erster grober Stufe liegt heute als Matrix im Speicher (376 MB, vier Kopien).
 Ohne Matrix gerechnet ist sie bitgleich und etwas schneller (5,7 -> 3,5 ms und 4,0 -> 2,2 ms). Schräge Sperren (Bolzenlager) sind im
 Versuch nicht enthalten.
+
+**Entschieden (29.12.2026, Nutzer):** Weg B ist beendet. Der Nebenbefund ist eingebaut, auch mit Bolzenlager (`fem/uebertragung.py`,
+Arbeitsstand „Weniger Speicher in der Optimierung“).

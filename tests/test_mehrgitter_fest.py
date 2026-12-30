@@ -5,12 +5,12 @@
 Gemessen (`docs/arbeitsstand.md`, "Optimierungsdurchsicht"): Je Iteration baute `faktorisieren`
 die gemaskten Prolongationen und ihre Transponierten neu (fest je Aufgabe), rechnete Lanczos auf
 der seriellen statt der parallelen Matrix und suchte die Diagonale der feinsten Matrix mit
-`k.diagonal()`. Hier steht, was sich dadurch **nicht** Ã¤ndern darf:
+`k.diagonal()`. Hier steht, was sich dadurch **nicht** ändern darf:
 
 (a) Prolongationen und Restriktionen liegen in der Struktur und sind dieselben Objekte bei jedem
     Aufbau; ihr Inhalt ist der von `_maskiere` je Stufe (bitgleich);
-(b) die Spektralradien sind bitgleich, ob Lanczos seriell oder auf Threads lÃ¤uft;
-(c) die DiagonalplÃ¤tze der feinsten Matrix geben bitgleich `k.diagonal()`; passen sie nicht zur
+(b) die Spektralradien sind bitgleich, ob Lanczos seriell oder auf Threads läuft;
+(c) die Diagonalplätze der feinsten Matrix geben bitgleich `k.diagonal()`; passen sie nicht zur
     Matrix, bleibt es bei `k.diagonal()` (kein stilles falsches Ergebnis).
 """
 
@@ -39,7 +39,7 @@ class TestFesteUebertragungen:
         fein = struktur.abmessungen
         for stufe, p in zip(struktur.stufen, struktur.prolongationen, strict=True):
             erwartet, tot = mg._maskiere(mg.prolongation(*fein), gesperrt)
-            assert (p != erwartet).nnz == 0
+            assert (mg._als_csr(p) != erwartet).nnz == 0
             gesperrt, fein = tot, stufe.abmessungen
 
     def test_die_ungemaskten_prolongationen_bleiben_nicht_liegen(self):
@@ -53,8 +53,7 @@ class TestFesteUebertragungen:
         struktur = _struktur(operator, grobste_ndof=30)
         assert len(struktur.restriktionen) == len(struktur.prolongationen)
         for p, r in zip(struktur.prolongationen, struktur.restriktionen, strict=True):
-            assert r.format == "csr"
-            assert (r != p.T.tocsr()).nnz == 0
+            assert (mg._als_csr(r) != mg._als_csr(p).T.tocsr()).nnz == 0
 
     def test_galerkin_gibt_bei_jedem_aufruf_dieselben_prolongationen_zurueck(self):
         operator, k, s, _ = _modell(ABM, lager="einzeln")
@@ -85,7 +84,7 @@ class TestFesteUebertragungen:
         assert mit > ohne
 
     def test_ohne_vorberechnung_rechnet_galerkin_dasselbe(self):
-        """Eine von Hand gebaute Struktur ohne die neuen Felder bleibt gÃ¼ltig."""
+        """Eine von Hand gebaute Struktur ohne die neuen Felder bleibt gültig."""
         operator, k, s, _ = _modell(ABM, lager="einzeln")
         voll = _struktur(operator, grobste_ndof=30)
         # Von Hand gebaute Stufen tragen ihre ungemaskte Prolongation (die fertige Struktur nicht).
@@ -106,7 +105,7 @@ class TestFesteUebertragungen:
         for x, y in zip(a, b, strict=True):
             assert (x != y).nnz == 0
         for x, y in zip(pa, pb, strict=True):
-            assert (x != y).nnz == 0
+            assert (mg._als_csr(x) != mg._als_csr(y)).nnz == 0
 
 
 class TestLanczosParallel:
@@ -154,7 +153,7 @@ class TestLanczosParallel:
         assert ParallelCsr not in gesehen
 
     def test_die_matrizen_der_hierarchie_bleiben_scipy_matrizen(self, monkeypatch):
-        """Nur Lanczos bekommt die HÃ¼lle; `Hierarchie.matrizen` bleibt, wie es war."""
+        """Nur Lanczos bekommt die Hülle; `Hierarchie.matrizen` bleibt, wie es war."""
         operator, k, s, _ = _modell((9, 7, 11))
         struktur = _struktur(operator, grobste_ndof=60)
         monkeypatch.setattr(mg, "THREAD_SCHWELLE_LOESER", 10)
@@ -223,7 +222,7 @@ class TestDiagonalplaetze:
             assert np.array_equal(x, y)
 
     def test_plaetze_einer_anderen_matrix_werden_abgelehnt(self):
-        """Eine Matrix mit anderem Muster (hier: Zeilen vertauscht gezÃ¤hlt) fÃ¤llt zurÃ¼ck."""
+        """Eine Matrix mit anderem Muster (hier: Zeilen vertauscht gezählt) fällt zurück."""
         operator, k, s, _ = _modell(ABM)
         mit = operator.mehrgitterstruktur()
         andere = sp.csr_matrix(k.T.tocsr() + sp.identity(k.shape[0]))
@@ -231,7 +230,7 @@ class TestDiagonalplaetze:
         assert np.array_equal(d, andere.diagonal())
 
     def test_loeser_und_adjungierte_bleiben_gleich(self):
-        """Der ganze LÃ¶ser mit den neuen festen Teilen liefert dieselbe LÃ¶sung wie direkt."""
+        """Der ganze Löser mit den neuen festen Teilen liefert dieselbe Lösung wie direkt."""
         operator, k, s, f = _modell(ABM, lager="einzeln")
         loeser = _loeser(operator, k, s)
         u = loeser.solve(f)

@@ -15061,4 +15061,34 @@ davon 913 s Lösen und 229 s Löseraufbau; Spitze 3,23 GB in der Optimierung, 4,
 *Lehre:* Die Zellzahl war das falsche Maß. Das feine Produkt ist seit dem C-Kern so billig, dass Vektoren, Übertragungen und grobe
 Stufen den größeren Teil ausmachen. Vor einem Umbau zuerst messen, wie viel an der Stelle überhaupt hängt.
 
-*Vorgemerkt:* Übertragung der feinsten Stufe ohne Matrix (bitgleich im Versuch, 376 MB weniger, ohne Bolzenlager geprüft).
+Weg B ist beendet (Nutzer); die Übertragung der feinsten Stufe ohne Matrix ist eingebaut, siehe unten.
+
+### Weniger Speicher in der Optimierung (29.12.2026)
+
+Zwei Änderungen am Mehrgitter, Ergebnis **bitgleich**: Die Übertragung der feinsten Stufe rechnet ohne Matrix
+(`fem/uebertragung.py`, auch mit Bolzenlager), und das Muster der Grobstufen entsteht aus Knotenblöcken statt aus Einträgen.
+
+**Analyse.** *Gemessen* am Fontblock 0,65 mm:
+
+| | vorher | nachher |
+|---|---|---|
+| Spitze der ersten sechs Optimierungsschritte (RSS, mit Einlesen) | 3313 MB | 2315 MB |
+| Löser samt Struktur | 1357 MB | 987 MB |
+| Struktur einmal bauen | 8,9 bis 9,6 s | 4,7 s |
+| Aufbau je Matrix | 0,81 s | 0,72 bis 0,75 s |
+| CG-Schritt | 180 ms | 165 bis 174 ms |
+
+Die Übertragung allein senkte die Spitze **nicht** (3197 -> 3195 MB): Sie entstand beim Bau des Musters der ersten Grobstufe
+(2,6 GB kurzzeitig, jetzt 1,0 GB). Die Ankündigung „2,9 statt 3,2 GB“ allein aus der Übertragung war also falsch.
+*Nicht gemessen:* Festigkeitsprüfung, Stützenrunden und Nachweis; die Spitze des ganzen Laufs (4,73 GB) liegt im
+Teil nach der Optimierung und ist vermutlich unverändert. *Vorgemerkt:* `GB_JE_MILLION_ELEMENTE` (5,0) beruht auf dem alten Bedarf; vor dem
+Senken ganze Läufe messen.
+
+**Aufräumen.** `_erste_gemaskt` und sein Vorrat für wechselnde Kontaktmengen sind entfallen. Die Skripte der adaptiven Voxel liegen
+in `spikes/archiv/`. In `test_mehrgitter_fest.py` waren Umlaute zerstört, jetzt repariert.
+**Optimierung.** Siehe Tabelle.
+**Richtigkeit.** Übertragung, Muster, Federanteil und ganze Lösungen gegen die alte Fassung verglichen, mit Lagern und Bolzenlagern
+(auch wechselnde Kontaktmengen), float32 und float64; dazu die Dichten der ersten sechs Schritte des Fontblocks. Ohne Numba rechnet der alte Weg weiter
+(einmal von Hand geprüft, 2e-14). Gut 1200 betroffene Tests bestanden, ruff sauber. Die volle Suite und der CalculiX-Eichsatz liefen nicht.
+
+*Lehre:* Dauerbedarf und Spitze sind zweierlei. Vor einer Aussage zur Spitze messen, **wann** sie auftritt.

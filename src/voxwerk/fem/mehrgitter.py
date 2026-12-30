@@ -18,7 +18,8 @@ Das Verfahren, wie es in Stufe 1 gemessen wurde (`spikes/mg_prototyp.py`):
   Masse werden aufgerundet; der letzte Grobknoten liegt dann eine Feinkante
   hinter dem Rand (abgeschnittener Rand). Vergroebert wird, bis die Stufe
   hoechstens `GROBSTE_NDOF` Freiheitsgrade hat oder ein Element gross ist.
-* **Trilineare Prolongation** P je Stufe, kron(Pz, Py, Px, I3).
+* **Trilineare Prolongation** P je Stufe, kron(Pz, Py, Px, I3); auf der feinsten Stufe ohne
+  Matrix (`fem/uebertragung.py`).
 * **Galerkin-Grobmatrizen A_c = P^T A P, aber elementweise.** Weil die
   Ansatzraeume geschachtelt sind, ist die Grobelementmatrix die Summe
   sum_c T_c^T K_Kind T_c ueber die acht Kinder c (T_c: trilineare Gewichte
@@ -73,6 +74,7 @@ from voxwerk.fem.loeser import (
 )
 from voxwerk.fem.parallel import THREAD_SCHWELLE, parallelisiere
 from voxwerk.fem.schraeg import projektor, sperrdiagonale
+from voxwerk.fem.uebertragung import Restriktion, Uebertragung
 
 try:
     from numba import njit, prange
@@ -395,44 +397,76 @@ class Muster:
     """Festes Nichtnullmuster eines Gitters; je Aufbau nur der Wertevektor.
 
     Die Zuordnung jedes Elementeintrags auf seinen Platz in der CSR-Matrix
-    entsteht einmal (Sortierschluessel, `searchsorted`); ein Aufbau ist danach
-    ein `bincount` ueber die Elementwerte.
+    entsteht einmal; ein Aufbau ist danach ein `bincount` ueber die Elementwerte.
+    Sortiert werden Knotenpaare, nicht Eintraege (29.12.2026).
     """
 
     def __init__(self, edofs: np.ndarray, ndof: int) -> None:
-        zeilen = np.repeat(edofs, 24, axis=1).ravel()
-        spalten = np.tile(edofs, (1, 24)).ravel()
-        muster = sp.csr_matrix(
-            (np.ones(zeilen.size, dtype=np.int8), (zeilen, spalten)), shape=(ndof, ndof)
-        )
-        muster.sum_duplicates()
-        muster.sort_indices()
-        schluessel = np.repeat(np.arange(ndof, dtype=np.int64), np.diff(muster.indptr))
-        schluessel = schluessel * ndof + muster.indices
-        platz = np.searchsorted(schluessel, zeilen.astype(np.int64) * ndof + spalten)
-        del zeilen, spalten, schluessel
-        self.indptr = muster.indptr
-        self.indices = muster.indices
+        knoten = edofs[:, ::3] // 3
+        if not np.array_equal(edofs, (3 * knoten[:, :, None] + np.arange(3)).reshape(edofs.shape)):
+            raise ValueError("Die Elementfreiheitsgrade müssen je Knoten x, y, z geordnet sein.")
+        # Je Element 64 Knotenpaare statt 576 Einträge; jedes Paar ist ein voller 3x3-Block.
+        nn = ndof // 3
+        nel = edofs.shape[0]
+        schluessel = (knoten[:, :, None].astype(np.int64) * nn + knoten[:, None, :]).ravel()
+        folge = np.argsort(schluessel, kind="stable")
+        schluessel = schluessel[folge]
+        anfang = np.flatnonzero(np.diff(schluessel, prepend=-1))
+        je_block = np.diff(anfang, append=schluessel.size)
+        zeile, spalte = np.divmod(schluessel[anfang], nn)
+        del schluessel
+        # Blöcke je Knotenzeile; ihre drei Zeilen haben je 3 * zahl Einträge.
+        zahl = np.bincount(zeile, minlength=nn)
+        erster = np.concatenate([[0], np.cumsum(zahl)])
         self.ndof = ndof
-        self.nnz = int(muster.nnz)
-        # Platz der Diagonalen je Zeile (jeder Freiheitsgrad liegt in einem Element, die
-        # Diagonale ist also immer im Muster): fuer die 1 an toten Freiheitsgraden.
-        zeilen_nr = np.repeat(np.arange(ndof), np.diff(muster.indptr))
-        self.diagonale = np.flatnonzero(muster.indices == zeilen_nr)
-        del zeilen_nr
+        self.nnz = 9 * anfang.size
+        typ = np.int32 if self.nnz < 2**31 else np.int64
+        self.indptr = np.zeros(ndof + 1, dtype=typ)
+        np.cumsum(np.repeat(3 * zahl, 3), out=self.indptr[1:])
+        self.indices = np.empty(self.nnz, dtype=typ)
+        self.diagonale = np.empty(ndof, dtype=np.int64)
+        """Platz der Diagonalen je Zeile (jeder Freiheitsgrad liegt in einem Element, sie ist also
+        immer im Muster): für die 1 an toten Freiheitsgraden."""
         self.platz: np.ndarray | None = None
         self.quellen: np.ndarray | None = None
         self.zeiger: np.ndarray | None = None
-        if _NUMBA and platz.size < 2**31:
-            # **Umgekehrt gespeichert** (10.12.2026): je Platz die Elementeintraege, aufsteigend.
-            # Der Kern sammelt parallel und bitgleich zu `bincount`; int32 statt int64 halbiert
-            # den groessten Posten der Struktur (Stufe 1: 576 B je feinem Element).
-            self.quellen = np.argsort(platz, kind="stable").astype(np.int32)
-            zaehler = np.bincount(platz, minlength=self.nnz)
+        # **Umgekehrt gespeichert** (10.12.2026): je Platz die Elementeintraege, aufsteigend.
+        # Der Kern sammelt parallel und bitgleich zu `bincount`; int32 statt int64 halbiert
+        # den groessten Posten der Struktur (Stufe 1: 576 B je feinem Element).
+        umgekehrt = _NUMBA and 576 * nel < 2**31
+        basis = 9 * erster[zeile] + 3 * (np.arange(anfang.size) - erster[zeile])
+        auf_diagonale = zeile == spalte
+
+        def plaetze(a: int, b: int) -> np.ndarray:
+            """Der Platz des Eintrags (a, b) jedes Blocks."""
+            return basis + 3 * a * zahl[zeile] + b
+
+        for a in range(3):
+            for b in range(3):
+                self.indices[plaetze(a, b)] = 3 * spalte + b
+            self.diagonale[3 * zeile[auf_diagonale] + a] = plaetze(a, a)[auf_diagonale]
+        if umgekehrt:
+            self.quellen = np.empty(576 * nel, dtype=np.int32)
             self.zeiger = np.zeros(self.nnz + 1, dtype=np.int32)
-            np.cumsum(zaehler, out=self.zeiger[1:])
+            for a in range(3):
+                for b in range(3):
+                    self.zeiger[1 + plaetze(a, b)] = je_block
+            np.cumsum(self.zeiger, out=self.zeiger)
         else:
-            self.platz = platz
+            self.platz = np.empty(576 * nel, dtype=np.int64)
+        # Je Knotenpaar in Blockfolge: Rang im Block und Nummer des Elementeintrags (0, 0).
+        rang = np.arange(folge.size) - np.repeat(anfang, je_block)
+        element, paar = np.divmod(folge, 64)
+        eintrag = 576 * element + 72 * (paar // 8) + 3 * (paar % 8)
+        del folge, element, paar
+        for a in range(3):
+            for b in range(3):
+                quelle = eintrag + 24 * a + b
+                ziel = plaetze(a, b)
+                if self.quellen is not None:
+                    self.quellen[np.repeat(self.zeiger[ziel], je_block) + rang] = quelle
+                else:
+                    self.platz[quelle] = np.repeat(ziel, je_block)
 
     def matrix(self, elementwerte: np.ndarray) -> sp.csr_matrix:
         """Aus den Elementmatrizen, Form (nel, 24, 24)."""
@@ -591,13 +625,14 @@ class MehrgitterStruktur:
     """Federlager: der Federanteil P^T D P je Grobstufe (gleiche Reihenfolge wie `stufen`), oder
     leer ohne Federn. Er ist wie die Struktur selbst fest je Aufgabe, hängt also nicht von der
     Dichte ab und entsteht nur einmal."""
-    prolongationen: tuple[sp.csr_matrix, ...] = ()
+    prolongationen: tuple[sp.csr_matrix | Uebertragung, ...] = ()
     """P_l mit genullten Zeilen gesperrter (Stufe 0) bzw. toter Freiheitsgrade der feineren Stufe,
     je Grobstufe. Sie hängen nur an Gitter und Lagern, nicht an der Dichte, und entstanden früher
     in jeder Iteration neu (gemessen 17 ms bei 2 mm). Leer bei einer von Hand gebauten Struktur;
-    dann rechnet `galerkin_grobmatrizen` sie selbst (`gemaskte_prolongationen`)."""
-    restriktionen: tuple[sp.csr_matrix, ...] = ()
-    """Die Transponierten von `prolongationen` als CSR, gleiche Reihenfolge."""
+    dann rechnet `galerkin_grobmatrizen` sie selbst (`gemaskte_prolongationen`). Mit Numba ist die
+    feinste keine Matrix, sondern eine `Uebertragung` (`fem/uebertragung.py`)."""
+    restriktionen: tuple[sp.csr_matrix | Restriktion, ...] = ()
+    """Die Transponierten von `prolongationen`, gleiche Reihenfolge."""
     diagonalplaetze: np.ndarray | None = None
     """Die Stelle der Diagonale je Freiheitsgrad im Datenfeld der feinsten Matrix (Form (ndof,)),
     oder None. Sie hängt am Nichtnullmuster des Operators; `_diagonale_der_feinsten` prüft vor
@@ -635,11 +670,8 @@ class MehrgitterStruktur:
         grob = self.vorrat.get("grob", (b"", (), ()))
         vorrat = self.vorrat.get("p", ()) + grob[1] + grob[2]
         for d in self.feder_stufen + self.prolongationen + self.restriktionen + vorrat:
-            summe += int(d.data.nbytes + d.indices.nbytes + d.indptr.nbytes)
-        if "erste" in self.vorrat:
-            *felder, p0_sperr = self.vorrat["erste"]
-            summe += sum(int(f.nbytes) for f in felder)
-            summe += int(p0_sperr.data.nbytes + p0_sperr.indices.nbytes + p0_sperr.indptr.nbytes)
+            if d is not None:
+                summe += _bytes(d)
         if self.diagonalplaetze is not None:
             summe += int(self.diagonalplaetze.nbytes)
         for stufe in self.stufen:
@@ -748,7 +780,7 @@ def baue_struktur(
             Gitterstufe(
                 abmessungen=grob,
                 muster=Muster(elementfreiheitsgrade(*grob), grob_ndof),
-                p=prolongation(*fein),
+                p=None if _NUMBA and not stufen else prolongation(*fein),
                 eltern=eltern,
                 lage=lage,
                 kinder=tuple(np.flatnonzero(lage == c) for c in range(8)),
@@ -790,24 +822,21 @@ def _mit_lagerteil(
         knoten = np.asarray(schraeg[0], dtype=np.int64)
         if np.any(gesperrt.reshape(-1, 3)[knoten]):
             raise ValueError("Ein schräg gesperrter Knoten hat einen gesperrten Freiheitsgrad.")
-    if vorrat is None or not stufen_mit_p:
-        prolongationen = gemaskte_prolongationen(gesperrt, stufen_mit_p, schraeg)
-        restriktionen = tuple(p.T.tocsr() for p in prolongationen)
-    else:
-        erste, tot = _erste_gemaskt(
-            lambda: prolongation(*struktur.abmessungen),
-            gesperrt,
-            schraeg,
-            struktur.schraeg,
-            vorrat,
-        )
-        schluessel, grobe_p, grobe_r = vorrat.get("grob", (None, (), ()))
+    if _NUMBA and stufen_mit_p:
+        # Die feinste ohne Matrix (`fem/uebertragung.py`), die gröberen als Matrix.
+        erste = Uebertragung(struktur.abmessungen, gesperrt, schraeg)
+        tot = erste.tote_grobfreiheitsgrade()
+        schluessel, grobe_p, grobe_r = (vorrat or {}).get("grob", (None, (), ()))
         if schluessel != tot.tobytes():
             grobe_p = gemaskte_prolongationen(tot, stufen_mit_p[1:])
             grobe_r = tuple(p.T.tocsr() for p in grobe_p)
-            vorrat["grob"] = (tot.tobytes(), grobe_p, grobe_r)
+            if vorrat is not None:
+                vorrat["grob"] = (tot.tobytes(), grobe_p, grobe_r)
         prolongationen = (erste, *grobe_p)
-        restriktionen = (erste.T.tocsr(), *grobe_r)
+        restriktionen = (erste.T, *grobe_r)
+    else:
+        prolongationen = gemaskte_prolongationen(gesperrt, stufen_mit_p, schraeg)
+        restriktionen = tuple(p.T.tocsr() for p in prolongationen)
     feder_stufen: list[sp.csr_matrix] = []
     if feder_diagonale is not None:
         d = np.asarray(feder_diagonale, dtype=np.float64)
@@ -817,6 +846,10 @@ def _mit_lagerteil(
             )
         aktuell = sp.diags(d).tocsr()
         for p in prolongationen:
+            if isinstance(p, Uebertragung):
+                # Nur die Zeilen mit einer Feder tragen bei.
+                an = np.flatnonzero(d)
+                p, aktuell = p.zeilen(an), sp.diags(d[an]).tocsr()
             aktuell = (p.T @ aktuell @ p).tocsr()
             feder_stufen.append(aktuell)
     rand = None
@@ -857,88 +890,14 @@ def mit_sperren(
     """
     vorrat = struktur.vorrat
     if "p" not in vorrat:
-        # Die gröberen; die feinste braucht nur `_erste_gemaskt`, und es hält sie selbst nicht.
-        vorrat["p"] = tuple(prolongation(*s.abmessungen) for s in struktur.stufen[:-1])
-    stufen_mit_p = tuple(
-        replace(s, p=p)
-        for s, p in zip(struktur.stufen, (None, *vorrat["p"])[: len(struktur.stufen)], strict=True)
-    )
-    return _mit_lagerteil(struktur, stufen_mit_p, feder_diagonale, schraeg, vorrat)
-
-
-def _erste_gemaskt(
-    p0_rechnen: Callable[[], sp.csr_matrix],
-    gesperrt: np.ndarray,
-    schraeg: tuple[np.ndarray, np.ndarray] | None,
-    vorlage_schraeg: tuple[np.ndarray, np.ndarray] | None,
-    vorrat: dict,
-) -> tuple[sp.csr_matrix, np.ndarray]:
-    """Die gemaskte feinste Prolongation und ihre toten Grob-Freiheitsgrade, bitgleich zu
-    `_maskiere(Π P0, gesperrt)` in `gemaskte_prolongationen`.
-
-    Außerhalb der Sperrknoten der Vorlage ist Π die Einheitsmatrix (1,0 * x ist x); diese Zeilen,
-    schon maskiert, hält der Vorrat einmal. Je Kontaktmenge entstehen nur die Zeilen der
-    Sperrknoten der Vorlage neu und werden eingefügt (am U-Halter 1,2 mm statt 0,52 s für zwei
-    Matrixprodukte über ganz P0). Liegen die neuen Sperrknoten nicht in denen der Vorlage, der
-    allgemeine Weg. P0 (`p0_rechnen`) hat sortierte Spaltenindizes; das Ergebnis auch.
-    """
-    ndof = gesperrt.size
-    knoten = np.empty(0, dtype=np.int64) if schraeg is None else np.asarray(schraeg[0])
-    alt = np.empty(0, dtype=np.int64) if vorlage_schraeg is None else vorlage_schraeg[0]
-    if not np.isin(knoten, alt).all():
-        p0 = p0_rechnen()
-        roh = (projektor(ndof, schraeg) @ p0).tocsr() if knoten.size else p0
-        return _maskiere(roh, gesperrt)
-    fest = vorrat.get("erste")
-    if fest is None or not np.array_equal(fest[0], alt):
-        # Zeilen der Sperrknoten der Vorlage leer, gesperrte Zeilen und Nullen heraus.
-        p0 = p0_rechnen()
-        zeilen = (3 * alt[:, None] + np.arange(3)).ravel()
-        sperr = np.zeros(ndof, dtype=bool)
-        sperr[zeilen] = True
-        zeile = np.repeat(np.arange(ndof), np.diff(p0.indptr))
-        bleibt = ~sperr[zeile] & ~gesperrt[zeile] & (p0.data != 0.0)
-        zeiger = np.zeros(ndof + 1, dtype=p0.indptr.dtype)
-        np.cumsum(np.bincount(zeile[bleibt], minlength=ndof), out=zeiger[1:])
-        indizes = p0.indices[bleibt]
-        fest = (
-            alt.copy(),
-            zeilen,
-            zeiger,
-            indizes,
-            p0.data[bleibt],
-            np.bincount(indizes, minlength=p0.shape[1]),
-            p0[zeilen],
+        # Die feinste gibt es nur ohne Numba als Matrix.
+        fein = (struktur.abmessungen, *(s.abmessungen for s in struktur.stufen[:-1]))
+        vorrat["p"] = tuple(
+            None if _NUMBA and nummer == 0 else prolongation(*abm)
+            for nummer, abm in enumerate(fein[: len(struktur.stufen)])
         )
-        vorrat["erste"] = fest
-    _, zeilen, zeiger, indizes, daten, zahl, p0_sperr = fest
-    # Π in den Zeilen der Sperrknoten der Vorlage, in deren (aufsteigender) Nummerierung:
-    # dieselben Werte und dieselbe Spaltenfolge je Zeile wie in `projektor`, also dasselbe Produkt.
-    if knoten.size:
-        lokal = (np.searchsorted(alt, knoten), schraeg[1])
-        teil = (projektor(zeilen.size, lokal) @ p0_sperr).tocsr()
-    else:
-        teil = p0_sperr.copy()
-    teil.sort_indices()
-    traegt = teil.data != 0.0
-    tot = (zahl + np.bincount(teil.indices[traegt], minlength=zahl.size)) == 0
-    teilzeile = np.repeat(np.arange(zeilen.size), np.diff(teil.indptr))
-    behalten = traegt & ~tot[teil.indices]
-    laenge = np.zeros(ndof, dtype=zeiger.dtype)
-    laenge[zeilen] = np.bincount(teilzeile[behalten], minlength=zeilen.size)
-    neu_zeiger = zeiger.copy()
-    neu_zeiger[1:] += np.cumsum(laenge)
-    stelle = zeiger[zeilen[teilzeile[behalten]]]
-    q = sp.csr_matrix(
-        (
-            np.insert(daten, stelle, teil.data[behalten]),
-            np.insert(indizes, stelle, teil.indices[behalten]),
-            neu_zeiger,
-        ),
-        shape=(ndof, zahl.size),
-    )
-    q.has_sorted_indices = True
-    return q, tot
+    stufen_mit_p = tuple(replace(s, p=p) for s, p in zip(struktur.stufen, vorrat["p"], strict=True))
+    return _mit_lagerteil(struktur, stufen_mit_p, feder_diagonale, schraeg, vorrat)
 
 
 def _rand_aus_der_vorlage(
@@ -1039,14 +998,14 @@ def gemaskte_prolongationen(
     return tuple(ergebnis)
 
 
-def _prolongationen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ...]:
+def _prolongationen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix | Uebertragung, ...]:
     """Die fertigen aus der Struktur, sonst (von Hand gebaut) frisch gerechnet."""
     if len(struktur.prolongationen) == len(struktur.stufen):
         return struktur.prolongationen
     return gemaskte_prolongationen(struktur.gesperrt, struktur.stufen, struktur.schraeg)
 
 
-def _restriktionen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ...]:
+def _restriktionen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix | Restriktion, ...]:
     if len(struktur.restriktionen) == len(struktur.stufen):
         return struktur.restriktionen
     return tuple(p.T.tocsr() for p in _prolongationen_der(struktur))
@@ -1124,7 +1083,7 @@ def _erste_stufen(
 
 def galerkin_grobmatrizen(
     struktur: MehrgitterStruktur, k: sp.spmatrix, skalierung: np.ndarray
-) -> tuple[list[sp.csr_matrix], list[sp.csr_matrix]]:
+) -> tuple[list[sp.csr_matrix], list[sp.csr_matrix | Uebertragung]]:
     """Die Matrizen aller Stufen und die gemaskten Prolongationen.
 
     `matrizen[0]` ist `k` selbst; `matrizen[l + 1]` ist P_l^T matrizen[l] P_l
@@ -1240,8 +1199,8 @@ class Hierarchie:
     """Was je Matrix neu entsteht: Matrizen, Uebertragungen, Glaetterdaten."""
 
     matrizen: list[sp.csr_matrix]
-    prolongationen: list[sp.csr_matrix]
-    restriktionen: list[sp.csr_matrix]
+    prolongationen: list[sp.csr_matrix | Uebertragung]
+    restriktionen: list[sp.csr_matrix | Restriktion]
     diagonalen_inv: list[np.ndarray]
     lambda_max: list[float]
     grob_lu: object
@@ -1348,8 +1307,8 @@ def _matrixfrei(k: object) -> bool:
 
 
 def _bytes(a: object) -> int:
-    """Speicher einer Matrix der Hierarchie, CSR oder matrixfrei."""
-    if _matrixfrei(a):
+    """Speicher einer Matrix oder Übertragung der Hierarchie, CSR oder ohne Matrix."""
+    if hasattr(a, "speicher_bytes"):
         return int(a.speicher_bytes())  # type: ignore[attr-defined]
     return int(a.data.nbytes + a.indices.nbytes + a.indptr.nbytes)  # type: ignore[attr-defined]
 
@@ -1451,8 +1410,9 @@ class _GrobLoesungEinfach:
 
 
 def _als_csr(a: object) -> sp.csr_matrix:
-    """Eine CSR-Matrix der Hierarchie, auch aus der Threadhülle (`fem/parallel.py`)."""
-    if sp.issparse(a):
+    """Eine CSR-Matrix der Hierarchie, auch aus der Threadhülle (`fem/parallel.py`) oder einer
+    `Uebertragung`."""
+    if hasattr(a, "tocsr"):
         return a.tocsr()  # type: ignore[union-attr]
     return sp.csr_matrix(
         (a.data, a.indices, a.indptr),  # type: ignore[attr-defined]
@@ -1482,6 +1442,8 @@ def einfache_hierarchie(h: Hierarchie) -> Hierarchie | None:
     schwelle = THREAD_SCHWELLE_LOESER
 
     def f32(a: object) -> object:
+        if isinstance(a, (Uebertragung, Restriktion)):
+            return a  # rechnet im Zahlentyp des Vektors
         return parallelisiere(_als_csr(a).astype(np.float32), schwelle)
 
     return Hierarchie(

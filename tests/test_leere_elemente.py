@@ -306,7 +306,7 @@ class TestMehrgitter:
         assert len(struktur.stufen) >= 2
         matrizen, prolongationen = mg.galerkin_grobmatrizen(struktur, k, s)
         a = sp.csr_matrix(k)
-        for nummer, p in enumerate(prolongationen):
+        for nummer, p in enumerate(map(mg._als_csr, prolongationen)):
             produkt = (p.T @ a @ p).tocsr()
             d = produkt.diagonal()
             produkt = (produkt + sp.diags(np.where(d == 0.0, 1.0, 0.0))).tocsr()

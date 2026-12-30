@@ -5049,4 +5049,14 @@ VORLAGEN: dict[str, str] = {
     "Vektor und Ergebnisfeld müssen {0} Werte haben, angegeben sind {1} und {2}.": (
         "Vector and result array must have {0} values, but {1} and {2} were given."
     ),
+    "Vektor und Ergebnisfeld müssen {0} und {1} Werte haben, angegeben sind {2} und {3}.": (
+        "Vector and result array must have {0} and {1} values, but {2} and {3} were given."
+    ),
+    (
+        "Vektor und Ergebnisfeld brauchen denselben Zahlentyp float32 oder float64, angegeben "
+        "sind {0} und {1}."
+    ): (
+        "Vector and result array need the same number type, float32 or float64, but {0} and {1} "
+        "were given."
+    ),
 }

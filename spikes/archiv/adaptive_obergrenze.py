@@ -1,6 +1,6 @@
 """Wie viel hängt am Fontblock überhaupt an der feinsten Stufe? (Obergrenze für Versuch 2)
 
-Aufruf: python spikes/beschleunigung/adaptive_obergrenze.py ORDNER NUMMER
+Aufruf: python spikes/archiv/adaptive_obergrenze.py ORDNER NUMMER
 Misst einen CG-Schritt ganz und den Teil ab der ersten groben Stufe; der Rest ist alles, was ein
 gemischtes Gitter höchstens sparen kann. Dazu die Bytes, die an der feinsten Stufe hängen.
 """

@@ -38,6 +38,7 @@ def _gleich(a: MehrgitterStruktur, b: MehrgitterStruktur) -> None:
         b.prolongationen + b.restriktionen + b.feder_stufen,
         strict=True,
     ):
+        p, q = mehrgitter._als_csr(p), mehrgitter._als_csr(q)
         assert (p != q).nnz == 0
         assert np.array_equal(p.indptr, q.indptr) and np.array_equal(p.indices, q.indices)
     assert len(a.feder_stufen) == len(b.feder_stufen)
@@ -219,6 +220,7 @@ class TestVorrat:
         )
         abgeleitet = mehrgitter.mit_sperren(struktur, keine_sperren())
         for p, q in zip(abgeleitet.prolongationen, frisch.prolongationen, strict=True):
+            p, q = mehrgitter._als_csr(p), mehrgitter._als_csr(q)
             assert (p != q).nnz == 0 and np.array_equal(p.indices, q.indices)
         assert np.array_equal(abgeleitet.rand.elemente, frisch.rand.elemente)
         assert np.array_equal(abgeleitet.rand.vorlage, frisch.rand.vorlage)

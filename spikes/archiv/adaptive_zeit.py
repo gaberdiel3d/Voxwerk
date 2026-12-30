@@ -1,6 +1,6 @@
 """Zeit und Speicher einer Lösung: heutiger Löser gegen eine eigene feinste Stufe (Versuch 2).
 
-Aufruf: python spikes/beschleunigung/adaptive_zeit.py ORDNER [NUMMER ...]
+Aufruf: python spikes/archiv/adaptive_zeit.py ORDNER [NUMMER ...]
 ORDNER kommt aus `adaptive_basislauf.py` (`lauf.yaml`, `dichte_NNN.npy`).
 
 Die feinste Stufe rechnet hier wirklich nur das Nötige: der C-Kern des Programms über die Knoten an
