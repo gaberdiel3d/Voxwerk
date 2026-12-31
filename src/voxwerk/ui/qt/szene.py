@@ -59,6 +59,7 @@ zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 übersprungene Fläche nicht.
 """
 from voxwerk.config.lesen import auswahlen_von  # noqa: E402
+from voxwerk.core.drehbereich import gedrehte_last  # noqa: E402
 from voxwerk.ui.ausrichtung import farbe_der_lage  # noqa: E402
 from voxwerk.ui.darstellung import Darstellung  # noqa: E402
 from voxwerk.ui.kantenbild import Kantenbild, striche_je_kante  # noqa: E402
@@ -79,6 +80,8 @@ Geschützt noch am roten Kraftpfeil (24.10.2026).
 FARBE_KRAFT = "crimson"
 FARBE_BESCHLEUNIGUNG = "#d98200"  # wirkt auf alles, nicht nur auf eine rot markierte Fläche
 FARBE_DREHPFEIL = "#4a0410"  # dunkler: Er liegt flach über der rot markierten Fläche.
+FARBE_STELLUNG = "#f0788c"
+"""Heller als die Kraft: die gerechneten Stellungen einer verstellbaren Kraft."""
 FARBE_ERGEBNIS = "#ffc566"
 FARBE_ZONENKOERPER = "#555555"
 """Dunkelgrau: die aus dem STEP wieder eingefügten Zonenkörper (Nutzer, 09.11.2026)."""
@@ -886,6 +889,7 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
     darstellung = darstellung or Darstellung()
     from voxwerk.geometry_in.aufbau import _volumenauswahl
     from voxwerk.geometry_in.auswahl import Flaechenschale, Hohlkegel, Hohlzylinder, Quader
+    from voxwerk.geometry_in.vertiefung import Vertiefung
     from voxwerk.ui.zonenumriss import eckpunkte_unter
 
     # Zonen, die es nicht mehr gibt, nicht stehen lassen
@@ -942,7 +946,15 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
                 eckpunkte_unter(auswahl),
                 np.column_stack([np.full(len(dreiecke), 3), dreiecke]).ravel(),
             )
-        else:  # pragma: no cover -- es gibt nur diese vier Volumenarten
+        elif isinstance(auswahl, Vertiefung):
+            koerper = pv.merge(
+                [
+                    pv.PolyData(e, np.column_stack([np.full(len(d), 3), d]).ravel())
+                    for e, d in auswahl.huellen()
+                ],
+                merge_points=False,
+            ).extract_surface(algorithm="dataset_surface")
+        else:  # pragma: no cover -- es gibt nur diese fünf Volumenarten
             continue
         ansicht.add_mesh(
             koerper,
@@ -1239,18 +1251,20 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     ankommt, ist die Richtung. Greift eine Kraft an mehreren Stellen an, steht an
     jeder ein Pfeil, und die Pfeile sind kleiner (Nutzer, 21.11.2026).
 
-    Der Pfeil endet **an** der Fläche und zeigt auf sie zu -- so sieht
-    man, wo die Last angreift, statt eines Pfeils, der im Bauteil
-    steckt.
+    Der Pfeil endet **an** der Fläche und zeigt auf sie zu. An einer kleinen Bohrung steckt er
+    dabei im Bauteil; deshalb stehen alle Pfeile vor dem Bauteil (Nutzer, 30.12.2026).
     """
+    from voxwerk.ui.qt.drehgriff import ganz_nach_vorne
+
     # Eine gelöschte Kraft darf keinen Pfeil zurücklassen: erst alle alten wegnehmen.
     for alt in [n for n in list(ansicht.actors) if str(n).startswith("kraftpfeil_")]:
         ansicht.remove_actor(alt, render=False)
     if not konfiguration.kraefte or not len(punkte):
         return 0
     stellen, laenge = kraftpfeile(system, punkte, konfiguration.kraefte, toleranz)
+    _zeichne_stellungen(ansicht, system, konfiguration.kraefte, punkte, toleranz, laenge)
     for nummer, k, mitte, einheit in stellen:
-        ansicht.add_mesh(
+        akteur = ansicht.add_mesh(
             lastpfeil(
                 mitte,
                 einheit,
@@ -1261,12 +1275,94 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
             name=f"kraftpfeil_{nummer}_{k}",
             pickable=False,
         )
+        ganz_nach_vorne(akteur)
     bogen = drehpfeile(system, punkte, konfiguration.kraefte, toleranz)
     for nummer, k, netz in bogen:
-        ansicht.add_mesh(
-            netz, color=FARBE_DREHPFEIL, name=f"kraftpfeil_{nummer}_{k}_dreh", pickable=False
+        ganz_nach_vorne(
+            ansicht.add_mesh(
+                netz, color=FARBE_DREHPFEIL, name=f"kraftpfeil_{nummer}_{k}_dreh", pickable=False
+            )
         )
     return len(stellen) + len(bogen)
+
+
+FAECHER_GRAD = 3.0
+"""Feinheit des Fächers, den eine verstellbare Kraft überstreicht."""
+
+
+def faecher(mitte: np.ndarray, richtungen: np.ndarray, laenge: float):
+    """Die Fläche, die der Schaft eines Pfeils mit der Spitze in `mitte` überstreicht."""
+    import pyvista as pv
+
+    n = len(richtungen)
+    punkte = np.vstack([mitte, mitte - laenge * np.asarray(richtungen)])
+    dreiecke = np.column_stack(
+        [np.full(n - 1, 3), np.zeros(n - 1, dtype=np.int64), np.arange(1, n), np.arange(2, n + 1)]
+    )
+    return pv.PolyData(punkte, dreiecke.ravel())
+
+
+def _zeichne_stellungen(ansicht, system, kraefte, punkte, toleranz: float, laenge: float) -> None:
+    """Der Winkelbereich einer verstellbaren Kraft: ein Fächer und je gerechneter Stellung ein
+    dünner Pfeil; der volle Pfeil zeigt ihre eingegebene Richtung, 0 Grad."""
+    import pyvista as pv
+
+    from voxwerk.ui.qt.drehgriff import ganz_nach_vorne
+
+    for nummer, angabe in enumerate(kraefte):
+        bereich = getattr(angabe, "drehbereich", None)
+        if bereich is None:
+            continue
+        teile = max(2, int(np.ceil((bereich.bis_grad - bereich.von_grad) / FAECHER_GRAD)) + 1)
+        fein = np.linspace(bereich.von_grad, bereich.bis_grad, teile)
+
+        def richtungen(winkel, angabe=angabe) -> np.ndarray:
+            kraft = np.array(
+                [system.richtung_hin(gedrehte_last(angabe, float(g))["kraft_N"]) for g in winkel]
+            )
+            return kraft / np.linalg.norm(kraft, axis=1)[:, None]
+
+        try:
+            rand, stellungen = richtungen(fein), richtungen(bereich.stellungen())
+        except ValueError:
+            continue  # Die Achse fehlt noch; das meldet die Eingabe.
+        for _n, k, mitte, _e in kraftpfeile(system, punkte, [angabe], toleranz)[0]:
+            name = f"kraftpfeil_{nummer}_{k}"
+            flaeche = faecher(mitte, rand, laenge)
+            akteure = [
+                ansicht.add_mesh(
+                    flaeche,
+                    color=FARBE_KRAFT,
+                    opacity=0.25,
+                    lighting=False,
+                    name=f"{name}_faecher",
+                    pickable=False,
+                ),
+                ansicht.add_mesh(
+                    pv.lines_from_points(flaeche.points[1:]),
+                    color=FARBE_KRAFT,
+                    line_width=3,
+                    name=f"{name}_bogen",
+                    pickable=False,
+                ),
+            ]
+            for i, e in enumerate(stellungen):
+                akteure.append(
+                    ansicht.add_mesh(
+                        pv.Arrow(
+                            start=mitte - e * laenge,
+                            direction=e,
+                            scale=laenge,
+                            tip_radius=0.06,
+                            shaft_radius=0.02,
+                        ),
+                        color=FARBE_STELLUNG,
+                        name=f"{name}_stellung{i}",
+                        pickable=False,
+                    )
+                )
+            for akteur in akteure:
+                ganz_nach_vorne(akteur)
 
 
 BESCHRIFTUNG = "beschriftung"
@@ -1527,8 +1623,9 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
 
 
 def anzahl_lastfaelle(aufgabe) -> int:
-    """Die Lastfälle, wie der Nutzer sie nummeriert: ohne die Gegenrichtung als eigenen Fall."""
-    return len({f.nummer for f in aufgabe.lastfaelle if f.gegen_zu is None})
+    """Die Lastfälle, wie der Nutzer sie nummeriert: ohne Gegenrichtung und Stellungen als eigene
+    Fälle."""
+    return len({f.stellung_zu or f.nummer for f in aufgabe.lastfaelle if f.gegen_zu is None})
 
 
 def _gelagerte_knoten(aufgabe) -> np.ndarray:

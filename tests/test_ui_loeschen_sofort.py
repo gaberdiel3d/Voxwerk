@@ -49,6 +49,8 @@ def _liste_beantwortet_mit(monkeypatch, aendern) -> None:
     from voxwerk.ui.qt import fenster as modul
 
     class Antwort:
+        wunsch = None
+
         def __init__(self, konfiguration, *_args, **_kwargs):
             self.konfiguration = aendern(konfiguration)
 

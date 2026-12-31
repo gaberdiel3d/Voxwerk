@@ -34,8 +34,11 @@ from PySide6 import QtCore, QtWidgets
 
 from voxwerk.ui import drehgriff as dg
 from voxwerk.ui import einheiten as eh
+from voxwerk.ui.bereiche import ENDNAMEN
 from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
+from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext
+from voxwerk.ui.qt.drehfelder import Drehfelder
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.grenzfelder import Grenzfelder
 from voxwerk.ui.qt.lagerwahl import Lagerwahl
@@ -186,8 +189,11 @@ class Vorbelegung:
     """Nur bei einem Lager: die gesperrten Richtungen."""
     gegenanteil: float | None = None
     """Nur bei einer Last: ihre Größe in Gegenrichtung als Anteil; `None`: nur eine Richtung."""
-    grenzen: dict[str, Any] = field(default_factory=dict)
-    """Nur bei einer Last: ihre eigenen Grenzen (`grenzfelder.Grenzfelder.werte`)."""
+    zusatz: dict[str, Any] = field(default_factory=dict)
+    """Nur bei einer Last: ihre eigenen Grenzen (`grenzfelder.Grenzfelder.werte`) und ihr
+    Drehbereich, unter den Feldnamen von `KraftAngabe`."""
+    verlaengerung: tuple[float, float] = (0.0, 0.0)
+    """Um wie viel mm der Bereich an beiden Enden länger ist als seine Flächen."""
     offset_aenderbar: bool = True
     """`False`, wenn der Offset hier nicht änderbar ist (verschiedene Zonen, unbekannte Form)."""
 
@@ -205,6 +211,8 @@ class Rahmen:
     """Alle Stellen sind Bohrungen oder Wellen: Ein Lager kann auch radial und axial sperren."""
     gleitachse: str | None = None
     """Die CAD-Achse quer zu den Flächen, wenn ein Lager darauf gleiten kann (`lagerung`)."""
+    laengsachse: str | None = None
+    """Die CAD-Achse, längs der sich der geschützte Bereich verlängern lässt; `None`: gar nicht."""
     druckkraft_N_je_MPa: float | None = None
     """Die Gesamtkraft von 1 MPa auf den gewählten Flächen."""
     flaechenmitte_mm: np.ndarray | None = None
@@ -224,6 +232,11 @@ FENSTERTITEL = {
     "geschuetzt": ("Geschützter Bereich", "Geschützten Bereich bearbeiten"),
 }
 """Je Unterart der Fenstertitel beim Anlegen und beim Bearbeiten."""
+
+TIPP_RINGE = (
+    "Zeigt Ringe um den Pfeil im Bild; daran ziehen dreht die Kraft, Fx, Fy und Fz laufen mit. "
+    "Der Ring des geschützten Bereichs ist so lange weg."
+)
 
 
 class MarkierDialog(QtWidgets.QDialog):
@@ -252,6 +265,7 @@ class MarkierDialog(QtWidgets.QDialog):
         """Wird bei jeder Eingabe gerufen, solange der Dialog neben dem Bild steht."""
         self._drehungen: dict[int, float] = {}
         self._komponenten: list[EinheitenFeld] = []
+        self._ringknopf: QtWidgets.QPushButton | None = None
         self._bezug: np.ndarray | None = None
         """Die Richtung bei Ringwinkeln null (CAD): hinein in die Fläche."""
         self._kraftwinkel: tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -279,10 +293,16 @@ class MarkierDialog(QtWidgets.QDialog):
         self._kopf.setProperty("rolle", "hinweis")
         anordnung.addWidget(self._kopf)
 
-        maske = QtWidgets.QFormLayout()
-        self._maske = maske
+        # **Vier Bereiche statt einer langen Liste** (Nutzer, 31.12.2026): die Last selbst, ob sie
+        # sich bewegt, der geschützte Bereich, die erlaubte Verformung.
+        oben = QtWidgets.QFormLayout()
         self._name = QtWidgets.QLineEdit(vorschlag)
-        maske.addRow(uebersetze("Name"), self._name)
+        oben.addRow(uebersetze("Name"), self._name)
+        anordnung.addLayout(oben)
+        self._bereiche: list[Klappbereich] = []
+        self._bewegung: Klappbereich | None = None
+        self._grenzbereich: Klappbereich | None = None
+        maske = oben if art == "geschuetzt" else self._neuer_bereich(titel).innen
 
         self._betrag: EinheitenFeld | None = None
         if self._unterart == "kraft":
@@ -328,6 +348,11 @@ class MarkierDialog(QtWidgets.QDialog):
                 maske.addRow(f"F{achse}", feld)
                 feld.valueChanged.connect(lambda _wert, k=k: self._komponente_getippt(k))
             self._zeige_komponenten()
+            self._ringknopf = QtWidgets.QPushButton(uebersetze("Kraft im Bild drehen"))
+            self._ringknopf.setCheckable(True)
+            self._ringknopf.setAutoDefault(False)
+            self._ringknopf.setToolTip(uebersetze(TIPP_RINGE))
+            maske.addRow("", self._ringknopf)
 
         # **Die Zahlen der anderen Arten.** Beim Anlegen stehen sie auf null: Was gilt, sagt der
         # Nutzer; eine Null lehnt `_annehmen` ab.
@@ -343,10 +368,11 @@ class MarkierDialog(QtWidgets.QDialog):
         self._abstand: EinheitenFeld | None = None
         self._rahmen = rahmen
         self._lagerwahl: Lagerwahl | None = None
-        self._gegen: QtWidgets.QCheckBox | None = None
+        self._gegen: QtWidgets.QToolButton | None = None
         self._gegenwert: EinheitenFeld | None = None
         self._gegenprozent: QtWidgets.QDoubleSpinBox | None = None
         self._gegenanteil = 1.0
+        self._drehfelder: Drehfelder | None = None
         """Größe in Gegenrichtung als Anteil, ungerundet; die Felder zeigen nur ihre Stellen."""
         if self._unterart == "druck":
             self._druck = EinheitenFeld(
@@ -426,17 +452,13 @@ class MarkierDialog(QtWidgets.QDialog):
                 )
             )
             maske.addRow(uebersetze("Lastfall"), self._lastfall)
-            self._baue_gegenrichtung(maske)
-        self._grenzfelder: Grenzfelder | None = None
-        if art == "kraft":
-            self._grenzfelder = Grenzfelder(
-                maske,
-                einheiten,
-                {} if vorbelegung is None else vorbelegung.grenzen,
-                mit_kraftrichtung=self._unterart in ("kraft", "druck", "punktmasse"),
-                eltern=self,
+            hinweis = QtWidgets.QLabel(
+                uebersetze("Gleiche Nummer: wirkt gleichzeitig. Andere Nummer: wirkt allein.")
             )
-            self._grenzfelder.umgestellt.connect(self._groesse_anpassen)
+            hinweis.setWordWrap(True)
+            hinweis.setProperty("rolle", "hinweis")
+            maske.addRow("", hinweis)
+            self._baue_bewegung()
 
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
@@ -455,6 +477,14 @@ class MarkierDialog(QtWidgets.QDialog):
         else:
             self._offset.setze_intern(WANDSTAERKE_VORSCHLAG_MM if art == "geschuetzt" else 0.0)
             gesperrt = False
+        if art != "geschuetzt":
+            maske = self._neuer_bereich("Geschützter Bereich").innen
+            hinweis = Umbruchtext(
+                uebersetze("Material, das immer stehen bleibt. 0 heißt: kein eigener Bereich.")
+            )
+            hinweis.setProperty("rolle", "hinweis")
+            maske.addRow(hinweis)
+        self._bereichsmaske = maske
         self._offset.setToolTip(
             uebersetze(
                 "Wie weit die geschützte Zone über die Fläche hinausreicht. "
@@ -466,7 +496,10 @@ class MarkierDialog(QtWidgets.QDialog):
                 "keiner Fläche. Klicke sie in der Projektübersicht einzeln an."
             )
         )
-        maske.addRow(uebersetze("Offset"), self._offset)
+        # An einer Bohrung ist der Offset die Wand um das Loch.
+        loch = isinstance(fund, Zylinderfund) and fund.loch
+        maske.addRow(uebersetze("Wandstärke" if loch else "Offset"), self._offset)
+        self._baue_verlaengerung(maske, rahmen.laengsachse, vorbelegung)
 
         # **Bei einer Senkung gilt der Offset radial** (Loft um beide Kreise, Entscheidung des
         # Nutzers, 26.11.2026). Senkrecht zur Fläche ist die Wand dünner; das steht hier, damit
@@ -519,10 +552,34 @@ class MarkierDialog(QtWidgets.QDialog):
                 "gerade; Mitte, Kanten und Dicke bleiben."
             )
         )
-        maske.addRow(uebersetze("Drehung"), self._drehung)
+        maske.addRow(uebersetze("Bereich drehen"), self._drehung)
         maske.setRowVisible(self._drehung, False)
 
-        anordnung.addLayout(maske)
+        self._grenzfelder: Grenzfelder | None = None
+        if art == "kraft":
+            zusatz = {} if vorbelegung is None else vorbelegung.zusatz
+            self._grenzbereich = self._neuer_bereich(
+                "Erlaubte Verformung",
+                offen=any(
+                    zusatz.get(n) is not None for n in ("verschiebung_mm", "verdrehung_grad")
+                ),
+                zusammenfassung=lambda: (
+                    "" if self._grenzfelder is None else self._grenzfelder.zusammenfassung()
+                ),
+            )
+            self._grenzfelder = Grenzfelder(
+                self._grenzbereich.innen,
+                einheiten,
+                zusatz,
+                mit_kraftrichtung=self._unterart in ("kraft", "druck", "punktmasse"),
+                eltern=self,
+            )
+            self._grenzfelder.umgestellt.connect(self._groesse_anpassen)
+            self._grenzbereich.aktualisiere()
+
+        for bereich in self._bereiche:
+            anordnung.addWidget(bereich)
+        self._richte_beschriftungen_aus([oben, *(b.innen for b in self._bereiche)])
 
         self._griffhinweis = QtWidgets.QLabel()
         self._griffhinweis.setWordWrap(True)
@@ -541,6 +598,32 @@ class MarkierDialog(QtWidgets.QDialog):
         knoepfe.accepted.connect(self._annehmen)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
+
+    def _neuer_bereich(self, titel: str, *, offen: bool = True, zusammenfassung=None):
+        """Ein aufklappbarer Bereich; das Fenster passt sich beim Klappen an."""
+        bereich = Klappbereich(titel, zusammenfassung, offen, betont=True)
+        bereich.umgeklappt.connect(self._groesse_anpassen)
+        self._bereiche.append(bereich)
+        return bereich
+
+    @staticmethod
+    def _richte_beschriftungen_aus(masken: list[QtWidgets.QFormLayout]) -> None:
+        """Gleiche Breite für die Beschriftungen aller Bereiche; so stehen die Felder in einer
+        Spalte. Der oberste Teil hat keinen Einzug und gleicht ihn aus."""
+        rolle = QtWidgets.QFormLayout.ItemRole.LabelRole
+        spalten = [
+            [
+                teil.widget()
+                for i in range(maske.rowCount())
+                if (teil := maske.itemAt(i, rolle)) is not None and teil.widget() is not None
+            ]
+            for maske in masken
+        ]
+        breite = max((w.sizeHint().width() for s in spalten for w in s), default=0)
+        for maske, spalte in zip(masken, spalten, strict=True):
+            einzug = masken[-1].contentsMargins().left() - maske.contentsMargins().left()
+            for beschriftung in spalte:
+                beschriftung.setMinimumWidth(breite + einzug)
 
     # ----------------------------------------------------------------- #
     # Was der Dialog hergibt
@@ -584,9 +667,16 @@ class MarkierDialog(QtWidgets.QDialog):
         """Ob die Punktmasse ihre Flächen starr verbindet (nur Art „Punktmasse“)."""
         return self._starr is not None and self._starr.isChecked()
 
-    def grenzen(self) -> dict[str, Any]:
-        """Die eigenen Grenzen einer Last (`grenzfelder.Grenzfelder.werte`), sonst leer."""
-        return {} if self._grenzfelder is None else self._grenzfelder.werte()
+    def zusatzfelder(self) -> dict[str, Any]:
+        """Eigene Grenzen und Drehbereich einer Last als Felder von `KraftAngabe`, sonst leer.
+
+        Unbrauchbare Winkel (nur während des Tippens; OK verlangt gültige) heißen: kein Drehbereich.
+        """
+        felder = {} if self._grenzfelder is None else self._grenzfelder.werte()
+        if self._drehfelder is not None:
+            ungueltig = self._drehfelder.fehler() is not None
+            felder["drehbereich"] = None if ungueltig else self._drehfelder.wert()
+        return felder
 
     def _baue_punktmasse(self, maske: QtWidgets.QFormLayout, werte: tuple[float, ...]) -> None:
         """Masse und Schwerpunkt; bei ebenen Flächen dazu der Abstand (Nutzer, 21.12.2026)."""
@@ -688,26 +778,52 @@ class MarkierDialog(QtWidgets.QDialog):
         return 1 if self._lastfall is None else self._lastfall.value()
 
     def gegenanteil(self) -> float | None:
-        """Die Größe der Last in Gegenrichtung als Anteil, `None` ohne den Haken."""
+        """Die Größe der Last in Gegenrichtung als Anteil; `None`: keine."""
         if self._gegen is None or not self._gegen.isChecked():
             return None
         return self._gegenanteil
 
+    def _baue_bewegung(self) -> None:
+        """Eine Richtung, beide Richtungen oder (nur eine Kraft) ein Winkelbereich: genau eines."""
+        kraft = self._unterart == "kraft"
+        self._bewegung = self._neuer_bereich("Richtung der Kraft" if kraft else "Richtung der Last")
+        maske = self._bewegung.innen
+        zeile = QtWidgets.QWidget()
+        reihe = QtWidgets.QHBoxLayout(zeile)
+        reihe.setContentsMargins(0, 0, 0, 0)
+        reihe.setSpacing(4)
+        self._bewegungsart = QtWidgets.QButtonGroup(self)
+        self._bewegungsart.setExclusive(True)
+        knoepfe = []
+        for text in ("Eine Richtung", "Beide Richtungen", "Winkelbereich")[: 3 if kraft else 2]:
+            knopf = QtWidgets.QToolButton()
+            knopf.setText(uebersetze(text))
+            knopf.setCheckable(True)
+            self._bewegungsart.addButton(knopf)
+            reihe.addWidget(knopf)
+            knoepfe.append(knopf)
+        reihe.addStretch(1)
+        maske.addRow(zeile)
+        self._fest, self._gegen = knoepfe[:2]
+        self._fest.setChecked(True)
+        self._baue_gegenrichtung(maske)
+        if kraft:
+            self._baue_drehbereich(maske, knoepfe[2])
+
     def _baue_gegenrichtung(self, maske: QtWidgets.QFormLayout) -> None:
-        """Haken und Größe für eine Last, die in beide Richtungen wirkt (Nutzer, 21.12.2026).
+        """Die Größe einer Last, die in beide Richtungen wirkt (Nutzer, 21.12.2026).
 
         Wert und Prozent sind gekoppelt; der Anteil bleibt, wenn sich die Last ändert.
         """
+        assert self._gegen is not None
         vor = None if self._vor is None else self._vor.gegenanteil
-        self._gegen = QtWidgets.QCheckBox(uebersetze("wirkt in beide Richtungen"))
         self._gegen.setToolTip(
             uebersetze(
                 "Für Lasten, die mal drücken und mal ziehen. Voxwerk rechnet die umgekehrte Last "
-                "als eigenen Lastfall; das Bauteil muss beide aushalten. Lasten ohne den Haken "
+                "als eigenen Lastfall; das Bauteil muss beide aushalten. Alle anderen Lasten "
                 "und das Eigengewicht bleiben darin, wie sie sind."
             )
         )
-        maske.addRow("", self._gegen)
 
         groesse, aufloesung = {
             "kraft": ("kraft", KRAFT_AUFLOESUNG_N),
@@ -735,13 +851,24 @@ class MarkierDialog(QtWidgets.QDialog):
         maske.addRow(uebersetze("Gegenrichtung"), zeile)
         self._gegenzeile = zeile
 
-        self._gegen.setChecked(vor is not None)
+        if vor is not None:
+            self._gegen.setChecked(True)
         self._gegenanteil = 1.0 if vor is None else float(vor)
         maske.setRowVisible(zeile, vor is not None)
         self._zeige_gegenrichtung()
         self._gegen.toggled.connect(self._gegen_geschaltet)
         self._gegenwert.valueChanged.connect(self._gegenwert_getippt)
         self._gegenprozent.valueChanged.connect(self._gegenprozent_getippt)
+
+    def _baue_drehbereich(
+        self, maske: QtWidgets.QFormLayout, knopf: QtWidgets.QAbstractButton
+    ) -> None:
+        vor = None if self._vor is None else self._vor.zusatz.get("drehbereich")
+        if vor is not None:
+            knopf.setChecked(True)
+        self._drehfelder = Drehfelder(maske, knopf, vor, self)
+        self._drehfelder.umgestellt.connect(self._groesse_anpassen)
+        self._drehfelder.geaendert.connect(self._melde)
 
     def _lastgroesse(self) -> float:
         """Der Betrag der Last, auf den sich die Prozente beziehen (interne Einheit)."""
@@ -764,8 +891,9 @@ class MarkierDialog(QtWidgets.QDialog):
         self._gegenwert.blockSignals(False)
 
     def _gegen_geschaltet(self, an: bool) -> None:
-        self._maske.setRowVisible(self._gegenzeile, an)
-        self.adjustSize()
+        assert self._bewegung is not None
+        self._bewegung.innen.setRowVisible(self._gegenzeile, an)
+        self._groesse_anpassen()
         self._melde()
 
     def _gegenwert_getippt(self, *_wert) -> None:
@@ -808,6 +936,55 @@ class MarkierDialog(QtWidgets.QDialog):
     def offset_mm(self) -> float:
         return self._offset.intern()
 
+    def _baue_verlaengerung(self, maske, achse: str | None, vor: Vorbelegung | None) -> None:
+        """Zwei Felder: wie weit der Bereich über die Enden der Bohrung hinausgeht."""
+        self._laengsfelder: list[EinheitenFeld] = []
+        self._laengszeile = QtWidgets.QWidget(self)
+        self._laengszeile.hide()
+        if achse is None:
+            return
+        werte = (0.0, 0.0) if vor is None else vor.verlaengerung
+        reihe = QtWidgets.QHBoxLayout(self._laengszeile)
+        reihe.setContentsMargins(0, 0, 0, 0)
+        for ende, wert in zip(ENDNAMEN, werte, strict=True):
+            feld = EinheitenFeld(
+                "laenge", self._einheiten.einheit("laenge"), LAENGE_AUFLOESUNG_MM, 0.0, 1e4
+            )
+            feld.setze_intern(wert)
+            feld.setEnabled(vor is None or vor.offset_aenderbar)
+            feld.setToolTip(
+                uebersetze(
+                    "So weit geht der geschützte Bereich auf dieser Seite über die gewählten "
+                    "Flächen hinaus. Seite 1 und Seite 2 sind im Bild beschriftet. Wo kein "
+                    "Material ist, zählt er nicht."
+                )
+            )
+            feld.valueChanged.connect(self._melde)
+            reihe.addWidget(QtWidgets.QLabel(uebersetze(ende)))
+            reihe.addWidget(feld, 1)
+            self._laengsfelder.append(feld)
+        maske.addRow(uebersetze("Verlängern"), self._laengszeile)
+        self._offset.valueChanged.connect(self._zeige_verlaengerung)
+        self._zeige_verlaengerung()
+
+    def kann_verlaengern(self) -> bool:
+        """Ob die Felder „Verlängern“ zu sehen sind; dann braucht das Bild ihre Namen."""
+        return bool(self._laengsfelder) and self._offset.intern() > 0.0
+
+    def _zeige_verlaengerung(self) -> None:
+        """Ohne Offset gibt es keinen Bereich, also auch nichts zu verlängern."""
+        an = self._offset.intern() > 0.0
+        if self._laengsfelder and (not self.isVisible() or self._laengszeile.isHidden() == an):
+            self._bereichsmaske.setRowVisible(self._laengszeile, an)
+            self._groesse_anpassen()
+
+    def verlaengerung(self) -> tuple[float, float]:
+        """Um wie viel mm der Bereich länger ist, in Richtung der CAD-Achse und dagegen."""
+        if not self._laengsfelder:
+            return (0.0, 0.0)
+        vor, zurueck = (f.intern() for f in self._laengsfelder)
+        return (vor, zurueck)
+
     def drehung_grad(self, stelle: int = 0) -> float | None:
         """Die Drehung des Bereichs an einer Stelle in Grad; `None`: nicht gedreht."""
         return self._drehungen.get(stelle)
@@ -834,22 +1011,28 @@ class MarkierDialog(QtWidgets.QDialog):
         schleife.exec()
         return self.result()
 
+    def kraftringe_an(self) -> bool:
+        """Ob im Bild die Ringe der Kraft stehen statt der des Bereichs (Nutzer, 31.12.2026)."""
+        return self._ringknopf is not None and self._ringknopf.isChecked()
+
     def zeige_griffe(self, drehungen: dict[int, float], kraft: bool) -> None:
         """Welche Ringe im Bild stehen: Drehung je Stelle und ob sich die Kraft drehen lässt."""
         eine = self.anzahl == 1 and len(drehungen) == 1
         if eine:
             self._setze_still(self._drehung, next(iter(drehungen.values())))
         teile = []
-        if drehungen:
+        if drehungen and not self.kraftringe_an():
             teile.append(uebersetze("Am orangen Ring im Bild ziehen dreht den Bereich."))
-        if kraft:
+        if kraft and self.kraftringe_an():
             teile.append(uebersetze("An den Ringen um den Pfeil ziehen dreht die Kraft."))
         if teile:
             teile.append(uebersetze("Mit Strg in 15°-Schritten, Doppelklick zum Eintippen."))
         text = " ".join(teile)
-        if text == self._griffhinweis.text() and eine == self._maske.isRowVisible(self._drehung):
+        if text == self._griffhinweis.text() and eine == self._bereichsmaske.isRowVisible(
+            self._drehung
+        ):
             return
-        self._maske.setRowVisible(self._drehung, eine)
+        self._bereichsmaske.setRowVisible(self._drehung, eine)
         self._griffhinweis.setText(text)
         self._griffhinweis.setVisible(bool(teile))
         self.adjustSize()
@@ -879,6 +1062,8 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def _verbinde_vorschau(self) -> None:
         self._name.textChanged.connect(self._melde)
+        if self._ringknopf is not None:
+            self._ringknopf.toggled.connect(self._melde)
         if self._betrag is not None:
             self._betrag.valueChanged.connect(self._betrag_getippt)
         for feld in (self._druck, self._torsion, *self._momentfelder, self._masse, self._offset):
@@ -980,6 +1165,8 @@ class MarkierDialog(QtWidgets.QDialog):
             return "Die Masse muss größer als null sein."
         if self.gegenanteil() == 0.0:
             return "Die Größe in Gegenrichtung muss größer als null sein."
+        if self._drehfelder is not None and (fehler := self._drehfelder.fehler()) is not None:
+            return fehler
         werte = self.moment_Nmm() if art == "moment" else self.steifigkeit_N_mm()
         if art == "lager" and not self.richtungen():
             return "Ein Lager muss mindestens eine Richtung sperren."

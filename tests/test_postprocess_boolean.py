@@ -320,6 +320,7 @@ class TestWiederholungMitVersatz:
         kaputt = _zwei_tetraeder_an_einer_kante()
         aufrufe: list[int] = []
         monkeypatch.setattr(modul, "_setze", lambda *a, **k: aufrufe.append(1) or kaputt)
+        monkeypatch.setattr(modul, "verbinde_beruehrungen", lambda n: n)
         assert setze_cad_wieder_ein(netz, cad) is kaputt
         assert len(aufrufe) == 1 + len(modul.VERSAETZE)
 
@@ -349,3 +350,30 @@ class TestWiederholungMitVersatz:
         versaetze = [tuple(v) for v in modul.VERSAETZE]
         assert len(set(versaetze)) == len(versaetze) >= 2
         assert all(np.max(np.abs(v)) <= modul.BOOLEAN_VERSATZ_MM for v in versaetze)
+
+
+class TestBeruehrendeZonen:
+    def test_zwei_quader_an_einer_kante_werden_verbunden(self):
+        """Die Bereiche um die Seiten eines Sechskants berührten sich nur in den Ecken
+        (Component7, 30.12.2026); das Netz war undicht und der Nachweis fiel aus."""
+        from voxwerk.postprocess.boolean import ist_dicht_nach_stl, verbinde_beruehrungen
+
+        a = trimesh.creation.box(extents=(4, 4, 6))
+        b = a.copy()
+        b.apply_translation([4, 4, 0])
+        beide = trimesh.boolean.union([a, b], engine="manifold")
+        assert not ist_dicht_nach_stl(beide)
+        fertig = verbinde_beruehrungen(beide)
+        assert ist_dicht_nach_stl(fertig)
+        assert fertig.body_count == 1
+        assert fertig.volume == pytest.approx(2 * 96.0, abs=0.1)
+
+        netz = trimesh.creation.box(extents=(3, 3, 3))
+        cad = trimesh.creation.box(extents=(30, 30, 5))
+        assert ist_dicht_nach_stl(setze_cad_wieder_ein(netz, cad, beide))
+
+    def test_ein_dichtes_netz_bleibt_dasselbe(self):
+        from voxwerk.postprocess.boolean import verbinde_beruehrungen
+
+        netz = trimesh.creation.box(extents=(2, 3, 4))
+        assert verbinde_beruehrungen(netz) is netz

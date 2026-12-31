@@ -110,6 +110,9 @@ class _Dialog:
     def drehung_grad(self, stelle=0):
         return None
 
+    def verlaengerung(self):
+        return (0.0, 0.0)
+
     def offset_mm(self):
         return _Dialog.offset
 
@@ -125,7 +128,7 @@ class _Dialog:
     def gegenanteil(self):
         return None
 
-    def grenzen(self):
+    def zusatzfelder(self):
         return {}
 
     def richtungen(self):
@@ -286,7 +289,7 @@ class TestAlleModi:
         assert [z.name for z in zonen] == ["auflage_1", "auflage_2"]
 
     def test_ein_offset_auf_einer_ebene_nutzt_die_gewaehlte_seite(self, mit_bauteil, monkeypatch):
-        import voxwerk.ui.qt.fenster as modul
+        import voxwerk.ui.bereiche as modul
 
         gesehen: list[str] = []
         echt = modul.zone_aus_ebene
@@ -479,7 +482,7 @@ class TestDieZahlenImDialog:
 
     @staticmethod
     def _sichtbar(d, feld) -> bool:
-        return d._maske.isRowVisible(feld) and feld.isEnabled()
+        return feld.isVisibleTo(d) and feld.isEnabled()
 
     @staticmethod
     def _bohrung():

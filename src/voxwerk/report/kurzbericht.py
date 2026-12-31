@@ -101,6 +101,8 @@ class Kurzangaben:
     resonanz: Resonanzbefund | None = None
     knicken: Knickbefund | None = None
     """None, wenn nicht verlangt oder ohne Nachweis am Netz."""
+    bruecken_vorgegeben: int = 0
+    """Überhänge, die schon das Originalteil in dieser Lage hat (Hinweis, kein Mangel)."""
 
 
 def _z(wert: float, stellen: int) -> str:
@@ -292,6 +294,15 @@ def baue_kurzbericht(a: Kurzangaben) -> Bericht:
                         if a.stuetzen_erlaubt
                         else "außerhalb der Vorgaben"
                     ),
+                )
+            )
+        if a.bruecken_vorgegeben:
+            druck.zeilen.append(
+                Zeile(
+                    "Überhänge im Originalteil",
+                    f"{a.bruecken_vorgegeben} Stellen",
+                    "gibt das Bauteil in dieser Lage vor; Hinweis, kein Mangel. Im Slicer prüfen, "
+                    "ob dort Stützen nötig sind",
                 )
             )
         if a.duenne_stellen is not None:

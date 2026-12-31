@@ -451,3 +451,50 @@ class TestMindestbreite:
         """Ausgesiebt heisst nicht verschwiegen -- die Flaeche bleibt in der Auskunft."""
         befund = pruefe(self.zunge_am_rand(breite_mm=0.05))
         assert befund.ungestuetzte_flaeche_mm2 > 0.0
+
+
+# --------------------------------------------------------------------------- #
+# Was schon das Originalteil hat, ist ein Hinweis (Nutzer, 30.12.2026)
+# --------------------------------------------------------------------------- #
+
+
+def _t_stueck(stiel_mm: float):
+    """Eine Platte 40 x 6 auf einem Stiel: rechts und links hängt sie einseitig über."""
+    return trimesh.boolean.union(
+        [
+            _quader(stiel_mm, 6.0, 20.0, (0.0, 0.0, 10.0)),
+            _quader(40.0, 6.0, 2.0, (0.0, 0.0, 21.0)),
+        ]
+    )
+
+
+class TestVorgegebeneUeberhaenge:
+    def test_dieselben_ueberhaenge_wie_im_original_zaehlen_nicht(self):
+        from voxwerk.manufacturing.brueckenpruefung import trenne_vorgegebene
+
+        netz = _t_stueck(20.0)
+        befund = trenne_vorgegebene(pruefe(netz), pruefe(netz), SCHICHTHOEHE)
+        assert befund.in_ordnung
+        assert len(befund.vorgegeben) == 2
+
+    def test_was_durch_wegnehmen_schlimmer_wird_bleibt_beanstandet(self):
+        from voxwerk.manufacturing.brueckenpruefung import trenne_vorgegebene
+
+        befund = trenne_vorgegebene(pruefe(_t_stueck(10.0)), pruefe(_t_stueck(20.0)), SCHICHTHOEHE)
+        assert len(befund.meldungen) == 2
+        assert not befund.vorgegeben
+
+    def test_was_im_original_gestuetzt_war_bleibt_beanstandet(self):
+        from voxwerk.manufacturing.brueckenpruefung import trenne_vorgegebene
+
+        voll = _quader(40.0, 6.0, 22.0, (0.0, 0.0, 11.0))
+        befund = trenne_vorgegebene(pruefe(_t_stueck(20.0)), pruefe(voll), SCHICHTHOEHE)
+        assert len(befund.meldungen) == 2
+
+    def test_eine_bruecke_die_ein_auflager_verliert_bleibt_beanstandet(self):
+        from voxwerk.manufacturing.brueckenpruefung import trenne_vorgegebene
+
+        original = zwei_pfeiler_mit_platte(16.0)
+        ohne = original.difference(_quader(20.0, 20.0, 19.0, (18.0, 0.0, 9.0)))
+        befund = trenne_vorgegebene(pruefe(ohne), pruefe(original), SCHICHTHOEHE)
+        assert any(m.art == "einseitig_zu_weit" for m in befund.meldungen)

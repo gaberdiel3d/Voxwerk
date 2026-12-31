@@ -36,7 +36,8 @@ statt sie zu bewerten.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from typing import Any
 
 import numpy as np
 
@@ -91,6 +92,8 @@ class Meldung:
     flaeche_mm2: float
     laenge_mm: float
     ort_mm: tuple[float, float]
+    umriss: Any = field(default=None, repr=False, compare=False)
+    """Die ungestützte Fläche (shapely), für den Vergleich mit dem Originalteil."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,8 @@ class Brueckenbefund:
     meldungen: tuple[Meldung, ...]
     schichten: int
     ungestuetzte_flaeche_mm2: float
+    vorgegeben: tuple[Meldung, ...] = ()
+    """Stellen, die schon das Originalteil in dieser Lage hat: Hinweis, kein Mangel."""
 
     @property
     def in_ordnung(self) -> bool:
@@ -490,11 +495,20 @@ def pruefe_bruecken(
                             float(teil.area),
                             float(laenge),
                             ort,
+                            teil,
                         )
                     )
             elif laenge > bruecken_laenge_mm:
                 meldungen.append(
-                    Meldung(nummer, float(hoehe), "zu_lang", float(teil.area), float(laenge), ort)
+                    Meldung(
+                        nummer,
+                        float(hoehe),
+                        "zu_lang",
+                        float(teil.area),
+                        float(laenge),
+                        ort,
+                        teil,
+                    )
                 )
 
     return Brueckenbefund(
@@ -504,4 +518,47 @@ def pruefe_bruecken(
     )
 
 
-__all__ = ["Brueckenbefund", "Meldung", "pruefe_bruecken"]
+VORGEGEBEN_ANTEIL = 0.9
+"""So viel einer Stelle muss schon im Originalteil beanstandet sein, damit sie als vorgegeben
+gilt [A]."""
+
+
+def trenne_vorgegebene(
+    befund: Brueckenbefund, original: Brueckenbefund, schichthoehe_mm: float
+) -> Brueckenbefund:
+    """Trennt ab, was schon das Originalteil in derselben Lage hat (Nutzer, 30.12.2026).
+
+    Runde Augen auf dem Bett, Decken von Bohrungen und Senkungen gibt das Bauteil vor; die
+    Optimierung kann sie nicht aendern. Verglichen wird je Stelle mit den **beanstandeten** Stellen
+    des Originals, hoechstens eine Schicht hoeher oder tiefer (die Schnitte beider Netze muessen
+    nicht auf gleicher Hoehe liegen). Vorgegeben ist sie nur, wenn sie
+
+    - zu `VORGEGEBEN_ANTEIL` darauf liegt (um eine Schichthoehe erweitert),
+    - hoechstens eine Schichthoehe weiter spannt und
+    - nicht von einer Bruecke zum einseitigen Ueberhang wurde.
+
+    Sonst hat die Optimierung eine Stuetze weggenommen, und die Stelle bleibt beanstandet.
+    """
+    from shapely import unary_union  # noqa: PLC0415
+
+    bleibt: list[Meldung] = []
+    vorgegeben: list[Meldung] = []
+    for m in befund.meldungen:
+        partner = [
+            o
+            for o in original.meldungen
+            if abs(o.hoehe_mm - m.hoehe_mm) <= 1.01 * schichthoehe_mm
+            and (o.art == "einseitig_zu_weit" or m.art == "zu_lang")
+            and m.laenge_mm <= o.laenge_mm + schichthoehe_mm
+            and o.umriss.intersects(m.umriss)
+        ]
+        gemeinsam = 0.0
+        if partner:
+            flaeche = unary_union([o.umriss for o in partner]).buffer(schichthoehe_mm)
+            gemeinsam = float(flaeche.intersection(m.umriss).area)
+        ziel = vorgegeben if gemeinsam >= VORGEGEBEN_ANTEIL * m.umriss.area else bleibt
+        ziel.append(m)
+    return replace(befund, meldungen=tuple(bleibt), vorgegeben=tuple(vorgegeben))
+
+
+__all__ = ["Brueckenbefund", "Meldung", "pruefe_bruecken", "trenne_vorgegebene"]

@@ -15215,3 +15215,158 @@ dieselbe Drehung. Ohne eigene Grenzen läuft die alte Bedingung unverändert.
 **Optimierung.** Eine adjungierte Lösung je Lastfall, gleich wie viele Grenzen es gibt.
 **Richtigkeit.** Ableitung gegen Differenzenquotient, Neigung am Netz gegen die Balkentheorie (2 %, liegend und stehend), ruff sauber, Dialog im Bild angesehen.
 Volle Suite (330 Dateien): 7104 bestanden, 29 übersprungen, 6 Fehler; die sechs lagen an Test-Attrappen ohne das neue Feld, ergänzt und danach bestanden. CalculiX-Eichsatz lief nicht (Löser unverändert). Handtest bestanden (Nutzer, 30.12.2026).
+
+### Verstellbare Kraft (30.12.2026, Plan Marktlücken Punkt 2b)
+
+Wunsch des Nutzers (Beispiel verstellbare Lampe): Die eingegebene Richtung ist 0°, dazu Winkel von/bis. Verfahren im Konzept (Abschnitt „Lager und Lasten“).
+
+**Analyse.** *Gemessen:* Halter1 (1 mm, 40 %, Kraft von −60° bis 60°, fünf Stellungen), Auslastung am Netz:
+
+| Stellung | −60° | −30° | 0° | 30° | 60° |
+|---|---|---|---|---|---|
+| voll gefüllt | 0,49 | 0,41 | 0,86 | 1,13 | 1,09 |
+| fertiges Teil | 0,51 | 0,43 | 1,01 | 1,33 | 1,30 |
+
+Bei 30° ist das Teil höher belastet als bei 0°; mit nur einer Richtung bliebe das unbemerkt. Drei statt fünf Lösungen je Iteration, 113 statt 80 Iterationen.
+Die Dauer (673 s) ist **nicht verwertbar**: Nebenher lief ein Lauf des Nutzers. Der Aufwand je Iteration ist rechnerisch das Dreifache [A].
+*Befund nebenbei:* Das volle Halter1 ohne Drehbereich ergab in vier Läufen 0,92 / 0,94 / 0,98 / 1,03 am Netz (bekannte Netzstreuung). Die Vorprüfung „hält auch voll
+gefüllt nicht“ kann an der Grenze also von Lauf zu Lauf wechseln.
+*Angenommen [A]:* 30° Abstand der Stellungen (Rechnung: höchstens 3,5 % Fehler dazwischen); Betrag und Angriffsfläche ändern sich beim Schwenken nicht.
+*Vorgemerkt:* Dauer auf freiem Rechner messen; mehrere drehende Kräfte mit verschiedenen Winkeln brauchen je einen eigenen Lastfall.
+
+**Aufräumen.** Das Teilen von Lösungen steht an einer Stelle (`fem/lasten.py`, `lastsummen`, `loese_mit_summen`), genutzt von Lauf, Voxelmodell und Netz.
+**Optimierung.** Höchstens drei Lösungen, gleich wie viele Stellungen.
+**Richtigkeit.** Aufbau gleich den von Hand angelegten Lastfällen; zusammengesetzte gleich einzeln gelösten Lösungen, am Voxelmodell und am Netz; Symmetrie geprüft (spiegelt nur den Entwurf, gerechnet wird das ganze Teil).
+Volle Suite (331 Dateien, 7168 Tests): 7136 bestanden, 29 übersprungen, 3 Fehler an Test-Attrappen ohne das neue Feld, ergänzt und danach bestanden. CalculiX-Eichsatz lief nicht. Handtest offen.
+
+### Schutz um Senkungen, verlängerte Bohrungen, sichtbare Kraftpfeile (30.12.2026)
+
+Rückmeldung des Nutzers beim Handtest der verstellbaren Kraft, an einem Teil mit Sechskant (45°-Fase, Boden, Bohrung) und runder Senkung. Regeln im Konzept („Lager und Lasten“).
+
+**Gebaut.** (a) Kraft- und Drehpfeile stehen vor dem Bauteil; der Winkelbereich einer verstellbaren Kraft ist ein Fächer mit dünnen Pfeilen je Stellung. (b) Zusammenhängende
+Flächen einer Vertiefung werden ein Bereich (`vertiefung`), planen tut `ui/bereiche.py`. (c) Zwei Felder „Verlängern“ (+/− längs der CAD-Achse) an Bohrungen und Senkungen.
+
+**Analyse.** *Gemessen am Teil des Nutzers:* 13 Sechskantflächen ergeben einen Bereich, die runde Senkung einen; die exakten Körper sind dicht (0,1 bis 0,7 s). *Ganzer Lauf* an einem Klotz mit
+demselben Sechskant (1 mm Voxel): STL dicht, 33.601 Proben im Bereich, nirgends fehlt Material, das Loch bleibt frei (Reste nur an den Facetten der Bohrung); STEP-Export läuft.
+*Angenommen [A]:* 20° Grenze zwischen Boden und Seitenfläche, 150° größte Lücke zwischen den Wänden.
+*Alter Fehler behoben:* `finde_ebene` hielt schräge ebene Flächen, die kein Rechteck sind, für gewölbt (vier der sechs Fasen); die Mitte des achsparallelen Kastens lag nicht auf der Fläche.
+*Grenzen:* Nach innen springende Umrisse (Stern, Nut mit Ecke) bleiben je Fläche einzeln. Früher angelegte Einzelbereiche werden nicht umgewandelt. Rundungen an Sechskantecken sind im STEP facettiert.
+
+**Aufräumen.** Aus Fund, Offset und Seite wird die Zone nur noch in `ui/bereiche.py` (vorher `fenster._baue_zone`).
+**Optimierung.** Keine; die Form entsteht einmal je Auswahl, nicht je Eingabe im Dialog.
+
+**Richtigkeit.** Volle Suite: 7194 Tests, 7165 bestanden, 29 übersprungen, 0 Fehler; `ruff` sauber. Danach noch zwei kleine Änderungen, deren betroffene Tests einzeln liefen und bestanden:
+die Mitte schräger Flächen (`finde_ebene`) und die Felder „Verlängern“, die ohne Offset stehen blieben (`isRowVisible` ist vor dem ersten Anzeigen immer falsch).
+Der CalculiX-Eichsatz als Ganzes lief nicht. Offen: Handtest.
+
+### Bauteil schwebte über dem Druckbett (30.12.2026)
+
+**Fund am Teil des Nutzers (Component7, 24,5 mm hoch, Voxel 1 mm, Bett an der oberen CAD-Seite).** Der Körper begann 0,5 mm über dem Bett, nur die exakten Schutzbereiche standen darauf; die
+Überhangprüfung meldete dafür eine freie Fläche von 2009 mm². Ursache: `referenzvoxelisierung` rastet das Gitter in der billigsten Lage, `vertausche` übernimmt es ohne neues Rastern. Das Bett lag damit nur
+auf einer Gitterebene, wenn das Maß ein Vielfaches von h ist (im Test betroffen: vier der sechs Lagen). Das widersprach dem Konzept (Gitterebenen ab der Bettebene).
+**Behoben.** Die Referenz wird so gelegt, dass die Bettebene der gewünschten Lage eine Gitterebene ist (`baue_gitter(ebene_mm=...)`); passt eine mitgegebene Referenz nicht, wird neu voxelisiert.
+Test: `test_das_druckbett_ist_in_jeder_lage_eine_gitterebene`.
+**Gemessen (Kopie des Projekts):** 50 %: Auslastung am Netz 3,52 -> 0,20, Verformung 0,59 -> 0,51 mm; 40 %: 0,18 -> 0,19, Verformung 0,45 -> 0,50 mm. Bei 50 % gab es vorher eine zu dünne Strebe; ein Lauf je Fall, der Unterschied kann zum Teil Zufall sein.
+**Frühere Befunde:** Läufe in Lagen mit so einem Versatz sind nicht vergleichbar. Der Fontblock ist nicht betroffen (Boden bei z = 0).
+**Offen, noch nicht entschieden:** (a) Auch das Originalteil hat 11 beanstandete Überhänge (runde Augen auf dem Bett, Bohrungen, Sechskant); das Urteil bleibt deshalb „beanstandet“, egal was die Optimierung tut.
+(b) Schutzbereiche, die sich nur in einer Kante berühren, machen das Netz undicht; „So leicht wie möglich“ wertet den fehlenden Nachweis als „hält nicht“ und gibt Material dazu (70, 52, 40, 17 %).
+(c) Rund 7 % des Materials von Component7 (60 %) trugen fast nichts (+0,4 % Verformung ohne sie); Aufräumen am Ende vorgeschlagen.
+
+### Vorgegebene Überhänge, berührende Bereiche, Aufräumen (30.12.2026)
+
+Zusage des Nutzers zu drei Punkten nach dem Lauf an Component7.
+
+**1. Überhänge des Originalteils** sind ein Hinweis (Regel im Konzept, „Prüfung am Netz wie im Slicer“). *Gemessen (Component7):* 11 Stellen abgetrennt, 12 (40 %) und 22 (50 %) bleiben beanstandet; die Prüfung am Original kostet 0,8 s.
+**2. Berührende Schutzbereiche:** Bleibt das Netz nach allen Versätzen undicht, verbindet ein Stab von 0,05 mm Halbmesser [A] die Kante (`postprocess/boolean.verbinde_beruehrungen`). *Gemessen* am alten Netz von Component7 (sechs Quader am Sechskant): dicht, ein Teil, vernetzbar.
+„So leicht wie möglich“ hört auf (`ungeprueft`), wenn der Nachweis nicht lief und sonst nichts gegen das Bauteil spricht. Ist die Festigkeit am Voxelmodell überschritten oder zerfällt das Teil, sucht sie wie bisher weiter.
+**3. Aufräumen: nicht eingebaut.** Prototyp am Voxelmodell: Zellen mit wenig Verzerrungsenergie weg, solange Mindestdicke (2 Voxel) und Abstützung erhalten bleiben. Bei höchstens rund 0,5 % mehr Nachgiebigkeit gehen bei Component7 1,4 bis 1,8 % der Zellen weg, bei 2,8 bis 4,2 % mehr Nachgiebigkeit 3,9 bis 6,8 %; beim Fontblock höchstens 0,1 %.
+Die frühere Zahl von 7 % galt ohne diese Regeln (Löcher in der Mitte des Stegs, die so nicht druckbar sind).
+
+**Volle Suite danach:** 7215 Tests, 29 übersprungen, 3 Fehler: zwei durch die Fadenzahl beim Testaufruf, einer in `test_umlaute` (Schreibweise im Docstring, behoben). Die betroffenen Dateien liefen danach einzeln grün. CalculiX-Eichsatz nicht gelaufen.
+
+### Suche „So leicht wie möglich“ an Component7: Glättung reißt Verbindungen ab (30.12.2026)
+
+*Gemessen (Kopie, Grenze 1 mm an den Lastflächen, Glättung 3 aus dem Projekt; Voreinstellung 1,5):* 70 %: 1,03 mm, 67 %: 1,01 mm (beide zu weich), 43 %: 0,44 mm, 61 %: 0,81 mm. Ergebnis der Suche: 61 %.
+**Fund:** Der Voxelentwurf hat zwei Arme zu den Augen; Glättung 3 löscht sie im Netz, das Teil bleibt über den Boden trotzdem ein Stück. Keine Prüfung meldet das.
+*Gemessen, dieselben Entwürfe mit Glättung 1,5 neu fertiggestellt (`fertigstellen_aus`):* 61 %: 0,47 mm, 70 %: 0,54 mm, Festigkeit je 16 % ausgenutzt, dicht, ein Teil, Arme ganz. 70 % (28,9 g) scheiterte also nur an der Glättung.
+Beide bleiben wegen 22 Überhängen „beanstandet“ (dazu 11 vom Original).
+**Folge:** Schutz dünner Stellen, nächster Abschnitt.
+
+### Glättung schützt dünne Stellen (31.12.2026, noch am selben Tag ersetzt, siehe nächster Abschnitt)
+
+Zusage des Nutzers. Regel und Konstanten stehen im Konzept („Glättung des Feldes“); Code in `postprocess/netz.py` (`duenne_stellen`, `gerissene_verbindungen`, `glaette_feld`) und `postprocess/fertigstellen.py`.
+
+**Analyse.** Ursache *gemessen* (Component7, Arme 5 bis 6 Voxel hoch, 7 bis 9 breit): höchster geglätteter Wert 0,42 bei Glättung 3, Schwelle 0,44; bei 1,5 0,82 gegen 0,51.
+*Gemessen*, derselbe Entwurf mit Glättung 3 neu fertiggestellt, vorher / nachher:
+
+| Teil | gerissene Verbindungen | Auslastung am Netz | größte Verformung | Startinseln |
+|---|---|---|---|---|
+| Component7 61 % | 2 / 0 | 0,39 / 0,20 | 1,02 / 0,52 mm | 0 / 0 |
+| Halter1 50 % | 2 / 0 (Schwelle 0,5) | 1,25 / 1,15 | 0,25 / 0,20 mm | 0 / 0 |
+| Fontblock 80 % | 23 / 0 | 2,80 / 0,30 | 0,28 / 0,26 mm | 23 / 1 |
+| U-Halter 80 % | 10 / 0 | 0,96 / 0,96 | 4,24 / 4,22 mm | 11 / 0 |
+
+Die Strebenrunden waren dabei aus (gleiches Feld für beide Fassungen). Die Rissprüfung kostet rund 0,15 s, der Schutz unter 1 s je Glättung.
+**Verworfen:** Breite 1,0 an dünnen Stellen, auch bei der Voreinstellung: am Fontblock zwei Startinseln (vorher 0), Auslastung 0,37 statt 0,32, kein Gewinn. Mit 1,5 bleibt die Voreinstellung unverändert.
+**Verworfen:** Schutz nach Belastung (Vorschlag des Nutzers, Prototyp): Die Arme blieben, aber mit Engstelle; sie sind niedrig belastet (9 % ihres Materials über der Grenze, im Teil 34 %) und trotzdem wichtig für die Steifigkeit.
+*Angenommen* [A]: `DUENN_FAKTOR`, `RISS_UMGEBUNG_VOXEL`, die Rückfallbreiten.
+**Frühere Befunde:** Ergebnisse mit Glättung über 1,5 gelten nicht mehr unbesehen; mit 1,5 und darunter ändert sich nichts, außer eine Verbindung reißt.
+
+**Warum hat Component7 am Lastende nur zwei schlanke Arme?** Frage des Nutzers, *gemessen* am Voxelentwurf: Arme und Augen tragen rund 4 % der Verzerrungsenergie, der geschützte Ring am Lager 59 %. Rund 1 g mehr an den Armen: −0,7 % Nachgiebigkeit; dafür vom Boden genommen +10,6 %, aus dem Steg +1,9 %; Bodenflügel (0,7 g) an die Arme +1,1 %.
+Die Arme fallen mit rund 30° zur Waagerechten ab, der flachsten Neigung, die der Überhangwinkel erlaubt; deshalb geht oben kaum eine Schicht durch. Waagerecht gesetzt (von Hand) wäre das Teil rund 1 % weicher; der Zug quer zur Schicht liegt bei 0,17 von 31 MPa. Eine Anzeige dazu will der Nutzer nicht.
+
+**Aufräumen.** Schwellensuche und Hohlraumfüllung stehen in einer Funktion (`_schwelle_und_hohlraeume`), die auch der Rückfall nutzt.
+**Optimierung.** Keine.
+**Richtigkeit.** Volle Suite: 7230 Tests, 7201 bestanden, 29 übersprungen, 0 Fehler; `ruff` sauber. CalculiX-Eichsatz nicht gelaufen. Der U-Halter besteht wie schon vorher aus 2 losen Teilen (eines rund 11 cm³), das hat mit der Glättung nichts zu tun.
+
+### Örtliche Schwelle statt Schutz dünner Stellen (31.12.2026)
+
+Der Nutzer fragte, warum die Glättung das Problem umgeht. Zusage: neues Verfahren als Versuch, bei Erfolg ersetzt es den Schutz. Verfahren und Konstanten stehen im Konzept („Glättung des Feldes“), Code in `postprocess/netz.py` (`_mit_ortsschwelle`).
+
+**Analyse.** Ursache: eine Schwelle für das ganze Teil, obwohl der Filter dünne Stellen absenkt. *Gemessen* bei Glättung 3, gleicher Entwurf, ohne Strebenrunden, reiner Gauß / Schutz / örtliche Schwelle:
+
+| Teil | gerissene Verbindungen | Auslastung am Netz | Startinseln |
+|---|---|---|---|
+| Component7 61 % | 2 / 0 / 0 | 0,39 / 0,20 / 0,20 | 0 / 0 / 0 |
+| Halter1 50 % | 2 / 0 / 0 (Schwelle 0,5) | 1,25 / 1,15 / 1,07 | 0 / 0 / 0 |
+| Fontblock 80 % | 23 / 0 / 0 | 2,80 / 0,30 / 0,38 | 23 / 1 / 0 |
+| U-Halter 80 % | 10 / 0 / 0 | 0,96 / 0,96 / 0,96 | 11 / 0 / 0 |
+
+Ohne Riss auch bei 97 und 103 % des Volumens und bei den Breiten 1,6, 2 und 2,5 (am Feld, ohne Nachweis).
+Die Glätte (mittlerer Knick zwischen Nachbardreiecken, Schutz / örtlich) ist kaum anders: Fontblock 4,68 / 4,41°, sonst gleich auf 0,03°.
+Rest der Voxelstufen an einer Schräge 1:6 bei Breite 3: 0,010 Voxel mit reinem Gauß, 0,021 örtlich, roh 0,93.
+**Verworfen, gemessen:** kurze Reichweite der Schwelle (1 Voxel): kein Riss, aber 0,38 Voxel Stufen; nur eine Runde: 6 Risse am U-Halter; ohne Teilung durch die Steigung: Risse bei 97 % Volumen (Halter1 2, Fontblock 3).
+**Bei der Voreinstellung 1,5 nicht eingesetzt:** Der Fontblock bekam 5 Startinseln statt keiner und 0,42 statt 0,32; Component7 und Halter1 gleich.
+*Angenommen* [A]: `ORTSSCHWELLE_MIN_STEIGUNG`, die Rückfallbreiten. Zwischen 1,5 und knapp darüber wechselt das Verfahren sprunghaft.
+**Frühere Befunde:** Ergebnisse mit Glättung über 1,5 gelten nicht mehr unbesehen.
+
+**Aufräumen.** `duenne_stellen`, `_gauss_mit_schutz` und ihre Konstanten sind entfernt.
+**Optimierung.** Keine; das Verfahren braucht 0,05 bis 1,1 s je Glättung.
+**Richtigkeit.** Volle Suite: 7231 Tests, 7202 bestanden, 29 übersprungen, 0 Fehler; `ruff` sauber. CalculiX-Eichsatz nicht gelaufen.
+
+**Voxelgenaue Glättung als Versuch, nicht eingebaut.** Anlass: Der Nutzer erwartet, dass die Glättung an den Voxeln entlangläuft. Vorbilder: Constrained Elastic SurfaceNets (MERL TR99-24) und Lempitsky (MSR-TR-2009-31), beide nur in der Kurzfassung gelesen. *Voxelgenau:* Abstandsfeld, Biegeenergie in 10 Runden gesenkt, jeder Voxel bleibt auf seiner Seite. *Mischform:* örtliche Schwelle, danach darf sich kein Voxel tiefer als 1 Kante unter der Oberfläche ändern.
+*Gemessen* bei Glättung 3, eingebaut / voxelgenau / Mischform:
+
+| Teil | Auslastung am Netz | größte Verformung | Startinseln | beanstandete Überhänge |
+|---|---|---|---|---|
+| Component7 61 % | 0,20 / 0,16 / 0,17 | 0,52 / 0,51 / 0,52 mm | 0 / 2 / 0 | 23 / 19 / 24 |
+| Halter1 50 % | 1,07 / 1,55 / 1,01 | 0,20 / 0,20 / 0,19 mm | 0 / 0 / 0 | 0 / 1 / 2 |
+| Fontblock 80 % | 0,38 / 0,36 / 0,33 | 0,26 / 0,26 / 0,26 mm | 0 / 8 / 0 | 0 / 0 / 0 |
+| U-Halter 80 % | 0,96 / 1,04 / 0,94 | 4,19 / 4,18 / 4,18 mm | 0 / 2 / 2 | 0 / 5 / 5 |
+
+Risse gab es nirgends. Voxelgenau bleibt jede Unruhe der Voxel stehen (wellige Arme). Die eingebaute Fassung ändert nur 0,01 bis 0,02 % des Materials tiefer als eine Voxelkante, der reine Gauß-Filter mit Breite 3 0,5 bis 2,5 %.
+Ein Spline mit 1 Voxel Toleranz (dasselbe Verfahren, 20 Runden) sieht fast gleich aus, am Bett ruhiger, an den Armen unruhiger; Festigkeit nicht gerechnet. **Entscheidung des Nutzers (31.12.2026):** Die eingebaute Fassung bleibt, die Glättung ist abgeschlossen.
+
+## Kräfte anlegen: Fenster in Bereichen, Tabelle lesbar (31.12.2026)
+
+Anlass: Der Nutzer fand Offset, Drehen und Tabelle undurchsichtig, besonders das Rotieren der Kraft. Zusage zum Muster; Fx, Fy und Fz bleiben Felder, Knöpfe für ±X, ±Y, ±Z will er nicht. Danach fand er „Hin und her“ und „vorne/hinten“ nicht eindeutig; die Wörter sind geändert, „Kehrt sich um“ und Achsnamen beim Verlängern auch nicht (Bohrungen können schräg stehen). Auf seinen Wunsch jetzt Begriffe wie in anderen Programmen (Fusion: beide Richtungen, zwei Seiten): Die Enden heißen „Seite 1“ und „Seite 2“ und sind im Bild beschriftet (`ui/bereiche.enden`).
+
+**Gebaut.** Das Kraftfenster hat aufklappbare Bereiche: „Kraft“, „Richtung der Kraft“ (Eine Richtung, Beide Richtungen, Winkelbereich; genau eines), „Geschützter Bereich“, „Erlaubte Verformung“ (zu, bis es eine Grenze gibt). Beim Winkelbereich zeigt eine Zeichnung (`ui/qt/schwenkbild.py`), wo 0° liegt. An Bohrungen heißt der Offset „Wandstärke“, die Drehung des Quaders „Bereich drehen“. Die Ringe der Kraft kommen erst mit „Kraft im Bild drehen“; der Ring des Bereichs ist dann weg, nie stehen beide Sorten da.
+Die Tabelle zeigt unter „Kräfte“ Richtung, geschützten Bereich und erlaubte Verformung zum Lesen; Druck und Torsion nur, wenn eine Last sie hat. Doppelklick (außer auf dem Namen) oder „Bearbeiten ...“ übernimmt die Tabelle, öffnet das Fenster der Zeile und danach wieder die Tabelle.
+
+**Analyse.** Nur Bedienung; Rechnung und Dateiformat sind unverändert. *Angenommen* [A]: dass die neue Ordnung verständlicher ist; das entscheidet der Handtest. Die Spalte „Geschützter Bereich“ findet Bereiche über ihren Namen (`zonen_zu`): Ein von Hand anders benannter Bereich steht dort als „—“.
+Frühere Befunde: Der Handtest der Ringe vom 21.12.2026 gilt nicht mehr unbesehen, weil sie jetzt erst mit dem Knopf erscheinen.
+
+**Aufräumen.** Die Haken „wirkt in beide Richtungen“ (Kraftfenster) und „Richtung ist verstellbar“ samt Übersetzungen sind weg; die Meldung zu Winkelbereich und beiden Richtungen in einem Lastfall nennt keine Haken mehr.
+**Optimierung.** Keine.
+**Richtigkeit.** Volle Suite: 7253 Tests, 7224 bestanden, 29 übersprungen, 0 Fehler; `ruff` sauber. CalculiX-Eichsatz nicht gelaufen (nur Bedienung geändert). Vom Nutzer zum Einchecken zugesagt (31.12.2026).

@@ -98,6 +98,8 @@ def _zonen(fenster) -> list:
 
 
 def _ziehe(bild, kennung, grad: float, *, raster: bool = False, los: bool = True) -> None:
+    if kennung[0] == "kraft":
+        bild.dialog._ringknopf.setChecked(True)  # „Kraft im Bild drehen“
     ring = bild.ringe.ring(kennung)
     assert bild.ringe.druecke(kennung, dg.ringpunkt(ring, 0.0))
     for teil in (0.5, 1.0):
@@ -111,7 +113,7 @@ class TestOffsetBeimFestlegen:
         def tun(dialog, bild):
             assert "zone_0" in fenster.ansicht.actors
             assert bild.ringe.kennungen() == [("zone", 0)]
-            assert dialog._maske.isRowVisible(dialog._drehung)
+            assert dialog._bereichsmaske.isRowVisible(dialog._drehung)
             assert dialog._drehung.value() == pytest.approx(drehung_von(_zonen(fenster)[0]))
 
         fenster._markiermodus_geschuetzt()
@@ -178,11 +180,13 @@ class TestOffsetBeimFestlegen:
         assert "zone_0" not in fenster.ansicht.actors
 
     def test_ohne_drehen_entsteht_dieselbe_zone_wie_bisher(self, fenster, monkeypatch):
+        from voxwerk.ui.bereiche import zone_aus_fund
+
         fenster._markiermodus_geschuetzt()
         _klicke(fenster, monkeypatch, OBEN)
         (zone,) = _zonen(fenster)
         fund = fenster._flaechenfund(OBEN[0])
-        erwartet = fenster._baue_zone(fund, 3.0, "beidseitig")
+        erwartet = zone_aus_fund(fenster._system, fund, 3.0, "beidseitig")
         np.testing.assert_array_equal(zone.werte["achsen"], erwartet.werte["achsen"])
 
     def test_mehrere_stellen_haben_je_einen_ring(self, fenster, monkeypatch):
@@ -190,7 +194,7 @@ class TestOffsetBeimFestlegen:
 
         def tun(dialog, bild):
             assert bild.ringe.kennungen() == [("zone", 0), ("zone", 1)]
-            assert not dialog._maske.isRowVisible(dialog._drehung)
+            assert not dialog._bereichsmaske.isRowVisible(dialog._drehung)
             winkel["erste"] = drehung_von(_zonen(fenster)[0])
             winkel["zweite"] = drehung_von(_zonen(fenster)[1])
             _ziehe(bild, ("zone", 1), 30.0)
@@ -261,6 +265,7 @@ class TestKraftBeimFestlegen:
 
         def tun(dialog, bild):
             dialog._offset.setValue(2.0)
+            dialog._ringknopf.setChecked(kennung[0] == "kraft")
             iren = fenster.ansicht.iren.interactor
             for wiederholt in (0, 1):
                 iren.SetEventInformation(50, 50, 0, 0, chr(0), wiederholt, None)
@@ -285,6 +290,7 @@ class TestKraftBeimFestlegen:
         monkeypatch.setattr(qd, "bildpunkte", bildpunkte)
 
         def tun(dialog, bild):
+            dialog._ringknopf.setChecked(True)
             iren = fenster.ansicht.iren.interactor
             for k in range(3):
                 ort = dg.ringpunkt(bild.ringe.ring(("kraft", k)), 0.0)
@@ -301,6 +307,7 @@ class TestKraftBeimFestlegen:
         from PySide6 import QtCore, QtTest
 
         def tun(dialog, bild):
+            dialog._ringknopf.setChecked(True)
             bild._winkel_eingeben(("kraft", 0))
             feld = bild.winkelfeld
             feld.zahl.lineEdit().setText("25")
@@ -321,11 +328,19 @@ class TestKraftBeimFestlegen:
         fund = SimpleNamespace(normale=r @ np.array([0.0, 1.0, 0.0]))
         assert _vorschlagsrichtung(fund, lambda v: r.T @ v) == pytest.approx((0.0, -1.0, 0.0))
 
-    def test_pfeil_und_ringe_stehen_schon_im_bild(self, fenster, monkeypatch):
+    def test_die_ringe_kommen_erst_mit_dem_knopf(self, fenster, monkeypatch):
+        """Alle Ringe zugleich waren undurchsichtig (Nutzer, 31.12.2026): nie beide Sorten."""
+
         def tun(dialog, bild):
             assert "kraftpfeil_0_0" in fenster.ansicht.actors
+            assert bild.ringe.kennungen() == []
+            dialog._offset.setValue(2.0)
+            assert bild.ringe.kennungen() == [("zone", 0)]
+            dialog._ringknopf.setChecked(True)
             # Alle drei, auch der um die Achse der Kraft (Nutzer: „die grüne sieht man nicht“).
             assert bild.ringe.kennungen() == [("kraft", 0), ("kraft", 1), ("kraft", 2)]
+            dialog._ringknopf.setChecked(False)
+            assert bild.ringe.kennungen() == [("zone", 0)]
 
         fenster._markiermodus_kraft()
         _klicke(fenster, monkeypatch, OBEN, tun)
@@ -370,6 +385,7 @@ class TestKraftBeimFestlegen:
 
     def test_druck_hat_keine_ringe_fuer_die_richtung(self, fenster, monkeypatch):
         def tun(dialog, bild):
+            assert dialog._ringknopf is None
             assert bild.ringe.kennungen() == []
             dialog._druck.setze_intern(1.0)
 
@@ -378,6 +394,7 @@ class TestKraftBeimFestlegen:
 
     def test_eine_nullkraft_beim_tippen_stoert_nicht(self, fenster, monkeypatch):
         def tun(dialog, bild):
+            dialog._ringknopf.setChecked(True)
             dialog._komponenten[2].setValue(0.0)
             assert ("kraft", 0) not in bild.ringe.kennungen()
             dialog._komponenten[0].setValue(1.0)

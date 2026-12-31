@@ -885,6 +885,9 @@ def finde_ebene(
     knoten = np.unique(dreiecke[gebiet].reshape(-1))
     p = punkte[knoten]
     mitte = 0.5 * (p.min(axis=0) + p.max(axis=0))
+    # Der Kasten liegt nach den Achsen; steht die Fläche schräg, liegt seine Mitte daneben.
+    hoehe = (p - mitte) @ normale
+    mitte = mitte + 0.5 * (hoehe.min() + hoehe.max()) * normale
 
     # **Die Achsen aus der Form der Flaeche.** Das zweite Moment der
     # Punkte in der Ebene liefert die Hauptrichtungen; bei einem Rechteck

@@ -207,3 +207,31 @@ class TestVertauschen:
         assert gitter_zurueck.abmessungen == ref_gitter.abmessungen
         assert np.allclose(gitter_zurueck.ursprung_mm, ref_gitter.ursprung_mm, atol=1e-9)
         assert np.array_equal(feld_zurueck, ref_feld)
+
+
+# --------------------------------------------------------------------------- #
+# Das Druckbett ist eine Gitterebene
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("mit_referenz", (False, True))
+@pytest.mark.parametrize("normale", NORMALEN)
+def test_das_druckbett_ist_in_jeder_lage_eine_gitterebene(normale, mit_referenz):
+    """Component7 (30.12.2026): 24,5 mm hoch bei 1-mm-Voxeln, Bett an der oberen CAD-Seite.
+
+    Das Gitter begann an der anderen Seite; das Bett lag mitten in einem Voxel, die unterste
+    halbe Schicht fehlte, und das Teil stand 0,5 mm über dem Bett. Konzept: Gitterebenen bei
+    Vielfachen von h ab der Bettebene."""
+    from voxwerk.geometry_in.aufbau import _voxelisiere_guenstig, referenzvoxelisierung
+
+    netz = trimesh.creation.box(extents=(31.3, 24.5, 40.7))
+    netz.apply_translation([3.2, 26.75, 7.7])
+    system = pruefe_bettflaeche(netz, bettpunkt(netz, normale), normale, 1.0, "lage")
+    referenz = referenzvoxelisierung(netz, 1.0) if mit_referenz else None
+    gitter, voxel = _voxelisiere_guenstig(netz, system, 1.0, referenz)
+
+    ebene = gitter.ursprung_mm[2] / gitter.h_mm
+    assert ebene == pytest.approx(round(ebene), abs=1e-9)
+    form = (gitter.nelz, gitter.nely, gitter.nelx)
+    schicht = int(np.flatnonzero(voxel.im_koerper.reshape(form).any(axis=(1, 2)))[0])
+    assert gitter.ursprung_mm[2] + schicht * gitter.h_mm == pytest.approx(0.0, abs=1e-9)

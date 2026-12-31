@@ -115,7 +115,7 @@ class TestZonenform:
 
     @pytest.mark.parametrize("art", ["zylinder", "kegel", "ebene", "markerdatei"])
     def test_flaechenarten_ergeben_keinen_koerper(self, art: str) -> None:
-        with pytest.raises(ValueError, match="Hohlzylinder, einem Hohlkegel oder einem Quader"):
+        with pytest.raises(ValueError, match="einem Hohlkegel, einer Vertiefung oder einem Quader"):
             zonenform("x", art, {})
 
 

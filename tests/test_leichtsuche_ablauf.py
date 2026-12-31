@@ -310,3 +310,28 @@ def test_weiter_ab_passt_nicht_zur_suche(mit_grenze, tmp_path, capsys):
         ["rechne", str(mit_grenze), "--so-leicht-wie-moeglich", "--weiter-ab", str(tmp_path)]
     )
     assert code == 1 and "--weiter-ab" in capsys.readouterr().err
+
+
+OFFEN = {"netznachweis": {"zustand": "nicht_ausfuehrbar", "grund": "Netz offen."}}
+
+
+def test_laesst_sich_nicht_pruefen_hoert_die_suche_auf(suche):
+    """Component7 (30.12.2026): Das Netz war undicht, die Suche gab deshalb Material dazu
+    (70, 52, 40, 17 %), obwohl die Festigkeit nur zu 24 % ausgenutzt war."""
+    aufrufe = []
+
+    def ungeprueft(pfad, ordner, **_angaben) -> int:
+        aufrufe.append(pfad)
+        _status(Path(ordner), schritte=OFFEN)
+        return 3
+
+    ergebnis = suche(ungeprueft)
+    assert len(aufrufe) == 1 and ergebnis.bestes is None
+    assert "ließ sich nicht prüfen" in ergebnis.text and "nicht geprüft." in ergebnis.text
+    assert "hält nicht" not in ergebnis.text and "Netz offen." in ergebnis.text
+
+
+@pytest.mark.parametrize("zusatz", ({"auslastung": 2.2}, {"koerper": 2}))
+def test_haelt_es_schon_ohne_nachweis_nicht_geht_die_suche_weiter(tmp_path, zusatz):
+    _status(tmp_path, schritte=OFFEN, **zusatz)
+    assert not leichtsuche.lies_befund(tmp_path, 60).ungeprueft

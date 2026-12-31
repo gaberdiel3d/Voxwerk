@@ -58,8 +58,17 @@ from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mi
 from voxwerk.core.rechenkern import kern_info, waehle_kern
 from voxwerk.design.stufen import r_xy_der_aufgabe
 from voxwerk.fem.feinkern import feinkern_info
-from voxwerk.geometry_in.aufbau import auswahlname, baue_aufgabe, flaechenauswahl_fuer
-from voxwerk.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
+from voxwerk.geometry_in.aufbau import (
+    auswahlname,
+    baue_aufgabe,
+    flaechenauswahl_fuer,
+    volumenauswahl_fuer,
+)
+from voxwerk.manufacturing.brueckenpruefung import (
+    Brueckenbefund,
+    pruefe_bruecken,
+    trenne_vorgegebene,
+)
 from voxwerk.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
@@ -107,7 +116,12 @@ from voxwerk.postprocess.abdeckung import (
     warnungen_zur_abdeckung,
 )
 from voxwerk.postprocess.fertigstellen import fertiges_netz
-from voxwerk.postprocess.netz import AUFLAGE_BAND, KRUEMEL_VOXEL, lose_teile_hinweise
+from voxwerk.postprocess.netz import (
+    AUFLAGE_BAND,
+    KRUEMEL_VOXEL,
+    ORTSSCHWELLE_AB_VOXEL,
+    lose_teile_hinweise,
+)
 from voxwerk.postprocess.streben import (
     KERN_MESSABZUG_MM,
     STREBE_KEGEL,
@@ -514,6 +528,9 @@ def lastgroesse(kraft) -> str:
         teile.append(f"{kraft.torsion_Nmm:g} N·mm")
     if kraft.gegenanteil is not None:
         teile.append(f"in Gegenrichtung {100.0 * kraft.gegenanteil:g} %")
+    if kraft.drehbereich is not None:
+        d = kraft.drehbereich
+        teile.append(f"dreht sich von {d.von_grad:g}° bis {d.bis_grad:g}°")
     return ", ".join(teile)
 
 
@@ -570,6 +587,10 @@ def _bohrungen(konfiguration, aufbau, gitter) -> np.ndarray | None:
         for g in konfiguration.geschuetzt
         if g.auswahl.art == "hohlzylinder"
     ]
+    for g in konfiguration.geschuetzt:
+        if g.auswahl.art == "vertiefung":
+            zone = volumenauswahl_fuer(g.auswahl, g.name, aufbau.system)
+            zylinder += [(m, zone.achse, r, laenge) for m, r, laenge in zone.huellzylinder()]
     return bohrungsmaske(gitter, zylinder) if zylinder else None
 
 
@@ -829,6 +850,9 @@ def _schreibe_kurzbericht(
         startinseln=inseln_fertig,
         bruecken_meldungen=(
             None if brueckenbefund is None or isotrop else len(brueckenbefund.meldungen)
+        ),
+        bruecken_vorgegeben=(
+            0 if brueckenbefund is None or isotrop else len(brueckenbefund.vorgegeben)
         ),
         stuetzen_erlaubt=stuetzen_erlaubt,
         duenne_stellen=None if duennebefund is None else len(duennebefund.stellen),
@@ -2285,12 +2309,18 @@ def rechne_projekt(
         melde(f"  ACHTUNG: {satz.splitlines()[0]}")
 
     if aufgabe.drucker.ueberhangbewertung_aktiv:
-        brueckenbefund = pruefe_bruecken(
-            netz,
-            schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
-            winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-            bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
-        )
+        vorgaben = {
+            "schichthoehe_mm": aufgabe.drucker.schichthoehe_mm,
+            "winkel_grad": aufgabe.drucker.ueberhangwinkel_grad,
+            "bruecken_laenge_mm": aufgabe.drucker.wirksame_bruecken_laenge_mm,
+        }
+        brueckenbefund = pruefe_bruecken(netz, **vorgaben)
+        # Sind Stützen erlaubt, zählt jede Stelle: Dann geht es um den Stützbedarf.
+        if brueckenbefund.meldungen and not stuetzen_erlaubt:
+            original = pruefe_bruecken(aufbau.system.netz_hin(aufbau.geometrie.netz), **vorgaben)
+            brueckenbefund = trenne_vorgegebene(
+                brueckenbefund, original, aufgabe.drucker.schichthoehe_mm
+            )
     else:
         # Support aus: Ueberhaenge sind erlaubt, es gibt nichts zu beanstanden.
         brueckenbefund = Brueckenbefund(meldungen=(), schichten=0, ungestuetzte_flaeche_mm2=0.0)
@@ -2674,6 +2704,12 @@ def rechne_projekt(
                 "(experte.feldglaettung_voxel); die Voreinstellung ist nach Bildern gewählt, "
                 "nicht gemessen [A]",
             ),
+            "Örtliche Schwelle der Feldglättung": (
+                f"über {ORTSSCHWELLE_AB_VOXEL:g} Voxelkanten",
+                "ORTSSCHWELLE_AB_VOXEL: Bei stärkerer Glättung wandert die Schwelle örtlich mit, "
+                "damit die Oberfläche im Mittel liegen bleibt; sonst fallen dünne Arme unter die "
+                "Schwelle und verschwinden",
+            ),
             **(
                 {}
                 if aufgabe.drucker.isotrop
@@ -2808,6 +2844,11 @@ def rechne_projekt(
         melde(
             f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
             "Einzelheiten im Bericht."
+        )
+    if brueckenbefund.vorgegeben:
+        melde(
+            f"Dazu {len(brueckenbefund.vorgegeben)} Überhänge, die schon das Originalteil hat "
+            "(Hinweis, kein Mangel)."
         )
     if duennebefund is not None and not duennebefund.in_ordnung:
         # Der Anteil zuerst, die Anzahl danach: Die Anzahl waechst mit der Zahl

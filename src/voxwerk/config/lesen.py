@@ -43,6 +43,12 @@ from voxwerk.config.pruefung import (
     zahl,
 )
 from voxwerk.core.bewegung import RICHTUNG_ALLE, RICHTUNG_KRAFT, VERSCHIEBUNGSRICHTUNGEN
+from voxwerk.core.drehbereich import (
+    ACHSE_AUSWAHL,
+    Drehbereich,
+    gedrehte_last,
+    pruefe_drehbereich,
+)
 from voxwerk.core.problem import (
     VOXELTEILER,
     DruckerVorgaben,
@@ -150,8 +156,10 @@ FELDER_KRAFT = (
     "moment_Nmm",
     "verteilung",
     "gegenanteil",
+    "drehbereich",
     *FELDER_BEWEGUNGSGRENZE,
 )
+FELDER_DREHBEREICH = ("von_grad", "bis_grad", "achse")
 FELDER_GESCHUETZT = ("name", "auswahl")
 
 VERTEILUNGEN = ("gleichmaessig", "bolzenpressung")
@@ -190,6 +198,7 @@ class AuswahlAngabe:
         "markerdatei",
         "flaechenstueck",
         "flaechenschale",
+        "vertiefung",
     ]
     werte: dict[str, Any]
     basis: Path | None = None
@@ -309,6 +318,17 @@ class AuswahlAngabe:
             return Flaechenschale(
                 name=name, eckpunkte_mm=eckpunkte, dreiecke=w["dreiecke"], dicke_mm=w["dicke_mm"]
             )
+        if self.art == "vertiefung":
+            from voxwerk.geometry_in.vertiefung import Vertiefung
+
+            return Vertiefung(
+                **{
+                    **w,
+                    "name": name,
+                    "achse": richtung(w["achse"]),
+                    "eckpunkte_mm": np.asarray(w["eckpunkte_mm"], dtype=np.float64) @ r.T + v,
+                }
+            )
         if self.art == "markerdatei":
             import trimesh
 
@@ -364,10 +384,26 @@ _AUSWAHL_FELDER: dict[str, tuple[tuple[str, ...], ...]] = {
     # und Kraft; die Schale darunter (Dicke ins Material) als geschützter Bereich.
     "flaechenstueck": (("eckpunkte_mm", "dreiecke"),),
     "flaechenschale": (("eckpunkte_mm", "dreiecke", "dicke_mm"),),
+    # Der gemeinsame Bereich um mehrere Flächen, etwa einen Sechskant mit Fase
+    # (`geometry_in/vertiefung.py`).
+    "vertiefung": (
+        (
+            "achse",
+            "eckpunkte_mm",
+            "abschnitte",
+            "boden",
+            "offset_mm",
+            "verlaengern_vor_mm",
+            "verlaengern_zurueck_mm",
+        ),
+    ),
 }
 
-_NETZFELDER = {"eckpunkte_mm", "dreiecke"}
-"""Felder aus vielen Zahlenzeilen -- das Netz eines Flächenstücks; geprüft wird im Auswahlobjekt."""
+_NETZFELDER = {"eckpunkte_mm", "dreiecke", "abschnitte", "boden"}
+"""Felder aus vielen Zahlen oder Zahlenzeilen; geprüft wird im Auswahlobjekt."""
+
+_NULL_ERLAUBT = {"verlaengern_vor_mm", "verlaengern_zurueck_mm"}
+"""Zahlen, die null sein dürfen; das Vorzeichen prüft das Auswahlobjekt."""
 
 _VEKTORFELDER = {
     "mittelpunkt_mm",
@@ -495,6 +531,8 @@ def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
             geprueft[feld] = vektor(werte, feld, f"{wo}, Auswahl '{art}'")
         elif feld in _NETZFELDER:
             geprueft[feld] = _zahlenfeld(werte[feld], feld, f"{wo}, Auswahl '{art}'")
+        elif feld in _NULL_ERLAUBT:
+            geprueft[feld] = zahl(werte, feld, f"{wo}, Auswahl '{art}'")
         elif feld == "datei":
             if "datei" not in werte or not isinstance(werte["datei"], str):
                 raise ValueError(f"Das Feld 'datei' in {wo} muss ein Dateiname sein.")
@@ -633,6 +671,9 @@ class KraftAngabe:
     gegenanteil: float | None = None
     """Die Last wirkt auch umgekehrt, mit diesem Anteil ihrer Größe (1: gleich groß). Daraus
     entsteht ein eigener Lastfall (`wirkende_kraefte`); `None`: nur in die angegebene Richtung."""
+    drehbereich: Drehbereich | None = None
+    """Die Kraft kann um eine Achse wandern; ihre Richtung ist dann 0 Grad. Je Stellung entsteht ein
+    Lastfall (`wirkende_kraefte`)."""
     masse_g: float | None = None
     """Eine **Punktmasse** statt einer Kraft (Abschnitt `punktmassen`): ihre Masse in Gramm. Dann
     ist `kraft_N` Null, `angriffspunkt_mm` ihr Schwerpunkt und `lastfall` `ALLE_LASTFAELLE`; die
@@ -693,6 +734,76 @@ def gegenlastfaelle(konfiguration) -> dict[int, int]:
     return {nummer: anfang + i for i, nummer in enumerate(betroffen)}
 
 
+@dataclass(frozen=True)
+class Stellung:
+    """Ein Lastfall, in dem eine Kraft mit Drehbereich unter `grad` steht."""
+
+    nummer: int
+    ursprung: int
+    grad: float
+
+    @property
+    def name(self) -> str:
+        return f"{self.ursprung} ({self.grad:.3g}°)"
+
+
+def stellungen(konfiguration) -> tuple[Stellung, ...]:
+    """Die Lastfälle aller Stellungen, die erste je Lastfall unter dessen eigener Nummer.
+
+    Die übrigen stehen hinter den angelegten und den Gegenlastfällen.
+    """
+    bereiche = {
+        k.lastfall: k.drehbereich
+        for k in reversed(konfiguration.kraefte)
+        if getattr(k, "drehbereich", None) is not None
+    }
+    if not bereiche:
+        return ()
+    gegen = gegenlastfaelle(konfiguration)
+    naechste = max((*lastfallnummern(konfiguration), *gegen.values())) + 1
+    ergebnis = []
+    for ursprung in sorted(bereiche):
+        for i, grad in enumerate(bereiche[ursprung].stellungen()):
+            ergebnis.append(Stellung(ursprung if i == 0 else naechste, ursprung, grad))
+            naechste += i > 0
+    return tuple(ergebnis)
+
+
+def _nebennummern(konfiguration) -> dict[int, tuple[int, ...]]:
+    """Je angelegtem Lastfall die Nummern der übrigen Stellungen; darin gilt sonst dasselbe."""
+    aus: dict[int, tuple[int, ...]] = {}
+    for s in stellungen(konfiguration):
+        if s.nummer != s.ursprung:
+            aus[s.ursprung] = (*aus.get(s.ursprung, ()), s.nummer)
+    return aus
+
+
+def _drehbereichfehler(konfiguration) -> str | None:
+    """Ob die Drehbereiche in einem Lastfall zusammenpassen."""
+    gegen = gegenlastfaelle(konfiguration)
+    je_fall: dict[int, KraftAngabe] = {}
+    for k in konfiguration.kraefte:
+        if k.drehbereich is None:
+            continue
+        if k.lastfall in gegen:
+            return (
+                f"Im Lastfall {k.lastfall} wirkt die Kraft '{k.name}' in einem Winkelbereich "
+                "und eine andere Last in beide Richtungen. Beides zusammen geht nicht: Lass eine "
+                "davon nur in eine Richtung wirken oder gib ihr einen eigenen Lastfall."
+            )
+        erste = je_fall.setdefault(k.lastfall, k)
+        if (erste.drehbereich.von_grad, erste.drehbereich.bis_grad) != (
+            k.drehbereich.von_grad,
+            k.drehbereich.bis_grad,
+        ):
+            return (
+                f"Die Kräfte '{erste.name}' und '{k.name}' im Lastfall {k.lastfall} haben "
+                "verschiedene Drehbereiche. Kräfte im selben Lastfall drehen sich gemeinsam: Gib "
+                "beiden dieselben Winkel oder einer einen eigenen Lastfall."
+            )
+    return None
+
+
 def beschleunigungen_je_lastfall(konfiguration) -> dict[int, tuple[np.ndarray, float]]:
     """Je Lastfall (auch Gegenlastfall) Richtung (CAD, normiert) und Größe in m/s².
 
@@ -703,6 +814,7 @@ def beschleunigungen_je_lastfall(konfiguration) -> dict[int, tuple[np.ndarray, f
     sw = konfiguration.schwerkraft
     eintraege = getattr(konfiguration, "beschleunigungen", ())
     gegen = gegenlastfaelle(konfiguration)
+    neben = _nebennummern(konfiguration)
     ergebnis: dict[int, tuple[np.ndarray, float]] = {}
     for nummer in lastfallnummern(konfiguration):
         fest = sw is not None and sw.lastfall in (nummer, ALLE_LASTFAELLE)
@@ -712,6 +824,7 @@ def beschleunigungen_je_lastfall(konfiguration) -> dict[int, tuple[np.ndarray, f
         for ziel, zurueck in (
             (nummer, False),
             *([(gegen[nummer], True)] if nummer in gegen else []),
+            *((n, False) for n in neben.get(nummer, ())),
         ):
             if not hier:
                 ergebnis[ziel] = (sw.richtung, sw.beschleunigung_m_s2)
@@ -728,12 +841,14 @@ def beschleunigungen_je_lastfall(konfiguration) -> dict[int, tuple[np.ndarray, f
 
 
 def fliehkraftfaelle(konfiguration) -> tuple[int, ...]:
-    """Die Lastfälle, in denen die Fliehkraft wirkt: ihr eigener und dessen Gegenlastfall."""
+    """Die Lastfälle, in denen die Fliehkraft wirkt: ihr eigener, dessen Gegenlastfall und dessen
+    Stellungen."""
     fl = getattr(konfiguration, "fliehkraft", None)
     if fl is None:
         return ()
     gegen = gegenlastfaelle(konfiguration)
-    return (fl.lastfall, *([gegen[fl.lastfall]] if fl.lastfall in gegen else []))
+    neben = _nebennummern(konfiguration).get(fl.lastfall, ())
+    return (fl.lastfall, *([gegen[fl.lastfall]] if fl.lastfall in gegen else []), *neben)
 
 
 def _kraft_der_masse(k: KraftAngabe, beschleunigung, fliehkraft) -> np.ndarray:
@@ -752,10 +867,12 @@ def _kraft_der_masse(k: KraftAngabe, beschleunigung, fliehkraft) -> np.ndarray:
 
 
 def wirkende_kraefte(konfiguration) -> tuple[KraftAngabe, ...]:
-    """Alle Kräfte, mit denen gerechnet wird: die angelegten, dann die der Gegenlastfälle.
+    """Alle Kräfte, mit denen gerechnet wird: die angelegten, dann die der Gegenlastfälle und
+    Stellungen.
 
     Im Gegenlastfall stehen alle Lasten des ursprünglichen Lastfalls; die mit `gegenanteil` wirken
-    umgekehrt, die anderen unverändert (Konzept, "Lasten in beide Richtungen"). Eine Punktmasse
+    umgekehrt, die anderen unverändert (Konzept, "Lasten in beide Richtungen"). Ebenso drehen sich
+    in jeder Stellung nur die Kräfte mit `drehbereich`. Eine Punktmasse
     wird zu einer Fernkraft in ihrem Schwerpunkt, je Lastfall mit Beschleunigung oder Fliehkraft
     eine. Voxelmodell und Netz nehmen die Lasten von hier, damit beide dieselben Fälle rechnen.
     """
@@ -776,6 +893,16 @@ def wirkende_kraefte(konfiguration) -> tuple[KraftAngabe, ...]:
                 torsion_Nmm=None if k.torsion_Nmm is None else f * k.torsion_Nmm,
             )
         dazu.append(neu)
+    je_fall: dict[int, list[Stellung]] = {}
+    for s in stellungen(konfiguration):
+        je_fall.setdefault(s.ursprung, []).append(s)
+    if je_fall:
+        feste = [k for k in kraefte if k.lastfall not in je_fall]
+        for k in kraefte:
+            for s in je_fall.get(k.lastfall, ()):
+                felder = {} if k.drehbereich is None else gedrehte_last(k, s.grad)
+                dazu.append(replace(k, lastfall=s.nummer, drehbereich=None, **felder))
+        kraefte = feste
 
     massen = [k for k in konfiguration.kraefte if getattr(k, "masse_g", None) is not None]
     if massen:
@@ -797,6 +924,9 @@ def lastfehler(konfiguration) -> str | None:
     Geprüft wird, was erst im Zusammenspiel auffällt: eine Punktmasse ohne Beschleunigung, ein
     Lastfall ohne Last an einer Fläche und einer, in dem sich alles aufhebt.
     """
+    fehler = _drehbereichfehler(konfiguration)
+    if fehler is not None:
+        return fehler
     massen = [k.name for k in konfiguration.kraefte if k.masse_g is not None]
     faelle = lastfallnummern(konfiguration)
     allgemeine = (konfiguration.schwerkraft, konfiguration.fliehkraft)
@@ -825,10 +955,13 @@ def lastfehler(konfiguration) -> str | None:
 
 
 def lastfallname(konfiguration, nummer: int) -> str:
-    """Wie der Lastfall in Meldungen und Berichten heißt: `2` oder `2 (Gegenrichtung)`."""
+    """Wie der Lastfall in Meldungen und Berichten heißt: `2`, `2 (Gegenrichtung)`, `2 (30°)`."""
     for ursprung, gegen in gegenlastfaelle(konfiguration).items():
         if gegen == nummer:
             return gegenname(ursprung)
+    for s in stellungen(konfiguration):
+        if s.nummer == nummer:
+            return s.name
     return str(nummer)
 
 
@@ -1239,6 +1372,20 @@ def _lies_gegenanteil(eintrag: dict[str, Any], stelle: str) -> float | None:
             "(1 heißt gleich groß); wirkt sie nur in eine Richtung, das Feld weglassen."
         )
     return gegenanteil
+
+
+def _lies_drehbereich(eintrag: dict[str, Any], stelle: str) -> Drehbereich | None:
+    if "drehbereich" not in eintrag:
+        return None
+    daten = abschnitt(eintrag, "drehbereich", stelle)
+    ort = f"{stelle}, 'drehbereich'"
+    pruefe_felder(daten, FELDER_DREHBEREICH, ort)
+    von, bis = zahl(daten, "von_grad", ort), zahl(daten, "bis_grad", ort)
+    assert von is not None and bis is not None
+    try:
+        return Drehbereich(von, bis, daten.get("achse", ACHSE_AUSWAHL))
+    except ValueError as fehler:
+        raise ValueError(f"{ort}: {fehler}") from None
 
 
 def ohne_felder(eintraege: Any, *felder: str) -> Any:
@@ -1670,9 +1817,11 @@ def _lies_lasten(
                 druck_MPa=druck,
                 weitere_auswahlen=auswahlen[1:],
                 gegenanteil=_lies_gegenanteil(eintrag, stelle),
+                drehbereich=_lies_drehbereich(eintrag, stelle),
                 **_lies_bewegungsgrenzen(eintrag, stelle, bool(np.any(kraft) or druck)),
             )
         )
+        pruefe_drehbereich(kraefte[-1])
     kraefte.extend(massen)
     if not kraefte:
         raise ValueError(f"In {wo} ist keine Kraft angegeben. Mindestens eine ist nötig.")

@@ -133,6 +133,42 @@ def ist_dicht_nach_stl(netz) -> bool:
     return bool(haut.is_watertight)
 
 
+BERUEHRUNG_RADIUS_MM: float = 0.05
+"""Halbmesser des Stabs, der zwei Körper an einer gemeinsamen Kante verbindet [A]; weit unter
+einer Druckbahn, aber groß genug für float32 im STL."""
+
+
+def verbinde_beruehrungen(netz):
+    """Verbindet Körper, die sich nur in einer Kante berühren, durch einen dünnen Stab.
+
+    An so einer Kante hängen vier Dreiecke; das Netz ist dann nicht wasserdicht, und verschieben
+    hilft nicht, wenn sich zwei geschützte Bereiche gegenseitig berühren. Ohne solche Kante kommt
+    das Netz unverändert zurück.
+    """
+    import trimesh
+
+    gerundet = trimesh.Trimesh(
+        np.asarray(netz.vertices, dtype=np.float32).astype(np.float64),
+        np.asarray(netz.faces),
+        process=True,
+    )
+    kanten, anzahl = np.unique(np.sort(gerundet.edges, axis=1), axis=0, return_counts=True)
+    staebe = []
+    for a, b in gerundet.vertices[kanten[anzahl > 2]]:
+        ueber = BERUEHRUNG_RADIUS_MM * (b - a) / float(np.linalg.norm(b - a))
+        staebe.append(
+            trimesh.creation.cylinder(
+                radius=BERUEHRUNG_RADIUS_MM, segment=[a - ueber, b + ueber], sections=8
+            )
+        )
+    if not staebe:
+        return netz
+    return _rechne(
+        lambda: trimesh.boolean.union([netz, *staebe], engine="manifold"),
+        "das Verbinden berührender Bereiche",
+    )
+
+
 def setze_cad_wieder_ein(
     netz, cad_koerper, geschuetzt=None, *, ausgespart=None, geschuetzt_ersatz=None
 ):
@@ -175,6 +211,11 @@ def setze_cad_wieder_ein(
             if ist_dicht_nach_stl(kandidat):
                 return kandidat
             erstes = kandidat if erstes is None else erstes
+    # Geschützte Bereiche, die sich gegenseitig nur in einer Kante berühren, macht kein Versatz
+    # des Netzes dicht (Component7, 30.12.2026).
+    verbunden = verbinde_beruehrungen(erstes)
+    if verbunden is not erstes and ist_dicht_nach_stl(verbunden):
+        return verbunden
     return erstes  # nichts half: das erste Ergebnis; der Aufrufer meldet die Undichtheit
 
 

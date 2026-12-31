@@ -86,7 +86,12 @@ class Voxelisierung:
         return self.voxelvolumen_mm3 / self.netzvolumen_mm3 - 1.0
 
 
-def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
+def baue_gitter(
+    netz,
+    voxelgroesse_mm: float,
+    rand_voxel: int = 1,
+    ebene_mm: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> Gitter:
     """Legt das Gitter um ein Netz, mit Gitterebenen bei Vielfachen von h.
 
     Konzept: "Das Gitter ist ein Quader um den Entwurfsraum mit Kantenlaenge h
@@ -102,6 +107,8 @@ def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
         rand_voxel: Zusaetzliche Lagen ringsum. Eine Lage ist die Vorgabe,
             damit die Nachbearbeitung spaeter ein Polster hat (Konzept,
             "Typische Fehler": "Netz ohne Polster am Rand").
+        ebene_mm: Je Achse eine Stelle, durch die eine Gitterebene geht. Null ist die Bettebene;
+            die Voxelisierung in einer anderen Lage legt hier die Bettebene des Ziels fest.
     """
     if not math.isfinite(voxelgroesse_mm) or voxelgroesse_mm <= 0.0:
         raise ValueError(f"Die Voxelgröße muss positiv sein, angegeben ist {voxelgroesse_mm}.")
@@ -115,8 +122,9 @@ def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
         raise ValueError("Das Netz hat keine endlichen Abmessungen.")
 
     # Auf Vielfache von h ausrichten, dann die Randlagen dazu.
-    start = np.floor(unten / h).astype(int) - rand_voxel
-    ende = np.ceil(oben / h).astype(int) + rand_voxel
+    bezug = np.asarray(ebene_mm, dtype=np.float64)
+    start = np.floor((unten - bezug) / h).astype(int) - rand_voxel
+    ende = np.ceil((oben - bezug) / h).astype(int) + rand_voxel
     anzahl = np.maximum(ende - start, 1)
 
     groesse_mm = anzahl * h
@@ -132,7 +140,7 @@ def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
         nely=int(anzahl[1]),
         nelz=int(anzahl[2]),
         h_mm=h,
-        ursprung_mm=tuple(float(w) for w in start * h),
+        ursprung_mm=tuple(float(w) for w in bezug + start * h),
     )
 
 

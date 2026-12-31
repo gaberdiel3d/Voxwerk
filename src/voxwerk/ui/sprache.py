@@ -48,6 +48,46 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
+    "Offset rundherum und unter dem Boden": "Offset all around and below the floor",
+    (
+        "So weit geht der geschützte Bereich auf dieser Seite über die gewählten Flächen "
+        "hinaus. Seite 1 und Seite 2 sind im Bild beschriftet. Wo kein Material ist, zählt er "
+        "nicht."
+    ): (
+        "How far the protected region extends past the selected faces on this side. Side 1 and "
+        "side 2 are labelled in the view. Where there is no material, it does not count."
+    ),
+    "Verlängern": "Extend",
+    ("Die Eckpunkte einer Vertiefung brauchen je drei endliche Zahlen."): (
+        "The vertices of a recess need three finite numbers each."
+    ),
+    ("'boden' einer Vertiefung kennt nur die Werte -1, 0 und 1."): (
+        "'boden' of a recess only takes the values -1, 0 and 1."
+    ),
+    (
+        "Bei einer Vertiefung braucht jeder Eckpunkt die Nummer seines Abschnitts "
+        "(ab 0, ohne Lücke), und 'boden' je Abschnitt eine Zahl."
+    ): (
+        "For a recess, every vertex needs the number of its section (from 0, without"
+        " gaps), and 'boden' needs one number per section."
+    ),
+    ("Ein Abschnitt der Vertiefung hat keine Ausdehnung."): (
+        "One section of the recess has no extent."
+    ),
+    "Der Boden reicht über die Seitenflächen hinaus.": "The floor extends beyond the side faces.",
+    ("Der Umriss der Flächen ist nicht überall nach außen gewölbt."): (
+        "The outline of the faces is not convex everywhere."
+    ),
+    ("Die Flächen liegen nicht rundherum um eine gemeinsame Achse."): (
+        "The faces do not surround a common axis."
+    ),
+    ("Unter den Flächen ist eine Außenseite, keine Wand einer Vertiefung."): (
+        "One of the faces is an outer side, not a wall of a recess."
+    ),
+    ("Eine Fläche hat von der Achse aus gesehen keine Ausdehnung."): (
+        "One face has no extent when seen along the axis."
+    ),
+    "Die Seitenflächen umschließen keinen Raum.": "The side faces do not enclose any space.",
     "1 Kraft": "1 force",
     "{n} Kräfte": "{n} forces",
     "1 Lager": "1 fixture",
@@ -172,10 +212,12 @@ KATALOG: dict[str, str] = {
         "Forces use the selected force unit. Spring stiffnesses are in N/mm."
     ),
     (
-        "Wähle eine Kategorie und bearbeite die Werte direkt in der Tabelle. "
+        "Doppelklick auf eine Zeile öffnet ihr Fenster mit allen Angaben. Name und Zahlen "
+        "kannst du auch direkt in der Tabelle ändern. "
         "OK übernimmt alle Änderungen; Abbrechen verwirft sie."
     ): (
-        "Select a category and edit the values in the table. "
+        "Double-click a row to open its window with all details. You can also change the name "
+        "and the numbers directly in the table. "
         "OK applies all changes. Cancel discards them."
     ),
     "Nach Name oder Auswahl suchen": ("Search by name or selection"),
@@ -2786,11 +2828,11 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     (
         "Für Lasten, die mal drücken und mal ziehen. Voxwerk rechnet die umgekehrte Last "
-        "als eigenen Lastfall; das Bauteil muss beide aushalten. Lasten ohne den Haken "
+        "als eigenen Lastfall; das Bauteil muss beide aushalten. Alle anderen Lasten "
         "und das Eigengewicht bleiben darin, wie sie sind."
     ): (
         "For loads that push at times and pull at others. Voxwerk calculates the reversed load as "
-        "a load case of its own; the part must withstand both. Loads without the check mark and "
+        "a load case of its own; the part must withstand both. All other loads and "
         "the part's own weight stay as they are in it."
     ),
     (
@@ -3742,6 +3784,22 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "in geschützten Zonen": "in protected regions",
     (
+        "Die Suche hört auf, denn das letzte Ergebnis ließ sich nicht prüfen. Ob es hält, "
+        "ist damit offen; mehr Material hilft dagegen nicht."
+    ): (
+        "The search stops because the last result could not be checked. Whether it holds is "
+        "therefore open; more material does not help with that."
+    ),
+    "schon im Originalteil": "already in the original part",
+    "Überhänge im Originalteil": "Overhangs in the original part",
+    (
+        "gibt das Bauteil in dieser Lage vor; Hinweis, kein Mangel. Im Slicer prüfen, "
+        "ob dort Stützen nötig sind"
+    ): (
+        "given by the part in this orientation; note, not a defect. Check in the slicer "
+        "whether supports are needed there"
+    ),
+    (
         "Auskunft, kein Urteil -- geschützte Zonen sind eine Vorgabe und lösen "
         "keine Nachbesserung aus"
     ): ("information, no verdict -- protected regions are a given and trigger no rework"),
@@ -3835,6 +3893,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "the same coordinate system as the CAD? An empty output is not passed on silently."
     ),
     "das Zuschneiden der geschützten Bereiche": "the trimming of the protected regions",
+    "das Verbinden berührender Bereiche": "joining regions that touch",
     "das Einsetzen der geschützten Bereiche": "the insertion of the protected regions",
     (
         "Für exakte CAD-Körper wird OpenCASCADE gebraucht (Paket "
@@ -4582,6 +4641,16 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "from the CAD. Adjustable (experte.feldglaettung_voxel); the default is "
         "chosen from pictures, not measured [A]"
     ),
+    "Örtliche Schwelle der Feldglättung": "Local threshold of the field smoothing",
+    (
+        "ORTSSCHWELLE_AB_VOXEL: Bei stärkerer Glättung wandert die Schwelle örtlich mit, damit "
+        "die Oberfläche im Mittel liegen bleibt; sonst fallen dünne Arme unter die "
+        "Schwelle und verschwinden"
+    ): (
+        "ORTSSCHWELLE_AB_VOXEL: With stronger smoothing the threshold adapts locally so that "
+        "the surface stays in place on average; otherwise thin arms fall below the threshold "
+        "and disappear"
+    ),
     "Rundung": "Rounding",
     "Feldglättung": "Field smoothing",
     # Neu fertigstellen (28.11.2026)
@@ -4654,7 +4723,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Unerwartete Nummerierung der Freiheitsgrade: je Punkt x, y, z hintereinander erwartet.": (
         "Unexpected numbering of the degrees of freedom: x, y, z per point in a row expected."
     ),
-    "Drehung": "Rotation",
     (
         "Drehung des Quaders um seine Dickenrichtung, gemessen von der CAD-x-Achse (steht die "
         "Dicke in x: von der y-Achse). 0 stellt ihn gerade; Mitte, Kanten und Dicke bleiben."
@@ -4942,8 +5010,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "So leicht wie möglich: Die Schnellanalyse schätzt die erste Gewichtsreduktion ...": (
         "As light as possible: the quick analysis estimates the first weight reduction ..."
     ),
-    "Höchstens verschieben": "Limit displacement",
-    "Höchstens verdrehen": "Limit rotation",
     "In alle Richtungen": "In all directions",
     "In Kraftrichtung": "Along the force",
     "in allen Richtungen": "in all directions",
@@ -4987,6 +5053,80 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "Es gibt keine Grenze für Verschiebung oder Verdrehung.": (
         "There is no limit for displacement or rotation."
+    ),
+    "Winkelbereich": "Angle range",
+    "Eine Richtung": "One direction",
+    "Gleiche Nummer: wirkt gleichzeitig. Andere Nummer: wirkt allein.": (
+        "Same number: acts at the same time. Different number: acts on its own."
+    ),
+    "Beide Richtungen": "Both directions",
+    "Richtung der Kraft": "Direction of the force",
+    "Richtung der Last": "Direction of the load",
+    "Seite 1": "Side 1",
+    "Seite 2": "Side 2",
+    "Kraft im Bild drehen": "Rotate force in the view",
+    (
+        "Zeigt Ringe um den Pfeil im Bild; daran ziehen dreht die Kraft, Fx, Fy und Fz "
+        "laufen mit. Der Ring des geschützten Bereichs ist so lange weg."
+    ): (
+        "Shows rings around the arrow in the view; dragging them rotates the force, and"
+        " Fx, Fy and Fz follow. The ring of the protected region is hidden meanwhile."
+    ),
+    "Wandstärke": "Wall thickness",
+    "Bereich drehen": "Rotate region",
+    "Erlaubte Verformung": "Allowed deformation",
+    "keine Grenze": "no limit",
+    "Verschiebung höchstens": "Displacement at most",
+    "Verdrehung höchstens": "Rotation at most",
+    (
+        "Material, das immer stehen bleibt. 0 heißt: kein eigener Bereich."
+    ): "Material that always stays. 0 means: no region of its own.",
+    (
+        "Blick entgegen der Drehachse. Der kräftige Pfeil ist die Richtung, die oben "
+        "bei der Kraft steht."
+    ): (
+        "View against the rotation axis. The bold arrow is the direction entered above "
+        "for the force."
+    ),
+    "eine Richtung": "one direction",
+    "Bearbeiten ...": "Edit ...",
+    "Offset des geschützten Bereichs, der zu dieser Zeile angelegt wurde.": (
+        "Offset of the protected region that was created with this row."
+    ),
+    (
+        "Übernimmt die Tabelle und öffnet das Fenster der gewählten Zeile, dasselbe wie"
+        " beim Anlegen. Danach geht die Tabelle wieder auf."
+    ): (
+        "Applies the table and opens the window of the selected row, the same as when "
+        "creating it. The table opens again afterwards."
+    ),
+    "von": "from",
+    "Winkel": "Angle",
+    "Bohrung oder Fläche": "Hole or face",
+    (
+        "Für Kräfte, deren Richtung sich verstellt, zum Beispiel am Gelenk einer Lampe. "
+        "Die Richtung oben ist 0°. Voxwerk rechnet Stellungen im Abstand von höchstens "
+        "30°, jede als eigenen Lastfall; das Bauteil muss alle aushalten. Mehr Stellungen "
+        "brauchen mehr Rechenzeit."
+    ): (
+        "For forces whose direction can be adjusted, for example at the joint of a lamp. "
+        "The direction above is 0°. Voxwerk calculates positions at most 30° apart, each "
+        "as its own load case; the part must withstand all of them. More positions take "
+        "more computing time."
+    ),
+    (
+        "Winkel ab der eingegebenen Kraftrichtung (0°). Die blassen Pfeile am Bauteil "
+        "zeigen die gerechneten Stellungen."
+    ): (
+        "Angles from the entered force direction (0°). The pale arrows at the part show "
+        "the calculated positions."
+    ),
+    "Dreht um die Achse der Bohrung oder um die Senkrechte der Fläche.": (
+        "Rotates about the axis of the hole or the normal of the face."
+    ),
+    "Dreht um diese Achse (CAD-Koordinaten).": "Rotates about this axis (CAD coordinates).",
+    "Die Winkel des Drehbereichs müssen endliche Zahlen sein.": (
+        "The angles of the rotation range must be finite numbers."
     ),
 }
 

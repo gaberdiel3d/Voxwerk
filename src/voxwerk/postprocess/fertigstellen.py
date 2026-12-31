@@ -49,6 +49,7 @@ from voxwerk.postprocess.netz import (
     entferne_nahtreste,
     entferne_splitter,
     fuelle_geschlossene_hohlraeume,
+    gerissene_verbindungen,
     glaette_feld,
     schwelle_fuer_volumen,
     zu_netz,
@@ -221,6 +222,65 @@ NACHSTELLRUNDEN = 3
 """Höchstzahl der Nachstellrunden nach dem Einsetzen der CAD-Geometrie."""
 
 
+GLAETTUNG_RUECKFALL_VOXEL = (1.5, 1.0, 0.5)
+"""Breiten der Feldglättung, wenn mit der eingestellten eine Verbindung reißt [A]."""
+
+
+def _schwaecher_geglaettet(breite: float) -> str:
+    """Der Satz, wenn das Bauteil schwächer als eingestellt geglättet wurde."""
+    return (
+        "Beim Glätten wäre eine dünne Verbindung gerissen. Das Bauteil wurde deshalb "
+        f"schwächer geglättet (Breite {breite:g} Voxelkanten)."
+    )
+
+
+def _gerissen_satz(anzahl: int) -> str:
+    """Die Warnung, wenn im fertigen Netz eine Verbindung des Entwurfs fehlt."""
+    return (
+        f"{anzahl} dünne Verbindung(en) des Entwurfs sind beim Glätten gerissen und fehlen im "
+        "Netz. Der Nachweis rechnet ohne sie. Eine kleinere Glättung oder eine kleinere "
+        "Voxelkante hilft."
+    )
+
+
+@dataclass(frozen=True)
+class _Schwellenstand:
+    """Feld mit gefüllten Hohlräumen und die Schwelle dazu."""
+
+    dichte: np.ndarray
+    schwelle: float
+    bisektion: bool
+    grund: ValueError | None
+    gefuellt: int
+
+
+def _schwelle_und_hohlraeume(
+    dichte: np.ndarray, aufgabe: Aufgabe, ziel: float, glaettungsschritte: int
+) -> _Schwellenstand:
+    """Schwelle auf das Zielvolumen suchen und geschlossene Hohlräume füllen.
+
+    **Geschlossene Hohlräume werden gefüllt, bevor das Netz entsteht.** Sie hängen an der
+    Schwelle, und die Schwellensuche ändert sie; also abwechselnd Schwelle suchen und füllen,
+    bis nichts mehr zu füllen ist (höchstens `HOHLRAUM_DURCHGAENGE` Runden).
+    """
+    schwelle, bisektion, grund, gesamt = SCHWELLE, False, None, 0
+    for _ in range(HOHLRAUM_DURCHGAENGE):
+        try:
+            schwelle = schwelle_fuer_volumen(
+                dichte, aufgabe.gitter, ziel, glaettungsschritte=glaettungsschritte
+            )
+            bisektion = True
+        except ValueError as fehler:
+            schwelle, bisektion, grund = SCHWELLE, False, fehler
+        dichte, gefuellt = fuelle_geschlossene_hohlraeume(
+            dichte, aufgabe.gitter, aufgabe.zonen.leer, schwelle
+        )
+        gesamt += gefuellt
+        if not gefuellt:
+            break
+    return _Schwellenstand(dichte, schwelle, bisektion, grund, gesamt)
+
+
 def fertiges_netz(
     dichte: np.ndarray,
     aufgabe: Aufgabe,
@@ -255,30 +315,35 @@ def fertiges_netz(
 
     ziel = zielvolumen_mm3(aufgabe)
     # **Einmal vorn glätten**, damit Schwelle, Hohlraumfüllung und Netz dasselbe Feld sehen.
-    dichte = glaette_feld(
-        dichte, aufgabe.gitter, feldglaettung_voxel, auflage=not aufgabe.drucker.isotrop
-    )
-    schwelle = SCHWELLE
-    bisektion = False
-    gefuellt_gesamt = 0
-    # **Geschlossene Hohlräume werden gefüllt, bevor das Netz entsteht.** Sie hängen an der
-    # Schwelle, und die Schwellensuche ändert sie; also abwechselnd Schwelle suchen und füllen,
-    # bis nichts mehr zu füllen ist (höchstens `HOHLRAUM_DURCHGAENGE` Runden).
-    for _ in range(HOHLRAUM_DURCHGAENGE):
-        try:
-            schwelle = schwelle_fuer_volumen(
-                dichte, aufgabe.gitter, ziel, glaettungsschritte=glaettungsschritte
-            )
-            bisektion = True
-        except ValueError as fehler:
-            schwelle, bisektion = SCHWELLE, False
-            grund = fehler
-        dichte, gefuellt = fuelle_geschlossene_hohlraeume(
-            dichte, aufgabe.gitter, aufgabe.zonen.leer, schwelle
-        )
-        gefuellt_gesamt += gefuellt
-        if not gefuellt:
+    roh = np.asarray(dichte, dtype=np.float64)
+    auflage = not aufgabe.drucker.isotrop
+
+    def gerissen(feld: np.ndarray, bei: float) -> int:
+        """Risse gegen das rohe Feld; geschützte Zonen setzt das CAD ohnehin wieder ein."""
+        g = aufgabe.gitter
+        form = (g.nelz, g.nely, g.nelx)
+        steht = np.where(aufgabe.zonen.fest, 1.0, feld.ravel())
+        return gerissene_verbindungen(roh.reshape(form), steht.reshape(form), bei)
+
+    dichte = glaette_feld(roh, aufgabe.gitter, feldglaettung_voxel, auflage=auflage)
+    stand = _schwelle_und_hohlraeume(dichte, aufgabe, ziel, glaettungsschritte)
+    risse = gerissen(stand.dichte, stand.schwelle) if feldglaettung_voxel > 0.0 else 0
+    # Reißt trotzdem etwas, das ganze Feld schwächer glätten.
+    for schwaecher in GLAETTUNG_RUECKFALL_VOXEL:
+        if not risse:
             break
+        if schwaecher >= feldglaettung_voxel:
+            continue
+        versuch_feld = glaette_feld(roh, aufgabe.gitter, schwaecher, auflage=auflage)
+        neu = _schwelle_und_hohlraeume(versuch_feld, aufgabe, ziel, glaettungsschritte)
+        neue_risse = gerissen(neu.dichte, neu.schwelle)
+        if neue_risse < risse:
+            warnungen = [_schwaecher_geglaettet(schwaecher)]
+            stand, risse = neu, neue_risse
+    for text in warnungen:
+        sag(f"  {text}")
+    dichte, schwelle, bisektion = stand.dichte, stand.schwelle, stand.bisektion
+    grund, gefuellt_gesamt = stand.grund, stand.gefuellt
     if bisektion:
         sag(f"  Schwelle {schwelle:.4f} für {ziel:.1f} mm^3 Zielvolumen")
     else:
@@ -341,6 +406,11 @@ def fertiges_netz(
                 f"{float(netz.volume):.1f} mm^3 ({prozent:+.3f} %)"
             )
 
+    if feldglaettung_voxel > 0.0:
+        risse = gerissen(dichte, schwelle)  # die Schwelle kann nachgestellt sein
+        if risse:
+            warnungen.append(_gerissen_satz(risse))
+            sag(f"  ACHTUNG: {warnungen[-1]}")
     if gefuellt_gesamt:
         text = (
             f"{gefuellt_gesamt} Elemente eines geschlossenen Hohlraums wurden aufgefüllt: Ein "

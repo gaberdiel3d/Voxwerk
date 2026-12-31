@@ -27,13 +27,18 @@ from PySide6 import QtCore
 from voxwerk.ui import drehgriff as dg
 from voxwerk.ui import lasten as lasten_modul
 from voxwerk.ui import zahlen
+from voxwerk.ui.bereiche import ENDNAMEN, enden
 from voxwerk.ui.qt.drehgriff import Griff, Kennung, Ringgriffe, Winkelfeld
+from voxwerk.ui.sprache import uebersetze
 
 FARBE_ZONENRING = "#ff9f1c"
 """Orange: von den Achsfarben und von Lager, Kraft und Zone gut zu trennen."""
 
 FARBEN_ACHSEN = ("#e5484d", "#30a46c", "#3e7bfa")
 """Die Ringe der Kraft um x, y und z in den üblichen Achsfarben Rot, Grün, Blau."""
+
+ENDMARKEN = "endmarken"
+"""So beginnen die Namen der Akteure mit „Seite 1“ und „Seite 2“ (PyVista hängt „-labels“ an)."""
 
 RAND_PX = 8
 """Abstand des Dialogs vom Bild."""
@@ -101,10 +106,40 @@ class Markierbild:
         k = fenster.aktuelle_konfiguration()
         griffe = [*self._zonengriffe(fenster, k, gezeigt), *self._kraftgriffe(fenster, k, gezeigt)]
         self.ringe.setze(griffe)
+        self._zeige_enden(fenster, k, gezeigt)
         self.dialog.zeige_griffe(
             {i: grad for i, (_nummer, grad) in self._zonen.items()}, self._kraft is not None
         )
         fenster.ansicht.render()
+
+    def _zeige_enden(self, fenster, k, gezeigt: Gezeigt) -> None:
+        """„Seite 1“ und „Seite 2“ an den Enden, passend zu den Feldern „Verlängern“. Achsnamen
+        taugen nicht: Eine Bohrung kann schräg stehen (Nutzer, 31.12.2026)."""
+        ansicht = fenster.ansicht
+        _entferne_endmarken(ansicht)
+        if not self.dialog.kann_verlaengern():
+            return
+        namen = [g.name for g in k.geschuetzt]
+        nummern = [_letzter_platz(namen, name) for _i, name in gezeigt.zonen]
+        paare = [enden(k.geschuetzt[n].auswahl) for n in nummern if n is not None]
+        orte = [fenster._system.punkt_hin(p) for paar in paare if paar is not None for p in paar]
+        if not orte:
+            return
+        ansicht.add_point_labels(
+            np.array(orte),
+            [uebersetze(n) for n in ENDNAMEN] * (len(orte) // 2),
+            name=ENDMARKEN,
+            font_size=16,
+            bold=True,
+            text_color="black",
+            shape_color="white",
+            shape_opacity=0.85,
+            always_visible=True,
+            show_points=False,
+            pickable=False,
+            reset_camera=False,
+            render=False,
+        )
 
     def _zonengriffe(self, fenster, k, gezeigt: Gezeigt) -> list[Griff]:
         from voxwerk.geometry_in.aufbau import _volumenauswahl
@@ -122,6 +157,8 @@ class Markierbild:
                 continue  # um Bohrungen, Senkungen und gewölbte Flächen gibt es keine Drehung
             q = _volumenauswahl(angabe, name, fenster._system)
             self._zonen[i] = (nummer, grad)
+            if self.dialog.kraftringe_an():
+                continue  # immer nur eine Sorte Ringe, sonst ist nicht klar, was sich dreht
             griffe.append(
                 Griff(
                     ("zone", i),
@@ -153,6 +190,8 @@ class Markierbild:
             return []
         self._kraft = (nummer, anker)
         self.kraftwinkel = self.dialog.kraftwinkel()
+        if not self.dialog.kraftringe_an():
+            return []
         bezug, winkel = self.kraftwinkel
         # Ein negativer Betrag dreht den Pfeil um: Sein Ende liegt dann auf der anderen Seite.
         ende = bezug if self.dialog.betrag_N() < 0.0 else -bezug
@@ -224,6 +263,9 @@ class Markierbild:
             self.winkelfeld.close()
         self.winkelfeld = None
         self.ringe.schliesse()
+        fenster = self._fenster()
+        if fenster is not None:
+            _entferne_endmarken(fenster.ansicht)
 
     def _lege_dialog_hin(self, fenster) -> None:
         """Den Dialog rechts neben das Bild, über die Projektübersicht (sie ist jetzt gesperrt).
@@ -237,6 +279,11 @@ class Markierbild:
         x = min(ecke.x() + RAND_PX, platz.right() - rahmen.width())
         y = min(ecke.y(), platz.bottom() - rahmen.height())
         self.dialog.move(max(x, platz.left()), max(y, platz.top()))
+
+
+def _entferne_endmarken(ansicht) -> None:
+    for name in [n for n in list(ansicht.actors) if str(n).startswith(ENDMARKEN)]:
+        ansicht.remove_actor(name, reset_camera=False, render=False)
 
 
 def _grad_text(grad: float) -> str:

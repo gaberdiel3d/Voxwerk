@@ -23,12 +23,18 @@ from voxwerk.geometry_in.auswahl import (
     Quader,
     Zylinder,
 )
+from voxwerk.geometry_in.vertiefung import Vertiefung
 
 KREISSEGMENTE = 48
 """Stücke je Kreis. [A] -- gewählt, glatt genug für Radien bis einige Zentimeter."""
 
 LAENGSLINIEN = 8
 """Linien vom Kopf zum Boden je Radius (gleichmäßig um den Umfang)."""
+
+
+KNICK_RAD = np.radians(20.0)
+"""Ab diesem Knick zwischen zwei Flächen einer Vertiefung steht eine Linie; die Teilstücke einer
+Rundung (7,5 Grad) bekommen keine."""
 
 
 def _querachsen(achse: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -113,6 +119,20 @@ def _flaechenrand(auswahl) -> tuple[np.ndarray, np.ndarray]:
     return punkte, np.vstack([rand, rand + n])
 
 
+def _huellenkanten(auswahl: Vertiefung) -> tuple[np.ndarray, np.ndarray]:
+    """Die Kanten der Abschnitte, an denen zwei Flächen deutlich abknicken."""
+    from trimesh import Trimesh
+
+    punkte, linien, start = [], [], 0
+    for ecken, dreiecke in auswahl.huellen():
+        netz = Trimesh(ecken, dreiecke, process=False)
+        knick = netz.face_adjacency_angles > KNICK_RAD
+        linien.append(np.asarray(netz.face_adjacency_edges)[knick] + start)
+        punkte.append(ecken)
+        start += len(ecken)
+    return np.vstack(punkte), np.vstack(linien).astype(np.int64)
+
+
 def umriss_linien(auswahl) -> tuple[np.ndarray, np.ndarray] | None:
     """Punkte ``(n, 3)`` und Linien ``(m, 2)`` (Punktindizes) des Umrisses einer Zone.
 
@@ -149,6 +169,8 @@ def umriss_linien(auswahl) -> tuple[np.ndarray, np.ndarray] | None:
         )
     if isinstance(auswahl, Flaechenstueck | Flaechenschale):
         return _flaechenrand(auswahl)
+    if isinstance(auswahl, Vertiefung):
+        return _huellenkanten(auswahl)
     return None
 
 

@@ -110,6 +110,8 @@ class Stufenbefund:
     """Das Gewicht des Lastfalls. Konzept: in Version 1 immer 1."""
     gegen_zu: int | None = None
     """Bei einem Gegenlastfall die Nummer des ursprünglichen (`Lastfall.gegen_zu`)."""
+    bezeichnung: str = ""
+    """Der Name einer Stellung (`Lastfall.bezeichnung`)."""
     mit_wechselwirkung: float = 0.0
     """Querzug und Schub quadratisch ueberlagert, an derselben Stelle.
 
@@ -122,7 +124,9 @@ class Stufenbefund:
 
     @property
     def lastfallname(self) -> str:
-        """`2` oder, beim Gegenlastfall, `2 (Gegenrichtung)`."""
+        """`2`, beim Gegenlastfall `2 (Gegenrichtung)`, bei einer Stellung `2 (30°)`."""
+        if self.bezeichnung:
+            return self.bezeichnung
         return str(self.lastfall) if self.gegen_zu is None else gegenname(self.gegen_zu)
 
     @property
@@ -491,6 +495,7 @@ def pruefe_festigkeit(
                     nachgiebigkeit=nachgiebigkeit,
                     gewicht=float(lastfall.gewicht),
                     gegen_zu=lastfall.gegen_zu,
+                    bezeichnung=lastfall.bezeichnung,
                     spitze=spitze,
                     mode=moden_von(werkstoff.festigkeit)[int(moden[spitze.element])],
                     in_geschuetzt=(

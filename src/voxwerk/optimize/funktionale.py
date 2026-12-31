@@ -28,7 +28,7 @@ from voxwerk.core.problem import Lastfall, Zonen
 from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.design.stufen import Entwurfskette
 from voxwerk.fem.kontakt import kontaktzustand, nachgefuehrt
-from voxwerk.fem.lasten import vielfache_lasten
+from voxwerk.fem.lasten import loese_mit_summen, vielfache_lasten
 from voxwerk.fem.loeser import (
     GRENZE_DIREKT_NDOF,
     STANDARD_TOLERANZ,
@@ -445,18 +445,15 @@ class Funktionale:
             loeser, loesungen = self._zustand_mit_kontakt(skalierung, kraefte, nachfuehren)
         else:
             loeser = self._loeser_fuer(self.operator, skalierung)
-            loesungen = []
-            vielfache = vielfache_lasten(kraefte)
-            for nummer, f in enumerate(kraefte):
-                vielfaches = vielfache[nummer]
-                if vielfaches is not None:
-                    loesungen.append(vielfaches[1] * loesungen[vielfaches[0]])
-                    continue
+
+            def loese(nummer: int, f: np.ndarray) -> np.ndarray:
                 start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
                 u = loeser.solve(f, start=start)
                 if self.warmstart is not None:
                     self.warmstart.merke("zustand", nummer, u)
-                loesungen.append(u)
+                return u
+
+            loesungen = loese_mit_summen(kraefte, loese)
 
         nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(
             self.operator,

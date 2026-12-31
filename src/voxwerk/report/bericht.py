@@ -1407,6 +1407,16 @@ def baue_bericht(
             bruecken.zeilen.append(
                 Zeile("  ...", f"{len(brueckenbefund.meldungen) - 10} weitere", "")
             )
+        if brueckenbefund.vorgegeben:
+            hoehen = sorted({f"{m.hoehe_mm:.1f}" for m in brueckenbefund.vorgegeben}, key=float)
+            bruecken.zeilen.append(
+                Zeile(
+                    "schon im Originalteil",
+                    str(len(brueckenbefund.vorgegeben)),
+                    "Überhänge, die das Bauteil in dieser Lage vorgibt; Hinweis, kein Mangel. "
+                    f"Höhen in mm: {', '.join(hoehen)}",
+                )
+            )
         if brueckenbefund.meldungen and not stuetzen_erlaubt:
             arten = sorted({m.art for m in brueckenbefund.meldungen})
             bericht.warnungen.append(
@@ -1465,8 +1475,8 @@ def baue_bericht(
         from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE
 
         mittlere = [b for b in festigkeitspruefung.befunde if b.stufe == ENTSCHEIDENDE_STUFE]
-        if any(b.gegen_zu is not None for b in mittlere):
-            # Eine Last in beide Richtungen: Beide müssen halten, also stehen beide da.
+        if any(b.gegen_zu is not None or b.bezeichnung for b in mittlere):
+            # Eine Last in beide Richtungen oder mit Drehbereich: Alle müssen halten.
             festigkeit.zeilen.extend(
                 Zeile(f"Auslastung im Lastfall {b.lastfallname}", _zahl(b.wert, 3), "")
                 for b in mittlere

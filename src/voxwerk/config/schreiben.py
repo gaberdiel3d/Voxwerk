@@ -187,6 +187,12 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             eintrag["verteilung"] = k.verteilung
         if k.gegenanteil is not None:
             eintrag["gegenanteil"] = float(k.gegenanteil)
+        if k.drehbereich is not None:
+            eintrag["drehbereich"] = {
+                "von_grad": float(k.drehbereich.von_grad),
+                "bis_grad": float(k.drehbereich.bis_grad),
+                "achse": k.drehbereich.achse,
+            }
         eintrag.update(_bewegungsgrenzen(k))
         kraefte.append(eintrag)
 

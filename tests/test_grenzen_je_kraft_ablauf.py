@@ -260,7 +260,7 @@ class TestImDialog:
             richtung=(0.0, 0.0, -1.0),
             offset_mm=0.0,
             werte=werte,
-            grenzen=grenzen,
+            zusatz=grenzen,
         )
         return MarkierDialog("kraft", "last", None, vorbelegung=vor, unterart=unterart)
 
@@ -268,18 +268,18 @@ class TestImDialog:
         return {k.property("richtung"): k for k in d._grenzfelder._richtungen.buttons()}
 
     def test_ohne_haken_keine_grenze(self, anwendung):  # noqa: F811
-        aus = self._dialog().grenzen()
+        aus = self._dialog().zusatzfelder()
         assert aus["verschiebung_mm"] is None and aus["verdrehung_grad"] is None
 
     def test_alle_richtungen_ist_die_vorgabe(self, anwendung):  # noqa: F811
         d = self._dialog()
         d._grenzfelder._weg_an.setChecked(True)
         assert self._knoepfe(d)["alle"].isChecked()
-        assert d.grenzen()["verschiebung_richtung"] == "alle"
+        assert d.zusatzfelder()["verschiebung_richtung"] == "alle"
         self._knoepfe(d)["y"].click()
-        assert d.grenzen()["verschiebung_richtung"] == "y"
+        assert d.zusatzfelder()["verschiebung_richtung"] == "y"
         self._knoepfe(d)["alle"].click()
-        assert d.grenzen()["verschiebung_richtung"] == "alle"
+        assert d.zusatzfelder()["verschiebung_richtung"] == "alle"
 
     def test_gespeicherte_werte_stehen_wieder_da(self, anwendung):  # noqa: F811
         werte = {
@@ -287,7 +287,7 @@ class TestImDialog:
             "verschiebung_richtung": "kraft",
             "verdrehung_grad": 0.123,
         }
-        assert self._dialog(**werte).grenzen() == pytest.approx(werte)
+        assert {**werte, "drehbereich": None} == self._dialog(**werte).zusatzfelder()
 
     def test_ein_moment_hat_keinen_knopf_fuer_die_kraftrichtung(self, anwendung):  # noqa: F811
         assert "kraft" not in self._knoepfe(self._dialog("moment"))
@@ -295,7 +295,7 @@ class TestImDialog:
     def test_ein_lager_hat_keine_grenzen(self, anwendung):  # noqa: F811
         from voxwerk.ui.qt.markierdialog import MarkierDialog
 
-        assert MarkierDialog("lager", "fest", None).grenzen() == {}
+        assert MarkierDialog("lager", "fest", None).zusatzfelder() == {}
 
 
 def test_die_flaeche_der_kraft_ist_gemeint(ordner):  # noqa: F811

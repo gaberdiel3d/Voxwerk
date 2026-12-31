@@ -26,15 +26,18 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
+from voxwerk.ui.bearbeiten import zonen_zu
 from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.lasten import (
     ART_NAMEN,
     OFFSET_BEDEUTUNG,
     Zeile,
+    bewegungstext,
     bohrungsachsen,
     mit_fliehkraft,
     mit_schwerkraft,
     uebernimm,
+    unterart_von,
     zeilen_aus,
 )
 from voxwerk.ui.qt.bausteine import RadSchutz
@@ -58,7 +61,10 @@ SPALTEN = (
     "Torsion",
     "Lagerung",
     "Offset",
-    "Drehung",
+    "Bereich drehen",
+    "Richtung",
+    "Geschützter Bereich",
+    "Erlaubte Verformung",
     "Auswahl",
 )
 
@@ -67,7 +73,10 @@ TORSION = 7
 RICHTUNGEN = 8
 OFFSET = 9
 DREHUNG = 10
-AUSWAHL = 11
+BEWEGUNG = 11
+SCHUTZ = 12
+GRENZE = 13
+AUSWAHL = 14
 
 _NUR_LESEN = QtCore.Qt.ItemFlag.ItemIsEnabled | QtCore.Qt.ItemFlag.ItemIsSelectable
 """Zellen ohne Eingabe: nicht änderbar, aber ein Klick wählt die Zeile (Audit B9, 04.12.2026)."""
@@ -83,13 +92,21 @@ class LastenDialog(QtWidgets.QDialog):
     """Alle Lager und Kräfte in einer Tabelle."""
 
     def __init__(
-        self, konfiguration, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH
+        self,
+        konfiguration,
+        eltern=None,
+        einheiten: eh.Einheitenwahl = eh.METRISCH,
+        bearbeitbar: bool = True,
     ) -> None:
+        """`bearbeitbar`: ob zu einer Zeile ihr Fenster aufgehen kann (das braucht das Bauteil)."""
         super().__init__(eltern)
+        self._bearbeitbar = bearbeitbar
         self._einheiten = einheiten
         self.setWindowTitle(uebersetze("Lager, Kräfte und geschützte Bereiche"))
         self._konfiguration = konfiguration
         self.konfiguration = konfiguration
+        self.wunsch: tuple[str, str] | None = None
+        """Art und Name der Zeile, deren Fenster nach OK aufgehen soll."""
         self._zeilen: list[Zeile] = deepcopy(zeilen_aus(konfiguration))
         self._schwerkraft = konfiguration.schwerkraft
         self._fliehkraft = konfiguration.fliehkraft
@@ -113,7 +130,8 @@ class LastenDialog(QtWidgets.QDialog):
         kopf.setProperty("rolle", "hinweis")
         kurz = QtWidgets.QLabel(
             uebersetze(
-                "Wähle eine Kategorie und bearbeite die Werte direkt in der Tabelle. "
+                "Doppelklick auf eine Zeile öffnet ihr Fenster mit allen Angaben. Name und Zahlen "
+                "kannst du auch direkt in der Tabelle ändern. "
                 "OK übernimmt alle Änderungen; Abbrechen verwirft sie."
             )
         )
@@ -162,7 +180,11 @@ class LastenDialog(QtWidgets.QDialog):
             self.tabelle.setColumnWidth(spalte, 95)
         self._lagerspalte_anpassen()
         self.tabelle.setColumnWidth(OFFSET, 95)
-        self.tabelle.setColumnWidth(DREHUNG, 95)
+        self.tabelle.setColumnWidth(DREHUNG, 130)
+        self.tabelle.setColumnWidth(BEWEGUNG, 195)
+        self.tabelle.setColumnWidth(SCHUTZ, 145)
+        self.tabelle.setColumnWidth(GRENZE, 150)
+        self.tabelle.cellDoubleClicked.connect(self._doppelklick)
         self.tabelle.horizontalHeader().setSectionResizeMode(
             AUSWAHL, QtWidgets.QHeaderView.ResizeMode.Stretch
         )
@@ -177,6 +199,15 @@ class LastenDialog(QtWidgets.QDialog):
         self.knopf_loeschen = QtWidgets.QPushButton(uebersetze("Zeile löschen"))
         self.knopf_loeschen.clicked.connect(self.loesche_ausgewaehlte)
         unten.addWidget(self.knopf_loeschen)
+        self.knopf_bearbeiten = QtWidgets.QPushButton(uebersetze("Bearbeiten ..."))
+        self.knopf_bearbeiten.setToolTip(
+            uebersetze(
+                "Übernimmt die Tabelle und öffnet das Fenster der gewählten Zeile, dasselbe wie "
+                "beim Anlegen. Danach geht die Tabelle wieder auf."
+            )
+        )
+        self.knopf_bearbeiten.clicked.connect(self._zeile_bearbeiten)
+        unten.addWidget(self.knopf_bearbeiten)
         self.knopf_details = QtWidgets.QPushButton(uebersetze("Fernkraft und Moment ..."))
         self.knopf_details.setToolTip(
             uebersetze(
@@ -231,7 +262,7 @@ class LastenDialog(QtWidgets.QDialog):
             self.tabelle.setRowHidden(
                 nummer, (art is not None and zeile.art != art) or suche not in text.casefold()
             )
-        uebersicht = {0, 1, AUSWAHL}
+        uebersicht = {0, 1, AUSWAHL}  # die drei Nur-Lesen-Spalten stehen unter „Kräfte“
         for zeile in self._zeilen:
             if zeile.ist_kraft:
                 uebersicht.update((2, 3, 4, 5))
@@ -247,11 +278,12 @@ class LastenDialog(QtWidgets.QDialog):
                     uebersicht.add(DREHUNG)
             elif zeile.art == "lager":
                 uebersicht.add(RICHTUNGEN)
+        lastspalten = {DRUCK, TORSION} & uebersicht  # nur, wenn eine Last sie benutzt
         spalten = {
             None: uebersicht,
-            "lager": {1, RICHTUNGEN, AUSWAHL},
-            "kraft": {1, 2, 3, 4, 5, DRUCK, TORSION, AUSWAHL},
-            "feder": {1, 3, 4, 5, AUSWAHL},
+            "lager": {1, RICHTUNGEN, SCHUTZ, AUSWAHL},
+            "kraft": {1, 2, 3, 4, 5, *lastspalten, BEWEGUNG, SCHUTZ, GRENZE, AUSWAHL},
+            "feder": {1, 3, 4, 5, SCHUTZ, AUSWAHL},
             "geschuetzt": {1, OFFSET, DREHUNG, AUSWAHL},
             "symmetrie": {1, AUSWAHL},
         }[art]
@@ -277,7 +309,10 @@ class LastenDialog(QtWidgets.QDialog):
         self.tabelle.horizontalHeaderItem(OFFSET).setText(
             uebersetze("Offset") + " [" + self._einheiten.laenge + "]"
         )
-        self.tabelle.horizontalHeaderItem(DREHUNG).setText(uebersetze("Drehung") + " [°]")
+        self.tabelle.horizontalHeaderItem(SCHUTZ).setToolTip(
+            uebersetze("Offset des geschützten Bereichs, der zu dieser Zeile angelegt wurde.")
+        )
+        self.tabelle.horizontalHeaderItem(DREHUNG).setText(uebersetze("Bereich drehen") + " [°]")
         self._auswahl_geaendert()
 
     def _fuelle_zeile(self, nummer: int, zeile: Zeile) -> None:
@@ -285,6 +320,15 @@ class LastenDialog(QtWidgets.QDialog):
         art.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, 0, art)
         self.tabelle.setItem(nummer, 1, QtWidgets.QTableWidgetItem(zeile.name))
+        bewegung = zeile.ist_kraft and zeile.masse_g is None
+        for spalte, text in (
+            (BEWEGUNG, uebersetze(bewegungstext(zeile.quelle)) if bewegung else "—"),
+            (SCHUTZ, self._schutztext(zeile)),
+            (GRENZE, self._grenztext(zeile.quelle) if zeile.ist_kraft else "—"),
+        ):
+            feld = QtWidgets.QTableWidgetItem(text)
+            feld.setFlags(_NUR_LESEN)
+            self.tabelle.setItem(nummer, spalte, feld)
 
         if zeile.ist_zone:
             # **Nur der Offset.** Die Geometrie aendert man durch neues
@@ -300,6 +344,7 @@ class LastenDialog(QtWidgets.QDialog):
                 feld.setToolTip(
                     uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
                 )
+                feld.valueChanged.connect(self._schutz_auffrischen)
                 self.tabelle.setCellWidget(nummer, OFFSET, feld)
             if zeile.drehung_grad is None:
                 self._leer(nummer, DREHUNG)
@@ -395,6 +440,69 @@ class LastenDialog(QtWidgets.QDialog):
         auswahl.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, AUSWAHL, auswahl)
 
+    def _schutztext(self, zeile: Zeile) -> str:
+        """Der Offset der geschützten Bereiche, die zu dieser Last oder diesem Lager gehören."""
+        if zeile.ist_zone or zeile.ist_symmetrie:
+            return "—"
+        zonen = [z for z in self._zeilen if z.ist_zone]
+        namen = set(zonen_zu(zeile.quelle.name, (z.quelle.name for z in zonen)))
+        e = self._einheiten.einheit("laenge")
+        eigene = [z for z in zonen if z.quelle.name in namen]
+        # Beim Zapfen ist die Zahl der Radius (`OFFSET_BEDEUTUNG`), keine Dicke.
+        texte = {
+            uebersetze("ja")
+            if z.offset_mm is None
+            else ("r = " if z.quelle.auswahl.art == "zylinder" else "")
+            + eh.formatiere(z.offset_mm, e, 0.01)
+            for z in eigene
+        }
+        return ", ".join(sorted(texte)) if texte else "—"
+
+    def _grenztext(self, kraft) -> str:
+        """Die eigenen Grenzen einer Last in Kurzform."""
+        teile = []
+        if kraft.verschiebung_mm is not None:
+            e = self._einheiten.einheit("laenge")
+            teile.append(eh.formatiere(kraft.verschiebung_mm, e, 0.001))
+        if kraft.verdrehung_grad is not None:
+            teile.append(f"{zahlen.kurz(kraft.verdrehung_grad)}°")
+        return ", ".join(teile) if teile else "—"
+
+    def _schutz_auffrischen(self, *_args) -> None:
+        """Nach einem neuen Offset steht er auch bei der Last und dem Lager, zu denen er gehört."""
+        self.gelesene_zeilen()
+        for nummer, zeile in enumerate(self._zeilen):
+            self.tabelle.item(nummer, SCHUTZ).setText(self._schutztext(zeile))
+
+    def _doppelklick(self, nummer: int, spalte: int) -> None:
+        if spalte == 1:
+            return  # der Name wird an Ort und Stelle geändert
+        self.tabelle.selectRow(nummer)
+        self._zeile_bearbeiten()
+
+    def _zu_bearbeiten(self) -> int | None:
+        """Die gewählte Zeile, wenn es genau eine ist und ein Fenster alle ihre Angaben zeigt."""
+        nummern = {
+            i.row() for i in self.tabelle.selectedIndexes() if not self.tabelle.isRowHidden(i.row())
+        }
+        if len(nummern) != 1 or not self._bearbeitbar:
+            return None
+        nummer = nummern.pop()
+        return None if unterart_von(self._zeilen[nummer]) is None else nummer
+
+    def _zeile_bearbeiten(self) -> None:
+        """Erst die Tabelle übernehmen, dann schließt sie; das Hauptfenster öffnet das andere."""
+        self.gelesene_zeilen()  # was gerade getippt wurde, entscheidet mit, welches Fenster passt
+        nummer = self._zu_bearbeiten()
+        if nummer is None:
+            self._auswahl_geaendert()
+            return
+        zeile = self._zeilen[nummer]
+        self.wunsch = (zeile.art, zeile.name)
+        self._annehmen()
+        if self.result() != QtWidgets.QDialog.DialogCode.Accepted:
+            self.wunsch = None
+
     def _lagerwahl(self, zeile: Zeile) -> Lagerwahl:
         """Die Lagerung in einer Zelle; bei „Eigene Richtungen“ wächst die Spalte mit den Haken."""
         wahl = Lagerwahl(kompakt=True)
@@ -444,6 +552,7 @@ class LastenDialog(QtWidgets.QDialog):
             }
         )
         self.knopf_loeschen.setEnabled(bool(nummern))
+        self.knopf_bearbeiten.setEnabled(self._zu_bearbeiten() is not None)
         self.knopf_details.setEnabled(
             len(nummern) == 1
             and 0 <= nummern[0] < len(self._zeilen)

@@ -116,6 +116,15 @@ from voxwerk.ui.bearbeiten import (
     zonenmass,
     zonenplatz,
 )
+from voxwerk.ui.bereiche import (
+    OHNE,
+    Bereichsplan,
+    achsname,
+    angepasst,
+    plane_bereiche,
+    verlaengerung_von,
+    zone_aus_fund,
+)
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
     massenbild,
@@ -136,8 +145,6 @@ from voxwerk.ui.klick import (
     auswahl_aus_klick,
     bettflaeche_aus_klick,
     flaeche_aus_fund,
-    wandung_aus_fund,
-    zone_aus_ebene,
 )
 from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.materialwerte import weicht_ab
@@ -4777,7 +4784,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             **(self._massenbezug(auswahlen) if unterart == "punktmasse" else {}),
         )
 
-        nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen)
+        plan = self._bereichsplan([s.fund for s in stellen], [s.ort for s in stellen])
+        rahmen = replace(rahmen, laengsachse=plan.laengsachse())
+        nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen) and not plan.gemeinsame
         fund = stellen[0].fund if len(stellen) == 1 or nur_ebenen else None
         dialog = MarkierDialog(
             art,
@@ -4793,7 +4802,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         vorher = list(self._neue)
 
         def setze() -> Gezeigt:
-            eintraege, gezeigt = self._eintraege(art, stellen, dialog)
+            eintraege, gezeigt = self._eintraege(art, stellen, dialog, plan)
             self._neue[:] = [*vorher, *eintraege]
             return gezeigt
 
@@ -4802,7 +4811,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         name = dialog.name()
         offset = dialog.offset_mm()
-        eintraege, gezeigt = self._eintraege(art, stellen, dialog)
+        eintraege, gezeigt = self._eintraege(art, stellen, dialog, plan)
         self._neue.extend(eintraege)
         self._aenderung()
         anzahl_zonen = len(gezeigt.zonen)
@@ -4839,7 +4848,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if anzahl_zonen:
             zusatz = (
                 f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
-                if len(stellen) == 1
+                if anzahl_zonen == 1
                 else f" -- dazu {anzahl_zonen} geschützte Zonen mit {self._laenge_text(offset)}"
             )
         self.statusBar().showMessage(
@@ -4884,7 +4893,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             bezug["normale"] = self._system.richtung_zurueck(np.asarray(normalen[0], dtype=float))
         return bezug
 
-    def _eintraege(self, art: str, stellen: list[Stelle], dialog) -> tuple[list[tuple], Gezeigt]:
+    def _eintraege(
+        self, art: str, stellen: list[Stelle], dialog, plan: Bereichsplan
+    ) -> tuple[list[tuple], Gezeigt]:
         """Was der Markierdialog gerade beschreibt, als Einträge für `_neue`.
 
         Vorschau und fertige Markierung laufen hier durch: Was man vor OK im Bild sieht, ist genau
@@ -4896,9 +4907,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         name = dialog.name() or "?"  # leer nur während des Tippens; OK verlangt einen Namen
         offset = dialog.offset_mm()
         zonen: list[tuple[int, object]] = []
-        for i, s in enumerate(stellen):
-            if offset > 0.0 and s.fund is not None:
-                zone = self._baue_zone(s.fund, offset, dialog.seite())
+        if offset > 0.0:
+            for i, zone in plan.zonen(offset, dialog.seite(), dialog.verlaengerung()):
                 grad = dialog.drehung_grad(i)
                 if grad is not None and lasten_modul.drehung_von(zone) is not None:
                     zone = lasten_modul.mit_drehung(zone, grad)
@@ -4909,7 +4919,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if art == "geschuetzt":
             # Hier **ist** die Zone die Markierung; eine Flaechenauswahl daneben waere ein Lager
             # ohne Last.
-            if len(zonen) < len(stellen):
+            if not zonen:
                 raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
             basis, trenner = name, "_"
         else:
@@ -4919,7 +4929,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 gezeigt.kraft = name
             basis, trenner = f"{name}_zone", ""
         for i, zone in zonen:
-            zname = basis if len(stellen) == 1 else f"{basis}{trenner}{i + 1}"
+            zname = basis if len(zonen) == 1 else f"{basis}{trenner}{i + 1}"
             eintraege.append(("geschuetzt", zname, zone, None))
             gezeigt.zonen.append((i, zname))
         return eintraege, gezeigt
@@ -4931,7 +4941,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Die Zahlen sind mit OK im Dialog geprüft (ungleich null, Feder nicht negativ).
         """
         unter = dialog.unterart()
-        fall = (dialog.lastfall(), dialog.gegenanteil(), dialog.grenzen())
+        fall = (dialog.lastfall(), dialog.gegenanteil(), dialog.zusatzfelder())
         if art == "kraft" and unter == "druck":
             return ("druck", name, auswahlen, dialog.druck_MPa(), *fall)
         if art == "kraft" and unter == "moment":
@@ -4944,7 +4954,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 name,
                 auswahlen,
                 (*dialog.punktmasse(), dialog.verbindet_starr()),
-                dialog.grenzen(),
+                dialog.zusatzfelder(),
             )
         if art == "lager" and unter == "feder":
             return ("feder", name, auswahlen, dialog.steifigkeit_N_mm())
@@ -4989,24 +4999,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_markierungen()
         self.ansicht.render()
 
-    def _baue_zone(self, fund, offset_mm: float, seite: str):
-        """Die geschützte Zone zu einer angeklickten Fläche: Wandung um eine Bohrung, sonst Quader.
-
-        Die eine Stelle, an der aus Fund, Offset und Seite eine Zone wird -- beim Anlegen
-        (`_lege_an`) und beim Bearbeiten (`_bearbeite`).
-
-        Raises:
-            ValueError: wenn unter dem Klick weder Bohrung noch ebene Fläche liegt.
-        """
-        if isinstance(fund, Zylinderfund | Kegelfund | Flaechenstueckfund):
-            return wandung_aus_fund(self._system, fund, wandstaerke_mm=offset_mm)
-        if isinstance(fund, Ebenenfund):
-            return zone_aus_ebene(self._system, fund, offset_mm=offset_mm, seite=seite)
-        raise ValueError(
-            "Unter dem Klick liegt weder eine Zylinder- oder Kegelfläche noch eine ebene "
-            "Fläche, aus der sich ein Bereich ableiten ließe. Klicke auf die Wandung einer "
-            "Bohrung, auf eine Senkung oder auf eine ebene Fläche."
-        )
+    def _bereichsplan(self, funde, orte) -> Bereichsplan:
+        """Welche der Stellen zusammen einen Bereich ergeben (`ui/bereiche.py`)."""
+        if len(funde) < 2 or any(o is None for o in orte):
+            return Bereichsplan(self._system, tuple(funde), ())
+        punkte, dreiecke = self._gedrehtes_netz()
+        wissen = self._flaechenwissen(punkte, dreiecke)
+        flaechen = []
+        for ort in orte:
+            zellen = wissen.flaeche_um(naechstes_dreieck(punkte, dreiecke, ort))
+            nummern, neu = np.unique(dreiecke[zellen], return_inverse=True)
+            flaechen.append((punkte[nummern], neu.reshape(-1, 3)))
+        return plane_bereiche(self._system, funde, flaechen)
 
     # ----------------------------------------------------------------- #
     # Klick auf Vorhandenes: bearbeiten (Nutzer, 16.11.2026)
@@ -5159,28 +5163,42 @@ class Hauptfenster(QtWidgets.QMainWindow):
         anzahl = 1 if wahl.art == "geschuetzt" else len(auswahlen_von(zeile.quelle))
         stellen = [geklickt] if geklickt is not None and anzahl == 1 else self._stellen_der(zeile)
         funde = [None if s is None else self._flaechenfund(s[0]) for s in stellen]
-        nur_ebenen = all(isinstance(f, Ebenenfund) for f in funde)
+        plan = self._bereichsplan(funde, [None if s is None else s[0] for s in stellen])
+        gemeinsame = [z.quelle.auswahl for z in eigene if z.quelle.auswahl.art == "vertiefung"]
+        laengsachse = (
+            achsname([a.werte["achse"] for a in gemeinsame]) if gemeinsame else plan.laengsachse()
+        )
+        nur_ebenen = all(isinstance(f, Ebenenfund) for f in funde) and not (
+            gemeinsame or plan.gemeinsame
+        )
         fund = funde[0] if anzahl == 1 or nur_ebenen else None
         # Welche Zone zu welcher Stelle gehört, steht in ihrer Nummer.
         platz = {id(z): 0 if zeile.ist_zone else zonenplatz(wahl.name, z.name) for z in eigene}
 
         # Ein Offset für alle Zonen lässt sich nur ändern, wenn er heute überall gleich ist und jede
         # Stelle am Bauteil gefunden ist. Sonst öffnet man die Zonen einzeln.
-        offset, seite = 0.0, "beidseitig"
+        offset, seite, weiter = 0.0, "beidseitig", OHNE
         aenderbar = all(f is not None for f in funde)
         if eigene:
             offset = lasten_modul.offset_von(eigene[0].quelle.auswahl) or 0.0
             masse = [
-                None
+                (lasten_modul.offset_von(z.quelle.auswahl), "beidseitig")
+                if z.quelle.auswahl.art == "vertiefung"
+                else None
                 if platz[id(z)] >= len(stellen) or stellen[platz[id(z)]] is None
                 else zonenmass(self._system, z.quelle.auswahl, *stellen[platz[id(z)]])
                 for z in eigene
             ]
             if masse[0] is not None:
                 offset, seite = masse[0]
-            aenderbar = aenderbar and all(
-                m is not None and math.isclose(m[0], offset, abs_tol=1e-6) and m[1] == seite
-                for m in masse
+            weiter = verlaengerung_von(eigene[0].quelle.auswahl)
+            # Ein gemeinsamer Bereich trägt seine Form selbst; die Flächen braucht er nicht mehr.
+            aenderbar = (aenderbar or len(gemeinsame) == len(eigene)) and all(
+                m is not None
+                and math.isclose(m[0], offset, abs_tol=1e-6)
+                and m[1] == seite
+                and verlaengerung_von(z.quelle.auswahl) == weiter
+                for m, z in zip(masse, eigene, strict=True)
             )
         betrag = richtung = None
         werte: tuple[float, ...] = ()
@@ -5203,13 +5221,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             offset_mm=offset,
             seite=seite,
             offset_aenderbar=aenderbar,
+            verlaengerung=weiter,
             kraftwinkel=self._kraftwinkel.get(zeile.name),
             werte=werte,
             richtungen=zeile.richtungen,
             gegenanteil=zeile.gegenanteil,
             verbindet_starr=zeile.verbindet_starr,
-            grenzen=(
-                {n: getattr(zeile.quelle, n) for n in FELDER_BEWEGUNGSGRENZE}
+            zusatz=(
+                {n: getattr(zeile.quelle, n) for n in (*FELDER_BEWEGUNGSGRENZE, "drehbereich")}
                 if zeile.ist_kraft
                 else {}
             ),
@@ -5231,6 +5250,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ),
             nur_bohrungen=zeile.ist_bohrungslager,
             gleitachse=gleitachse(auswahlen_von(zeile.quelle)),
+            laengsachse=laengsachse,
             druckkraft_N_je_MPa=druckkraft,
             **(self._massenbezug(auswahlen_von(zeile.quelle)) if unterart == "punktmasse" else {}),
         )
@@ -5250,7 +5270,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         def setze() -> Gezeigt:
             self.konfiguration, gezeigt = self._bearbeitet(
-                alt, zeilen, zeile, wahl, eigene, platz, funde, vor, dialog
+                alt, zeilen, zeile, wahl, eigene, platz, plan, vor, dialog
             )
             return gezeigt
 
@@ -5259,7 +5279,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         try:
             ergebnis, _gezeigt = self._bearbeitet(
-                alt, zeilen, zeile, wahl, eigene, platz, funde, vor, dialog
+                alt, zeilen, zeile, wahl, eigene, platz, plan, vor, dialog
             )
         except ValueError as fehler:
             self._markieren_abgebrochen()
@@ -5275,7 +5295,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._protokolliere(f"Bearbeitet: {wahl.art} '{name}'.")
 
-    def _bearbeitet(self, alt, zeilen, zeile, wahl, eigene, platz, funde, vor, dialog):
+    def _bearbeitet(self, alt, zeilen, zeile, wahl, eigene, platz, plan, vor, dialog):
         """Die Konfiguration nach dem Bearbeiten, so wie der Dialog gerade steht.
 
         Vorschau und Übernahme laufen hier durch. Die Zeilen selbst bleiben, wie sie sind.
@@ -5294,7 +5314,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             werte["lastfall"] = dialog.lastfall()
             werte["gegenanteil"] = dialog.gegenanteil()
         if zeile.ist_kraft:
-            werte["quelle"] = replace(zeile.quelle, **dialog.grenzen())
+            werte["quelle"] = replace(zeile.quelle, **dialog.zusatzfelder())
         if unterart == "kraft":
             werte["kraft_N"] = dialog.betrag_N() * np.asarray(dialog.richtung(), float)
             if vor.werte:  # die Kraft trägt zusätzlich ein Moment
@@ -5318,14 +5338,25 @@ class Hauptfenster(QtWidgets.QMainWindow):
         offset, seite = vor.offset_mm, vor.seite
         if vor.offset_aenderbar:
             neuer_offset, neue_seite = dialog.offset_mm(), dialog.seite()
-            geaendert = not math.isclose(neuer_offset, offset, abs_tol=1e-9) or (
-                all(isinstance(f, Ebenenfund) for f in funde) and neue_seite != seite
+            weiter = dialog.verlaengerung()
+            geaendert = (
+                not math.isclose(neuer_offset, offset, abs_tol=1e-9)
+                or (
+                    all(isinstance(f, Ebenenfund) for f in plan.funde)
+                    and not plan.gemeinsame
+                    and neue_seite != seite
+                )
+                or weiter != vor.verlaengerung
             )
 
             def baue(alte_zone, i: int):
                 """Die Zone an Stelle `i` neu; eine gedrehte behält ihre Drehung."""
-                auswahl = self._baue_zone(funde[i], neuer_offset, neue_seite)
-                grad = None if alte_zone is None else alte_zone.drehung_grad
+                if alte_zone.quelle.auswahl.art == "vertiefung":
+                    return angepasst(alte_zone.quelle.auswahl, neuer_offset, weiter)
+                auswahl = zone_aus_fund(
+                    self._system, plan.funde[i], neuer_offset, neue_seite, weiter
+                )
+                grad = alte_zone.drehung_grad
                 if grad is None or lasten_modul.drehung_von(auswahl) is None:
                     return auswahl
                 return lasten_modul.mit_drehung(auswahl, grad)
@@ -5340,14 +5371,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         drehung_grad=lasten_modul.drehung_von(auswahl),
                     )
             elif not eigene and neuer_offset > 0.0:
-                for i in range(len(funde)):
-                    zname = f"{name}_zone" if len(funde) == 1 else f"{name}_zone{i + 1}"
+                neue = plan.zonen(neuer_offset, neue_seite, weiter)
+                for i, auswahl in neue:
+                    zname = f"{name}_zone" if len(neue) == 1 else f"{name}_zone{i + 1}"
                     zusatz.append(
                         lasten_modul.Zeile(
                             art="geschuetzt",
                             name=zname,
                             beschreibung="",
-                            quelle=GeschuetztAngabe(zname, baue(None, i)),
+                            quelle=GeschuetztAngabe(zname, auswahl),
                         )
                     )
             elif eigene and neuer_offset <= 0.0:
@@ -5486,7 +5518,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _lasten_bearbeiten(self) -> None:
-        """Die Liste aller Lager und Kräfte öffnen.
+        """Die Liste aller Lager und Kräfte; aus einer Zeile heraus auch deren Fenster.
+
+        Nach dem Fenster geht die Liste wieder auf. Ohne Bauteil im Bild gibt es nur die Liste.
+        """
+        while (wunsch := self._lastenliste()) is not None and self._system is not None:
+            self._bearbeite_aus_liste(*wunsch)
+
+    def _lastenliste(self) -> tuple[str, str] | None:
+        """Die Liste einmal öffnen; zurück kommt die Zeile, die bearbeitet werden soll.
 
         **Vorgemerktes kommt zuerst in die Konfiguration.** Sonst zeigte
         die Liste nicht, was gerade angeklickt wurde, und ein Löschen
@@ -5494,12 +5534,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         dadurch nichts -- die Datei entsteht erst beim Generieren.
         """
         if self.konfiguration is None:
-            return
+            return None
         self._vorgemerktes_uebernehmen()
 
-        dialog = LastenDialog(self.konfiguration, self, self._einheiten)
+        dialog = LastenDialog(
+            self.konfiguration, self, self._einheiten, bearbeitbar=self._system is not None
+        )
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-            return
+            return None
         vorher = (len(self.konfiguration.lager), len(self.konfiguration.kraefte))
         self.konfiguration = dialog.konfiguration
         nachher = (len(self.konfiguration.lager), len(self.konfiguration.kraefte))
@@ -5515,6 +5557,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             8000,
         )
         self._protokolliere(f"Lager und Kräfte geändert: {nachher[0]} Lager, {nachher[1]} Kräfte.")
+        return dialog.wunsch
 
     def _flaechenfund(self, ort):
         """Was unter dem Klick liegt: Zylinder, Kegel (Senkung), Ebene -- oder nichts.
@@ -6005,7 +6048,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             elif art == "geschuetzt":
                 geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
-                _, name, angabe, last, lastfall, gegenanteil, grenzen = eintrag
+                _, name, angabe, last, lastfall, gegenanteil, zusatz = eintrag
                 # **Die Richtung kommt aus dem Dialog.** Vorher wurde sie
                 # aus der Flaechennormalen gebildet -- eine Zylinderauswahl
                 # hat keine, und der Ablauf stuerzte mit `KeyError:
@@ -6024,7 +6067,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         moment_Nmm=np.zeros(3),
                         gegenanteil=gegenanteil,
                         weitere_auswahlen=tuple(auswahlen[1:]),
-                        **grenzen,
+                        **zusatz,
                     )
                 )
         return (

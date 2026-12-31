@@ -7,6 +7,8 @@ Code, Messung, Durchsicht. Reihenfolge ist mein Vorschlag. Neue Prüfungen nur m
 |---|---|---|---|---|
 | 1 | So leicht wie möglich | Schnellanalyse, Empfehlung nach dem Lauf, Weiterrechnen ab einem Ergebnis | Suche der kleinsten Masse | gebaut, Handtest bestanden (30.12.2026) |
 | 2 | Verformungsgrenze je Kraft und Richtung | eine Grenze für alle belasteten Flächen | Verschieben und Verdrehen je Kraft | gebaut, Handtest bestanden (30.12.2026) |
+| 2b | Verstellbare Kraft (Wunsch des Nutzers, 30.12.2026) | mehrere Lastfälle von Hand, beide Richtungen | Winkelbereich je Kraft | gebaut, Handtest offen |
+| 2c | Schutz um Senkungen, Bohrung verlängern, Kraftpfeile sichtbar (Wunsch des Nutzers, 30.12.2026) | ein Bereich je Fläche | ein gemeinsamer Bereich, Verlängerung | gebaut, Handtest offen |
 | 3 | Varianten nacheinander | mehrere Läufe je Projekt | Liste von Reduktionen oder Werkstoffen in einem Auftrag, Vergleichstabelle | offen |
 | 4 | 3MF für den Slicer | STL, „Öffnen in“ | 3MF mit Drucklage; Einstellungen je Slicer prüfen | offen |
 | 5 | Eigenfrequenz in der Optimierung | Prüfung am fertigen Teil | Bedingung mit Ableitung | offen |
@@ -81,8 +83,8 @@ neben Tests, die Dauern sind deshalb eher zu hoch.
 
 ## Punkt 2: Verschieben und Verdrehen je Kraft (gebaut 30.12.2026)
 
-**Bedienung.** Im Fenster einer Kraft oder Punktmasse gibt es zwei Haken: „Höchstens verschieben“ (mm) mit den Knöpfen „In alle Richtungen“ (Vorgabe),
-„In Kraftrichtung“, X, Y, Z, und „Höchstens verdrehen“ (Grad). Ohne Haken ändert sich nichts. „Verformung begrenzen“ gilt weiter für alle Kräfte
+**Bedienung.** Im Fenster einer Kraft oder Punktmasse gibt es im Bereich „Erlaubte Verformung“ zwei Haken: „Verschiebung höchstens“ (mm) mit den Knöpfen „In alle Richtungen“ (Vorgabe),
+„In Kraftrichtung“, X, Y, Z, und „Verdrehung höchstens“ (Grad). Ohne Haken ändert sich nichts. „Verformung begrenzen“ gilt weiter für alle Kräfte
 ohne eigene Grenze. Der Bericht nennt je Kraft Grenze, Wert und ob sie eingehalten ist. Weggelassen (Nutzer): Grenzen an Lagern und an Flächen ohne Kraft.
 
 **Wirkung in der Optimierung** (Testmodell mit zwei Lastfällen, gleiche Masse, Voxelmodell):

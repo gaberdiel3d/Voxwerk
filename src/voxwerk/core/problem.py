@@ -321,6 +321,11 @@ class Lastfall:
     rho = 1."""
     gegen_zu: int | None = None
     """Bei einem Gegenlastfall (Last in beide Richtungen) die Nummer des ursprünglichen."""
+    stellung_zu: int | None = None
+    """Bei einer Stellung einer Kraft mit Drehbereich die Nummer des angelegten Lastfalls; bei der
+    ersten ist es die eigene."""
+    bezeichnung: str = ""
+    """Der Name in Meldungen, wenn die Nummer allein nichts sagt (`1 (30°)`)."""
 
     def __post_init__(self) -> None:
         if not isinstance(self.nummer, int | np.integer) or self.nummer < 1:

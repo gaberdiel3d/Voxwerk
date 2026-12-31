@@ -177,6 +177,7 @@ def zonenmass(system, zone, ort, normale) -> tuple[float, str] | None:
 
     * Hohlzylinder (Wandung um eine Bohrung): Offset = außen minus innen, rundherum.
     * Hohlkegel (Schale um eine Senkung): Offset = außen minus innen, an jedem der beiden Kreise.
+    * Vertiefung (gemeinsamer Bereich): Der Offset steht darin, rundherum.
     * Flächenschale (unter einer gewölbten Fläche): Offset = Dicke, immer ins Bauteil.
     * Quader aus einer Ebene: symmetrisch ist er 2 x Offset dick und seine Mitte liegt auf der
       Fläche; einseitig ist er Offset dick und seine Mitte liegt eine halbe Dicke daneben -- auf der
@@ -196,6 +197,8 @@ def zonenmass(system, zone, ort, normale) -> tuple[float, str] | None:
         return float(w["aussen_radius_anfang_mm"]) - float(w["innen_radius_anfang_mm"]), SEITEN[0]
     if zone.art == "flaechenschale":
         return float(w["dicke_mm"]), SEITEN[1]  # die Schale liegt immer im Material
+    if zone.art == "vertiefung":
+        return float(w["offset_mm"]), SEITEN[0]
     if zone.art == "quader" and "kanten_mm" in w:
         dicke = float(np.asarray(w["kanten_mm"], dtype=float)[2])
         mitte = system.punkt_hin(np.asarray(w["mittelpunkt_mm"], dtype=float))

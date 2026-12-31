@@ -60,7 +60,7 @@ class Grenzfelder(QtCore.QObject):
         self._maske = maske
         weg, winkel = vor.get("verschiebung_mm"), vor.get("verdrehung_grad")
 
-        self._weg_an = QtWidgets.QCheckBox(uebersetze("Höchstens verschieben"))
+        self._weg_an = QtWidgets.QCheckBox(uebersetze("Verschiebung höchstens"))
         self._weg_an.setToolTip(uebersetze(TIPP_VERSCHIEBEN))
         self._weg = EinheitenFeld("laenge", einheiten.einheit("laenge"), 0.001, 0.001, 1000.0)
         self._weg.setze_intern(VERSCHIEBUNG_STANDARD_MM if weg is None else weg)
@@ -89,7 +89,7 @@ class Grenzfelder(QtCore.QObject):
         reihe.addStretch(1)
         maske.addRow("", self._reihe)
 
-        self._winkel_an = QtWidgets.QCheckBox(uebersetze("Höchstens verdrehen"))
+        self._winkel_an = QtWidgets.QCheckBox(uebersetze("Verdrehung höchstens"))
         self._winkel_an.setToolTip(uebersetze(TIPP_VERDREHEN))
         self._winkel = QtWidgets.QDoubleSpinBox()
         self._winkel.setRange(0.01, 45.0)
@@ -114,6 +114,15 @@ class Grenzfelder(QtCore.QObject):
         self._winkel.setEnabled(self._winkel_an.isChecked())
         self._maske.setRowVisible(self._reihe, self._weg_an.isChecked())
         self.umgestellt.emit()
+
+    def zusammenfassung(self) -> str:
+        """Was gilt, in Kurzform für den zugeklappten Bereich."""
+        teile = []
+        if self._weg_an.isChecked():
+            teile.append(self._weg.text())
+        if self._winkel_an.isChecked():
+            teile.append(self._winkel.text())
+        return ", ".join(teile) if teile else "keine Grenze"
 
     def werte(self) -> dict[str, Any]:
         """Die drei Felder für `KraftAngabe`; ohne Haken `None`."""

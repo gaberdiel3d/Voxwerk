@@ -36,9 +36,10 @@ machen, ohne beim Hinsehen aufzufallen. Deshalb wird jedes Mal nachgerechnet.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
+from scipy.linalg import qr
 
 Vektor3 = Sequence[float] | np.ndarray
 """Ein Dreiervektor -- als Tupel, Liste oder NumPy-Feld.
@@ -623,6 +624,84 @@ def vielfache_lasten(kraefte: Sequence[np.ndarray]) -> list[tuple[int, float] | 
                 break
         aus.append(treffer)
     return aus
+
+
+KOMBINATION_TOLERANZ = 1e-11
+"""Dasselbe für eine Summe mehrerer Lasten; die Drehung der Knotenkräfte rundet stärker als ein
+einzelnes Produkt."""
+
+KOMBINATION_FAKTOR = 4.0
+"""Größter Anteil in einer Summe. Größere verstärkten den Lösungsfehler der einzelnen Lasten."""
+
+Lastsumme = tuple[tuple[int, float], ...]
+"""Eine Last als Summe anderer: je Glied deren Nummer und ihr Faktor."""
+
+
+def lastsummen(kraefte: Sequence[np.ndarray]) -> list[Lastsumme | None]:
+    """Welche Lastvektoren sich aus anderen zusammensetzen; None: selbst lösen.
+
+    Eine Kraft, die sich um eine Achse dreht, ist `F_fest + cos(w) F_a + sin(w) F_b`: Gleich wie
+    viele Stellungen es gibt, genügen drei Lösungen. Gelöst werden die verschiedensten (QR mit
+    Pivotsuche), auch wenn sie hinter den zusammengesetzten stehen. Vielfache
+    (`vielfache_lasten`) sind Summen aus einem Glied und bleiben, wie sie waren.
+    """
+    vielfache = vielfache_lasten(kraefte)
+    offen = [i for i, v in enumerate(vielfache) if v is None]
+    summen: dict[int, Lastsumme] = {}
+    if len(offen) >= 3:
+        belegt = np.flatnonzero(np.any([kraefte[i] != 0.0 for i in offen], axis=0))
+        matrix = np.column_stack([kraefte[i][belegt] for i in offen])
+        skala = np.linalg.norm(matrix, axis=0)
+        if np.all(skala > 0.0):
+            klein = np.linalg.qr(matrix / skala, mode="r")
+            diagonale, reihenfolge = qr(klein, mode="r", pivoting=True)
+            groessen = np.abs(np.diag(diagonale))
+            rang = int(np.count_nonzero(groessen > KOMBINATION_TOLERANZ * groessen[0]))
+            eigene = np.sort(reihenfolge[:rang])
+            for k in reihenfolge[rang:]:
+                anteile = np.linalg.lstsq(klein[:, eigene], klein[:, k], rcond=None)[0]
+                # Unbeteiligte Lasten kommen nur als Rundungsrest vor.
+                anteile[np.abs(anteile) <= KOMBINATION_TOLERANZ] = 0.0
+                anteile = anteile * skala[k] / skala[eigene]
+                rest = np.max(np.abs(matrix[:, k] - matrix[:, eigene] @ anteile))
+                if (
+                    rest <= KOMBINATION_TOLERANZ * np.max(np.abs(matrix[:, k]))
+                    and np.max(np.abs(anteile)) <= KOMBINATION_FAKTOR
+                ):
+                    summen[offen[k]] = tuple(
+                        (offen[i], float(a))
+                        for i, a in zip(eigene, anteile, strict=True)
+                        if a != 0.0
+                    )
+    aus: list[Lastsumme | None] = []
+    for i, v in enumerate(vielfache):
+        if v is None:
+            aus.append(summen.get(i))
+        elif v[0] in summen:
+            aus.append(tuple((q, v[1] * a) for q, a in summen[v[0]]))
+        else:
+            aus.append((v,))
+    return aus
+
+
+def loese_mit_summen(
+    kraefte: Sequence[np.ndarray], loese: Callable[[int, np.ndarray], np.ndarray]
+) -> list[np.ndarray]:
+    """Die Lösung zu jeder Last; `loese(Nummer, Last)` nur für die, die eine eigene brauchen."""
+    summen = lastsummen(kraefte)
+    fertig = {i: loese(i, kraefte[i]) for i, s in enumerate(summen) if s is None}
+    return [
+        fertig[i] if s is None else summe_der_loesungen(s, fertig) for i, s in enumerate(summen)
+    ]
+
+
+def summe_der_loesungen(summe: Lastsumme, loesungen: Mapping[int, np.ndarray]) -> np.ndarray:
+    """Die Lösung zu einer Lastsumme (lineares Modell)."""
+    (i, faktor), *weitere = summe
+    ergebnis = faktor * loesungen[i]
+    for i, faktor in weitere:
+        ergebnis = ergebnis + faktor * loesungen[i]
+    return ergebnis
 
 
 def in_kraftvektor(

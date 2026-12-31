@@ -290,7 +290,7 @@ class TestGegenrichtung:
     def test_ohne_haken_bleibt_es_bei_einer_richtung(self, fenster, monkeypatch):  # noqa: F811
         def tun(dialog, _bild):
             assert not dialog._gegen.isChecked()
-            assert not dialog._maske.isRowVisible(dialog._gegenzeile)
+            assert not dialog._bewegung.innen.isRowVisible(dialog._gegenzeile)
 
         fenster._markiermodus_kraft()
         _klicke(fenster, monkeypatch, OBEN, tun)
@@ -302,7 +302,7 @@ class TestGegenrichtung:
             einfach = fenster.ansicht.actors["kraftpfeil_0_0"].mapper.dataset.n_points
             dialog._gegen.setChecked(True)
             assert fenster.ansicht.actors["kraftpfeil_0_0"].mapper.dataset.n_points > einfach
-            assert dialog._maske.isRowVisible(dialog._gegenzeile)
+            assert dialog._bewegung.innen.isRowVisible(dialog._gegenzeile)
             dialog._betrag.setValue(120.0)
             assert dialog._gegenwert.intern() == pytest.approx(120.0)
             dialog._gegenwert.setValue(40.0)
@@ -334,7 +334,7 @@ class TestGegenrichtung:
             dialog._gegen.setChecked(True)
             dialog._gegenprozent.setValue(0.0)
             assert "Gegenrichtung" in dialog._fehlende_zahl()
-            dialog._gegen.setChecked(False)
+            dialog._fest.setChecked(True)
             assert dialog._fehlende_zahl() is None
 
         fenster._markiermodus_kraft()

@@ -11,6 +11,15 @@ seiner Vorlage und setzt die Werte in die englische ein. Erzeugt und geprüft wi
 from __future__ import annotations
 
 VORLAGEN: dict[str, str] = {
+    ("'{0}' darf nicht negativ sein, angegeben ist {1}."): (
+        "'{0}' must not be negative, but {1} is given."
+    ),
+    ("Der Bereich '{0}' ist zu dünn für die Einrückung von {1} mm (Offset {2} mm)."): (
+        "The region '{0}' is too thin for the inset of {1} mm (offset {2} mm)."
+    ),
+    ("gemeinsamer Bereich, Offset {0} mm, {1} Abschnitte"): (
+        "combined region, offset {0} mm, {1} sections"
+    ),
     "Das Format '{0}' gibt es nicht.": "The format '{0}' does not exist.",
     "'{0}' ist für {1} schon eingetragen.": "'{0}' is already listed for {1}.",
     "Das Programm '{0}' gibt es nicht mehr.": "The program '{0}' no longer exists.",
@@ -708,12 +717,12 @@ VORLAGEN: dict[str, str] = {
     (
         "Der geschützte Bereich '{0}' verwendet die Auswahlart '{1}'. Das ist "
         "eine Flächenauswahl; geschützte Bereiche brauchen ein Volumen "
-        "(hohlzylinder, hohlkegel, flaechenschale oder quader), weil sie "
+        "(hohlzylinder, hohlkegel, flaechenschale, vertiefung oder quader), weil sie "
         "Elemente festlegen."
     ): (
         "The protected region '{0}' uses the selection type '{1}'. That is a "
         "face selection; protected regions need a volume (hohlzylinder, "
-        "hohlkegel, flaechenschale or quader), because they fix elements."
+        "hohlkegel, flaechenschale, vertiefung or quader), because they fix elements."
     ),
     (
         "Keine Lagerung sperrt die Druckrichtung {0}. Das Bauteil könnte in "
@@ -2887,6 +2896,12 @@ VORLAGEN: dict[str, str] = {
         "The verification on the finished mesh is {0} above the voxel model in "
         "utilisation ({1} against {2}). {3}"
     ),
+    "Dazu {0} Überhänge, die schon das Originalteil hat (Hinweis, kein Mangel).": (
+        "In addition {0} overhangs that the original part already has (note, not a defect)."
+    ),
+    (
+        "Überhänge, die das Bauteil in dieser Lage vorgibt; Hinweis, kein Mangel. Höhen in mm: {0}"
+    ): "overhangs given by the part in this orientation; note, not a defect. Heights in mm: {0}",
     "Die Netzprüfung beanstandet {0} Stelle(n) -- Einzelheiten im Bericht.": (
         "The mesh check reports {0} spot(s) -- details in the report."
     ),
@@ -3260,10 +3275,10 @@ VORLAGEN: dict[str, str] = {
     ),
     (
         "Der Bereich '{0}' hat die Auswahlart '{1}'. Ein exakter CAD-Körper "
-        "entsteht nur aus einem Hohlzylinder, einem Hohlkegel oder einem Quader."
+        "entsteht nur aus einem Hohlzylinder, einem Hohlkegel, einer Vertiefung oder einem Quader."
     ): (
         "The region '{0}' has the selection type '{1}'. An exact CAD body is "
-        "only made from a hollow cylinder, a hollow cone or a box."
+        "only made from a hollow cylinder, a hollow cone, a recess or a box."
     ),
     "das Volumen {0} mm^3 liegt unter {1} des erwarteten {2} mm^3": (
         "the volume {0} mm^3 is below {1} of the expected {2} mm^3"
@@ -4723,6 +4738,24 @@ VORLAGEN: dict[str, str] = {
         "together {2} mm^3 of {3} mm^3 ({4} %). They were not attached to the "
         "part anywhere and carried nothing; usually a very thin rib tore during smoothing."
     ),
+    # Riss beim Glätten (31.12.2026)
+    (
+        "Beim Glätten wäre eine dünne Verbindung gerissen. Das Bauteil wurde deshalb "
+        "schwächer geglättet (Breite {0} Voxelkanten)."
+    ): (
+        "Smoothing would have torn a thin connection. The part was therefore smoothed "
+        "less (width {0} voxel edges)."
+    ),
+    (
+        "{0} dünne Verbindung(en) des Entwurfs sind beim Glätten gerissen und fehlen im "
+        "Netz. Der Nachweis rechnet ohne sie. Eine kleinere Glättung oder eine kleinere "
+        "Voxelkante hilft."
+    ): (
+        "{0} thin connection(s) of the design tore during smoothing and are missing from "
+        "the mesh. The verification calculates without them. Less smoothing or a smaller "
+        "voxel edge helps."
+    ),
+    "über {0} Voxelkanten": "above {0} voxel edges",
     # Feldglättung (28.11.2026)
     (
         "Die Glättung des Dichtefelds muss eine Breite von null oder mehr "
@@ -5094,6 +5127,7 @@ VORLAGEN: dict[str, str] = {
     "Die nächste Runde ließ sich nicht rechnen: {0}": "The next round could not be calculated: {0}",
     "{0} % Gewichtsreduktion: hält.": "{0} % weight reduction: holds.",
     "{0} % Gewichtsreduktion: hält nicht.": "{0} % weight reduction: does not hold.",
+    "{0} % Gewichtsreduktion: nicht geprüft.": "{0} % weight reduction: not checked.",
     "Ausgenutzt: Festigkeit {0} %, Verformung {1} %.": "Used: strength {0} %, deformation {1} %.",
     "Ausgenutzt: Festigkeit {0} %, Verformung {1} %, Knicken {2} %.": (
         "Used: strength {0} %, deformation {1} %, buckling {2} %."
@@ -5169,4 +5203,66 @@ VORLAGEN: dict[str, str] = {
     "  Lastfall {0}: '{1}' verschiebt sich um {2} mm, erlaubt sind {3} mm.": (
         "  Load case {0}: '{1}' moves by {2} mm; {3} mm are allowed."
     ),
+    (
+        "Die Kräfte '{0}' und '{1}' im Lastfall {2} haben verschiedene Drehbereiche. "
+        "Kräfte im selben Lastfall drehen sich gemeinsam: Gib beiden dieselben Winkel oder "
+        "einer einen eigenen Lastfall."
+    ): (
+        "The forces '{0}' and '{1}' in load case {2} have different rotation ranges. "
+        "Forces in the same load case rotate together: give both the same angles, or give "
+        "one its own load case."
+    ),
+    (
+        "Im Lastfall {0} wirkt die Kraft '{1}' in einem Winkelbereich und eine andere Last "
+        "in beide Richtungen. Beides zusammen geht nicht: Lass eine davon nur in eine "
+        "Richtung wirken oder gib ihr einen eigenen Lastfall."
+    ): (
+        "In load case {0}, the force '{1}' acts over an angle and another load acts in both "
+        "directions. The two cannot be combined: let one of them act in one direction only, or "
+        "give it its own load case."
+    ),
+    (
+        "Der Angriffspunkt der Kraft '{0}' lässt sich nicht mitdrehen, weil die Auswahl "
+        "keine Mitte hat. Lege die Kraft auf eine Bohrung oder eine ebene Fläche."
+    ): (
+        "The point of application of the force '{0}' cannot rotate with it because the "
+        "selection has no center. Place the force on a hole or a flat face."
+    ),
+    (
+        "Der Drehbereich darf höchstens eine ganze Umdrehung (360 Grad) umfassen, "
+        "angegeben sind {0} Grad."
+    ): ("The rotation range may cover at most one full turn (360 degrees); given are {0} degrees."),
+    (
+        "Der Drehbereich muss von einem kleineren zu einem größeren Winkel gehen, "
+        "angegeben ist {0} bis {1} Grad."
+    ): (
+        "The rotation range must go from a smaller to a larger angle; given is {0} to {1} degrees."
+    ),
+    "Die Drehachse muss eine von {0} sein, angegeben ist {1}.": (
+        "The rotation axis must be one of {0}; given is {1}."
+    ),
+    (
+        "Die Kraft '{0}' liegt genau auf ihrer Drehachse; eine Drehung ändert nichts an "
+        "ihr. Wähle eine andere Drehachse oder eine andere Kraftrichtung."
+    ): (
+        "The force '{0}' lies exactly on its rotation axis; a rotation does not change it. "
+        "Choose another rotation axis or another force direction."
+    ),
+    (
+        "Die Kraft '{0}' soll sich um die Achse ihrer Auswahl drehen, die Auswahl hat aber "
+        "keine. Wähle X, Y oder Z als Drehachse."
+    ): (
+        "The force '{0}' is to rotate about the axis of its selection, but the selection "
+        "has none. Choose X, Y or Z as the rotation axis."
+    ),
+    (
+        "Die Last '{0}' hat einen Drehbereich, aber keine Kraft. Drehen lässt sich nur "
+        "eine Kraft, kein Druck und kein reines Moment."
+    ): (
+        "The load '{0}' has a rotation range but no force. Only a force can rotate, not a "
+        "pressure and not a pure moment."
+    ),
+    "dreht sich von {0}° bis {1}°": "rotates from {0}° to {1}°",
+    "beide Richtungen, zurück {0} %": "both directions, back {0} %",
+    "Winkel {0}° bis {1}°": "angle {0}° to {1}°",
 }

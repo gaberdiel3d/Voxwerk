@@ -81,9 +81,10 @@ def test_gezaehlt_werden_lastfaelle_nicht_pfeile() -> None:
 
     aufgabe = SimpleNamespace(
         lastfaelle=(
-            SimpleNamespace(nummer=1, gegen_zu=None),
-            SimpleNamespace(nummer=2, gegen_zu=1),
-            SimpleNamespace(nummer=3, gegen_zu=None),
+            SimpleNamespace(nummer=1, gegen_zu=None, stellung_zu=None),
+            SimpleNamespace(nummer=2, gegen_zu=1, stellung_zu=None),
+            SimpleNamespace(nummer=3, gegen_zu=None, stellung_zu=None),
+            SimpleNamespace(nummer=4, gegen_zu=None, stellung_zu=3),
         )
     )
     assert anzahl_lastfaelle(aufgabe) == 2

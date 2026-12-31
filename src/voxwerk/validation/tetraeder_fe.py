@@ -36,7 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     # hier oben haette das zunichtegemacht.
     from skfem import Basis, FacetBasis
 
-from voxwerk.fem.lasten import Vektor3, vielfache_lasten
+from voxwerk.fem.lasten import Vektor3, lastsummen, summe_der_loesungen
 from voxwerk.fem.loeser import STANDARD_TOLERANZ
 
 # Voigt-Reihenfolge des Projekts. Die Eintraege 3 bis 5 sind Schubanteile und
@@ -1120,10 +1120,10 @@ def loese_tetraeder_mehrere(
             f"Es braucht je Lastfall einen Startvektor oder None: {len(fs)} Lastfälle, "
             f"{len(starts)} Startvektoren."
         )
-    vielfache = vielfache_lasten(fs)
-    if any(v is not None for v in vielfache):
-        # Der Gegenlastfall einer Last in beide Richtungen: dieselbe Lösung mal Faktor.
-        eigene = [i for i, v in enumerate(vielfache) if v is None]
+    summen = lastsummen(fs)
+    if any(s is not None for s in summen):
+        # Gegenlastfall und Stellungen einer Last: Ihre Lösung folgt aus anderen.
+        eigene = [i for i, s in enumerate(summen) if s is None]
         geloest = loese_tetraeder_mehrere(
             basis,
             c_matrix,
@@ -1138,15 +1138,21 @@ def loese_tetraeder_mehrere(
             vorrat=vorrat,
         )
         je_fall = dict(zip(eigene, geloest, strict=True))
-        for i, v in enumerate(vielfache):
-            if v is None:
+        wege = {i: e.verschiebung for i, e in je_fall.items()}
+        reaktionen = {i: e.reaktion for i, e in je_fall.items()}
+        for i, summe in enumerate(summen):
+            if summe is None:
                 continue
-            quelle, faktor = je_fall[v[0]], v[1]
+            quelle = je_fall[summe[0][0]]
+            u = summe_der_loesungen(summe, wege)
+            reaktion = None
+            if quelle.reaktion is not None:
+                reaktion = summe_der_loesungen(summe, reaktionen)
             je_fall[i] = replace(
                 quelle,
-                verschiebung=faktor * quelle.verschiebung,
-                nachgiebigkeit=faktor**2 * quelle.nachgiebigkeit,
-                reaktion=None if quelle.reaktion is None else faktor * quelle.reaktion,
+                verschiebung=u,
+                nachgiebigkeit=float(np.ravel(fs[i]) @ np.ravel(u)),
+                reaktion=reaktion,
             )
         return [je_fall[i] for i in range(len(fs))]
     if toleranz is None:

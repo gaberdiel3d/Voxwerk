@@ -59,17 +59,25 @@ class Klappbereich(QtWidgets.QWidget):
     sonst zeigte sie den Stand von vorhin.
     """
 
+    umgeklappt = QtCore.Signal(bool)
+
     def __init__(
         self,
         titel: str,
         zusammenfassung: Callable[[], str] | None = None,
         offen: bool = False,
         parent: QtWidgets.QWidget | None = None,
+        *,
+        betont: bool = False,
     ) -> None:
         super().__init__(parent)
         self._zusammenfassung = zusammenfassung
 
         self._knopf = QtWidgets.QToolButton()
+        if betont:
+            schrift = self._knopf.font()
+            schrift.setBold(True)
+            self._knopf.setFont(schrift)
         self._knopf.setStyleSheet("QToolButton { border: none; text-align: left; }")
         self._knopf.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._knopf.setCheckable(True)
@@ -92,6 +100,7 @@ class Klappbereich(QtWidgets.QWidget):
     def _umschalten(self, offen: bool) -> None:
         self._inhalt.setVisible(offen)
         self._beschrifte()
+        self.umgeklappt.emit(offen)
 
     def _beschrifte(self) -> None:
         offen = self._knopf.isChecked()
@@ -105,6 +114,12 @@ class Klappbereich(QtWidgets.QWidget):
             self._knopf.setText(titel)
             return
         self._knopf.setText(f"{titel}    {uebersetze(self._zusammenfassung())}")
+
+    def ist_offen(self) -> bool:
+        return self._knopf.isChecked()
+
+    def klappe(self, offen: bool) -> None:
+        self._knopf.setChecked(offen)
 
     def aktualisiere(self) -> None:
         """Holt die Zusammenfassung neu -- nach jeder Aenderung im Bereich."""

@@ -39,6 +39,8 @@ from pathlib import Path
 
 import numpy as np
 
+from voxwerk.geometry_in.vertiefung import Vertiefung
+
 EINRUECKUNG_MM: float = 0.05
 """Verkleinerung der abgezogenen Zone je Seite (Überlappung beim Vereinigen)."""
 
@@ -80,6 +82,8 @@ class Zonenform:
     aussen_ende_mm: float = 0.0
     achsen: np.ndarray | None = None
     kanten_mm: np.ndarray | None = None
+    vertiefung: Vertiefung | None = None
+    """Der gemeinsame Bereich um mehrere Flächen (Art `vertiefung`); er umschließt den Hohlraum."""
 
     def volumen_mm3(self) -> float:
         """Das Volumen des ganzen Körpers (ohne Schnitt mit dem Bauteil)."""
@@ -147,9 +151,12 @@ def zonenform(name: str, art: str, werte: dict) -> Zonenform:
             achsen=np.asarray(werte["achsen"], dtype=np.float64),
             kanten_mm=np.asarray(werte["kanten_mm"], dtype=np.float64),
         )
+    if art == "vertiefung":
+        v = Vertiefung(**{**werte, "name": name})
+        return Zonenform(name=name, art=art, mitte=v.eckpunkte_mm.mean(axis=0), vertiefung=v)
     raise ValueError(
         f"Der Bereich '{name}' hat die Auswahlart '{art}'. Ein exakter CAD-Körper entsteht "
-        "nur aus einem Hohlzylinder, einem Hohlkegel oder einem Quader."
+        "nur aus einem Hohlzylinder, einem Hohlkegel, einer Vertiefung oder einem Quader."
     )
 
 
@@ -199,6 +206,13 @@ def eingerueckt(form: Zonenform, strecke_mm: float = EINRUECKUNG_MM) -> Zonenfor
             aussen_ende_mm=form.aussen_ende_mm - k_aussen * strecke_mm - strecke_mm,
             laenge_mm=form.laenge_mm - 2.0 * strecke_mm,
         )
+    if form.vertiefung is not None:
+        if form.vertiefung.offset_mm <= 2.0 * strecke_mm:
+            raise ValueError(
+                f"Der Bereich '{form.name}' ist zu dünn für die Einrückung von {strecke_mm:g} mm "
+                f"(Offset {form.vertiefung.offset_mm:g} mm)."
+            )
+        return replace(form, vertiefung=form.vertiefung.eingerueckt(strecke_mm))
     assert form.kanten_mm is not None
     if np.any(form.kanten_mm <= 2.0 * strecke_mm):
         raise ValueError(
@@ -273,6 +287,9 @@ def zonenkoerper(form: Zonenform):
         aussen = stumpf(form.aussen_mm, form.aussen_ende_mm)
         return BRepAlgoAPI_Cut(aussen, stumpf(form.innen_mm, form.innen_ende_mm)).Shape()
 
+    if form.vertiefung is not None:
+        return _vertiefungskoerper(form.vertiefung)
+
     assert form.achsen is not None and form.kanten_mm is not None
     achsen = np.array(form.achsen, dtype=np.float64)
     if np.linalg.det(achsen) < 0.0:
@@ -280,6 +297,68 @@ def zonenkoerper(form: Zonenform):
     ecke = form.mitte - 0.5 * (achsen.T @ form.kanten_mm)
     system = gp_Ax2(gp_Pnt(*ecke), gp_Dir(*achsen[2]), gp_Dir(*achsen[0]))
     return BRepPrimAPI_MakeBox(system, *[float(k) for k in form.kanten_mm]).Shape()
+
+
+def _vertiefungskoerper(v: Vertiefung):
+    """Die Vereinigung der Abschnitte: runde als echte Zylinder und Kegel, eckige mit ebenen
+    Flächen."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+
+    ganz = None
+    for rund, (ecken, dreiecke) in zip(v.kreiskegel(), v.huellen(), strict=True):
+        if rund is None:
+            teil = _vielflaechner(ecken, dreiecke)
+        else:
+            start, r1, r2, laenge = rund
+            system = gp_Ax2(gp_Pnt(*start), gp_Dir(*v.achse))
+            teil = (
+                BRepPrimAPI_MakeCylinder(system, r1, laenge)
+                if abs(r1 - r2) < 1e-6
+                else BRepPrimAPI_MakeCone(system, r1, r2, laenge)
+            ).Shape()
+        ganz = teil if ganz is None else BRepAlgoAPI_Fuse(ganz, teil).Shape()
+    return ganz
+
+
+def _vielflaechner(ecken: np.ndarray, dreiecke: np.ndarray):
+    """Ein konvexer Körper mit ebenen Flächen; Dreiecke in einer Ebene werden eine Fläche."""
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeFace,
+        BRepBuilderAPI_MakePolygon,
+        BRepBuilderAPI_MakeSolid,
+        BRepBuilderAPI_Sewing,
+    )
+    from OCP.gp import gp_Pnt
+    from OCP.TopoDS import TopoDS
+
+    a, b, c = (ecken[dreiecke[:, i]] for i in range(3))
+    normale = np.cross(b - a, c - a)
+    normale = normale / np.linalg.norm(normale, axis=1)[:, None]
+    ebene = np.column_stack([normale, np.einsum("ij,ij->i", normale, a)])
+    naht = BRepBuilderAPI_Sewing(NAHT_TOLERANZ_MM)
+    offen = np.ones(len(dreiecke), dtype=bool)
+    while offen.any():
+        k = int(np.argmax(offen))
+        gleich = offen & np.all(np.abs(ebene - ebene[k]) < 1e-6, axis=1)
+        offen &= ~gleich
+        nummern = np.unique(dreiecke[gleich])
+        p = ecken[nummern]
+        u = p[1] - p[0]
+        u = u / np.linalg.norm(u)
+        w = np.cross(normale[k], u)
+        relativ = p - p.mean(axis=0)
+        zug = BRepBuilderAPI_MakePolygon()
+        for i in np.argsort(np.arctan2(relativ @ w, relativ @ u)):
+            zug.Add(gp_Pnt(*[float(x) for x in p[i]]))
+        zug.Close()
+        naht.Add(BRepBuilderAPI_MakeFace(zug.Wire(), False).Face())
+    naht.Perform()
+    koerper = BRepBuilderAPI_MakeSolid(TopoDS.Shell(naht.SewedShape())).Solid()
+    if volumen(koerper) < 0.0:
+        koerper.Reverse()
+    return koerper
 
 
 def volumen(form_ocp) -> float:
@@ -568,7 +647,7 @@ def schreibe_step(form_ocp, pfad: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-EXAKTE_ARTEN = ("hohlzylinder", "hohlkegel", "quader")
+EXAKTE_ARTEN = ("hohlzylinder", "hohlkegel", "vertiefung", "quader")
 """Die Auswahlarten, aus denen ein exakter Körper entsteht. Eine Flächenschale (gewölbte Fläche)
 bleibt bei den Voxeln; die anderen Zonen desselben Bauteils bleiben trotzdem exakt."""
 

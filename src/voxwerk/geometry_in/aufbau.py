@@ -36,6 +36,7 @@ from voxwerk.config.lesen import (
     fliehkraftfaelle,
     gegenlastfaelle,
     hat_kraftgrenzen,
+    stellungen,
     wirkende_kraefte,
 )
 from voxwerk.core.bewegung import RICHTUNG_ALLE, RICHTUNG_KRAFT, Kraftgrenze, drehanteile
@@ -648,7 +649,8 @@ def _volumenauswahl(angabe, name: str, system: Druckkoordinatensystem):
         raise ValueError(
             f"Der geschützte Bereich '{name}' verwendet die Auswahlart '{angabe.art}'. Das "
             "ist eine Flächenauswahl; geschützte Bereiche brauchen ein Volumen "
-            "(hohlzylinder, hohlkegel, flaechenschale oder quader), weil sie Elemente festlegen."
+            "(hohlzylinder, hohlkegel, flaechenschale, vertiefung oder quader), weil sie Elemente "
+            "festlegen."
         )
     return auswahl
 
@@ -706,12 +708,16 @@ class Referenzvoxelisierung:
             )
 
 
-def referenzvoxelisierung(netz, h: float) -> Referenzvoxelisierung:
+def referenzvoxelisierung(
+    netz, h: float, ziel: Druckkoordinatensystem | None = None
+) -> Referenzvoxelisierung:
     """Voxelisiert einmal in der Lage, in der das Bauteil in z am kuerzesten ist.
 
     Das Ergebnis kann an `baue_aufgabe` weitergegeben werden und deckt damit
-    **jede** achsparallele Bauteillage ab. Warum diese Lage die billigste ist,
-    steht bei `_voxelisiere_guenstig`.
+    **jede** achsparallele Bauteillage ab, deren Bettebene auf einer Gitterebene liegt. Warum
+    diese Lage die billigste ist, steht bei `_voxelisiere_guenstig`.
+
+    `ziel`: Das Gitter liegt so, dass die Bettebene dieser Lage eine Gitterebene ist.
     """
     achse = kuerzeste_achse(netz)
     normale = np.zeros(3)
@@ -721,8 +727,19 @@ def referenzvoxelisierung(netz, h: float) -> Referenzvoxelisierung:
     punkt = np.asarray(netz.bounds[0], dtype=np.float64)
     system = Druckkoordinatensystem.aus_bettflaeche(punkt, normale, "intern")
     gedreht = system.netz_hin(netz)
-    gitter = baue_gitter(gedreht, h, rand_voxel=1)
+    ebene = [0.0, 0.0, 0.0]
+    abbildung = None if ziel is None else abbildung_zwischen(system, ziel)
+    if abbildung is not None:
+        # z_ziel = vorzeichen * x_quelle + verschiebung, und z_ziel = 0 ist das Bett.
+        ebene[abbildung.quelle[2]] = -abbildung.vorzeichen[2] * abbildung.verschiebung_mm[2]
+    gitter = baue_gitter(gedreht, h, rand_voxel=1, ebene_mm=(ebene[0], ebene[1], ebene[2]))
     return Referenzvoxelisierung(system, gitter, voxelisiere(gedreht, gitter))
+
+
+def _bett_auf_gitterebene(gitter: Gitter) -> bool:
+    """Ob z = 0 eine Gitterebene ist (bis auf Rundung)."""
+    lage = gitter.ursprung_mm[2] / gitter.h_mm
+    return abs(lage - round(lage)) < 1e-6
 
 
 def _voxelisiere_guenstig(
@@ -742,11 +759,15 @@ def _voxelisiere_guenstig(
     `achsvertauschung`, wo auch steht, warum das Zielgitter dafuer nicht neu
     gerastet werden darf.
 
+    **Die Bettebene muss eine Gitterebene sein** (Konzept). Ist die Hoehe kein Vielfaches von h
+    und liegt das Bett an der anderen Seite, passt eine mitgegebene Referenz nicht; dann wird
+    fuer diese Lage neu voxelisiert (Component7, 30.12.2026: das Teil schwebte 0,5 mm).
+
     Ist die Bettnormale **nicht** achsparallel, wird direkt im Zielsystem
     gerechnet. Langsamer, aber richtig; geraten wird nicht.
     """
     if referenz is None:
-        referenz = referenzvoxelisierung(netz, h)
+        referenz = referenzvoxelisierung(netz, h, system)
     else:
         referenz._pruefe_passend(netz, h)
 
@@ -757,6 +778,9 @@ def _voxelisiere_guenstig(
         return gitter, voxelisiere(gedreht, gitter)
 
     gitter, im_koerper = vertausche(referenz.gitter, referenz.voxel.im_koerper, abbildung)
+    if not _bett_auf_gitterebene(gitter):
+        referenz = referenzvoxelisierung(netz, h, system)
+        gitter, im_koerper = vertausche(referenz.gitter, referenz.voxel.im_koerper, abbildung)
     return gitter, Voxelisierung(
         gitter=gitter,
         im_koerper=im_koerper,
@@ -929,7 +953,8 @@ def baue_aufgabe(
                 "Geschützte Bereiche müssen den Entwurfsraum überlappen."
             )
         verloren = int(np.count_nonzero(getroffen & ~im_koerper))
-        if verloren:
+        # Eine Vertiefung umschließt ihren Hohlraum; dort fehlt nichts.
+        if verloren and angabe.auswahl.art != "vertiefung":
             warnungen.append(
                 f"Vom geschützten Bereich '{angabe.name}' liegen {verloren} von "
                 f"{int(np.count_nonzero(getroffen))} Elementen außerhalb des Entwurfsraums "
@@ -1145,6 +1170,7 @@ def baue_aufgabe(
         )
 
     ursprung = {neu: alt for alt, neu in gegenlastfaelle(konfiguration).items()}
+    je_stellung = {s.nummer: s for s in stellungen(konfiguration)}
     lastfaelle = tuple(
         Lastfall(
             nummer=nummer,
@@ -1152,6 +1178,8 @@ def baue_aufgabe(
             einleitung_N=einleitung[nummer] if nummer in volumenlasten else None,
             volumenlast=volumenlasten.get(nummer),
             gegen_zu=ursprung.get(nummer),
+            stellung_zu=je_stellung[nummer].ursprung if nummer in je_stellung else None,
+            bezeichnung=je_stellung[nummer].name if nummer in je_stellung else "",
         )
         for nummer in sorted(je_lastfall)
     )

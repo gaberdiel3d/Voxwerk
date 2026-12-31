@@ -72,6 +72,22 @@ AUFLAGE_BAND = 2.0
 """Über so vielen Filterbreiten über der untersten Materialschicht wird die Feldglättung linear
 eingeblendet (darunter ungeglättet). Erprobungswert [A], siehe `glaette_feld`."""
 
+ORTSSCHWELLE_AB_VOXEL = 1.5
+"""Über dieser Filterbreite gilt die örtliche Schwelle (`_mit_ortsschwelle`), bis dahin der reine
+Gauß-Filter. Gemessen (31.12.2026): Bis 1,5 riss an vier Teilen nichts, und die örtliche Schwelle
+gab dem Fontblock dort fünf Startinseln statt keiner."""
+
+ORTSSCHWELLE_RUNDEN = 2
+"""So oft wird die örtliche Schwelle nachgeführt. Gemessen bei Breite 3: Nach einer Runde rissen
+am U-Halter noch sechs Verbindungen (dünne Wand neben dickem Teil), nach zwei keine; jede weitere
+lässt an flachen Schrägen mehr von den Voxelstufen stehen."""
+
+ORTSSCHWELLE_MIN_STEIGUNG = 0.15
+"""Untergrenze der Steigung an der Oberfläche, bezogen auf eine ebene Fläche [A]."""
+
+RISS_UMGEBUNG_VOXEL = 3
+"""So weit um eine verschwundene Stelle wird gesucht, ob ihre Enden noch verbunden sind [A]."""
+
 GLAETTUNGSSCHRITTE = GLAETTUNG_STANDARD
 TAUBIN_LAMBDA = 0.5
 TAUBIN_NU = 0.53
@@ -106,6 +122,99 @@ def _feld_in_gitterform(dichte: np.ndarray, gitter: Gitter) -> np.ndarray:
     return werte
 
 
+def gerissene_verbindungen(roh: np.ndarray, glatt: np.ndarray, schwelle: float) -> int:
+    """Wie viele Verbindungen des rohen Felds im geglätteten fehlen.
+
+    Verfolgt wird die Mittellinie des Materials (`skimage.morphology.skeletonize`). Ein
+    verschwundenes Stück davon ist ein Riss, wenn es stehen gebliebene Enden verband, die in
+    seiner Umgebung (`RISS_UMGEBUNG_VOXEL`) nun getrennt sind. Die Zahl der Körper genügt dafür
+    nicht: Über einen anderen Weg kann das Bauteil ein Stück bleiben (Component7, 30.12.2026).
+
+    Args:
+        roh: Das Feld vor der Glättung, Form (nelz, nely, nelx); Material ab `SCHWELLE`.
+        glatt: Das Feld danach, gleiche Form; Material ab `schwelle`.
+    """
+    from scipy import ndimage
+    from skimage.morphology import skeletonize
+
+    linie = skeletonize(roh >= SCHWELLE) > 0
+    steht = glatt >= schwelle
+    nachbarn = np.ones((3, 3, 3), dtype=bool)
+    stuecke, anzahl = ndimage.label(linie & ~steht, structure=nachbarn)
+    rand = RISS_UMGEBUNG_VOXEL + 1
+    risse = 0
+    for nummer, kasten in enumerate(ndimage.find_objects(stuecke, anzahl), start=1):
+        weit = tuple(slice(max(0, s.start - rand), s.stop + rand) for s in kasten)
+        stueck = stuecke[weit] == nummer
+        enden = ndimage.binary_dilation(stueck, nachbarn) & linie[weit] & steht[weit]
+        nah = ndimage.binary_dilation(stueck, nachbarn, iterations=RISS_UMGEBUNG_VOXEL)
+        teile, _ = ndimage.label(nah & steht[weit], structure=nachbarn)
+        risse += int(np.unique(teile[enden]).size >= 2)
+    return risse
+
+
+def _wert_auf_der_flaeche(roh: np.ndarray, feld: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Zahl der Durchgänge der rohen Oberfläche und Summe von `feld` dort, je Voxel.
+
+    Ein Durchgang liegt zwischen zwei Nachbarn, von denen einer Material ist; beide Felder werden
+    dazwischen linear verlaufend angenommen. Er zählt je zur Hälfte für beide Nachbarn.
+    """
+    zahl = np.zeros_like(feld)
+    summe = np.zeros_like(feld)
+    for achse in range(3):
+        a = tuple(slice(None, -1) if i == achse else slice(None) for i in range(3))
+        b = tuple(slice(1, None) if i == achse else slice(None) for i in range(3))
+        durch = (roh[a] >= SCHWELLE) != (roh[b] >= SCHWELLE)
+        ort = np.where(durch, (SCHWELLE - roh[a]) / np.where(durch, roh[b] - roh[a], 1.0), 0.0)
+        wert = np.where(durch, (1.0 - ort) * feld[a] + ort * feld[b], 0.0)
+        for seite in (a, b):
+            zahl[seite] += 0.5 * durch
+            summe[seite] += 0.5 * wert
+    return zahl, summe
+
+
+def _mit_ortsschwelle(roh: np.ndarray, sigma: float) -> np.ndarray:
+    """Gauß-Filter der Breite `sigma`, danach so verschoben, dass die Oberfläche liegen bleibt.
+
+    Der Filter mischt einem dünnen Arm Luft bei; sein Wert sinkt, und mit einer festen Schwelle
+    wird er dünner oder verschwindet. An einem Spalt ist es umgekehrt. Deshalb wird gemessen,
+    welchen Wert das geglättete Feld auf der Oberfläche des rohen im Mittel der Umgebung hat
+    (Gauß-Gewicht, Breite `sigma`), und das Feld so verschoben, dass dort `SCHWELLE` steht. Über
+    die Umgebung gemittelt bleiben Voxelstufen darin weg. Die Teilung durch die Steigung an der
+    Oberfläche sorgt dafür, dass eine geänderte Schwelle dünne und dicke Stellen gleich weit
+    verschiebt.
+    """
+    from scipy import ndimage
+
+    def umgebung(x: np.ndarray) -> np.ndarray:
+        return ndimage.gaussian_filter(x, sigma, mode="nearest")
+
+    # Fern jeder Oberfläche überwiegt dieses Gewicht: dort keine Verschiebung.
+    fern = 1e-4
+    glatt = umgebung(roh)
+    zahl, summe = _wert_auf_der_flaeche(roh, glatt)
+    gewicht = umgebung(zahl) + fern
+    eben = 1.0 / (sigma * math.sqrt(2.0 * math.pi))
+    steigung = ndimage.gaussian_gradient_magnitude(roh, sigma, mode="nearest") / eben
+    steigung = (umgebung(zahl * steigung) + fern) / gewicht
+    glatt = SCHWELLE + (glatt - (umgebung(summe) + fern * SCHWELLE) / gewicht) / np.maximum(
+        steigung, ORTSSCHWELLE_MIN_STEIGUNG
+    )
+    for _ in range(ORTSSCHWELLE_RUNDEN - 1):
+        _, summe = _wert_auf_der_flaeche(roh, glatt)
+        glatt = glatt + SCHWELLE - (umgebung(summe) + fern * SCHWELLE) / gewicht
+    return glatt
+
+
+def _gefiltert(feld: np.ndarray, sigma: float) -> np.ndarray:
+    """Gauß-Filter, über `ORTSSCHWELLE_AB_VOXEL` mit örtlicher Schwelle."""
+    from scipy import ndimage
+
+    if sigma <= ORTSSCHWELLE_AB_VOXEL:
+        return ndimage.gaussian_filter(feld, sigma, mode="nearest")
+    return _mit_ortsschwelle(feld, sigma)
+
+
 def glaette_feld(
     dichte: np.ndarray,
     gitter: Gitter,
@@ -118,6 +227,9 @@ def glaette_feld(
     Am Gitterrand wird der Randwert fortgesetzt (``mode="nearest"``): Eine Fläche des Bauteils
     auf dem Rand des Entwurfsraums bleibt dort, statt nach innen zu wandern. `sigma_voxel` 0
     gibt eine Kopie zurück.
+
+    **Die Oberfläche bleibt im Mittel, wo sie war** (31.12.2026): Bei starker Glättung gilt eine
+    örtliche Schwelle, sonst verschwinden dünne Arme (`_mit_ortsschwelle`).
 
     **Die Auflage bleibt flach.** Geglättet wird erst ab der untersten Schicht mit Material
     (Dichte ab `SCHWELLE`), und unter ihr rechnet der Filter, als ginge diese Schicht ins Bett
@@ -144,17 +256,13 @@ def glaette_feld(
     feld = _feld_in_gitterform(dichte, gitter)
     if sigma_voxel == 0.0:
         return feld.ravel().copy()
-    from scipy import ndimage
-
     if not auflage:
-        return np.clip(
-            ndimage.gaussian_filter(feld, float(sigma_voxel), mode="nearest"), 0, 1
-        ).ravel()
+        return np.clip(_gefiltert(feld, float(sigma_voxel)), 0.0, 1.0).ravel()
     hat_material = np.any(feld >= SCHWELLE, axis=(1, 2))
     unten = int(np.argmax(hat_material)) if np.any(hat_material) else 0
     glatt = feld.copy()
     # `nearest` am unteren Rand des Ausschnitts setzt die Auflageschicht ins Bett fort.
-    glatt[unten:] = ndimage.gaussian_filter(feld[unten:], float(sigma_voxel), mode="nearest")
+    glatt[unten:] = _gefiltert(feld[unten:], float(sigma_voxel))
     # Über dem Bett erst nach und nach einblenden: ungeglättet in der Auflage, voll geglättet ab
     # `AUFLAGE_BAND` Filterbreiten darüber.
     schicht = np.arange(feld.shape[0], dtype=np.float64) - unten

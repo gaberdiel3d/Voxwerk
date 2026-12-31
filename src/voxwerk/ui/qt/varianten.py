@@ -14,7 +14,7 @@ from voxwerk.config import projektdatei as pdatei
 from voxwerk.report.kennzahlen import lies_kennzahlen
 from voxwerk.ui import zahlen
 from voxwerk.ui.bearbeiten import zonen_zu
-from voxwerk.ui.lasten import Zeile, grenztexte, uebernimm, zeilen_aus
+from voxwerk.ui.lasten import Zeile, uebernimm, zeilen_aus, zusatztexte
 from voxwerk.ui.laufanzeige import laufname
 from voxwerk.ui.qt import szene
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
@@ -448,7 +448,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             if zeile.gegenanteil is not None:
                 hinweis += "\n" + uebersetze("wirkt in beide Richtungen")
             if zeile.ist_kraft:
-                hinweis += "".join("\n" + uebersetze(z) for z in grenztexte(zeile.quelle))
+                hinweis += "".join("\n" + uebersetze(z) for z in zusatztexte(zeile.quelle))
             eintrag.setToolTip(0, hinweis)
             if gewaehlt == (zeile.art, zeile.name):
                 self.baum.setCurrentItem(eintrag)

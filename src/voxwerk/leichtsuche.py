@@ -65,6 +65,8 @@ GRUND_TEXT = {
     "haengt_nicht_am_material": "Die Auslastung sinkt mit mehr Material kaum. Eine einzelne "
     "Stelle bestimmt die Festigkeit: Schau in der Ansicht „Spannung optimiert“ nach, wo sie "
     "liegt, und verstärke das Bauteil dort oder verteile Last und Lager auf eine größere Fläche.",
+    "ungeprueft": "Die Suche hört auf, denn das letzte Ergebnis ließ sich nicht prüfen. Ob es "
+    "hält, ist damit offen; mehr Material hilft dagegen nicht.",
     "beendet": "Du hast die Suche beendet.",
 }
 
@@ -124,6 +126,19 @@ def lies_befund(ordner: Path, reduktion: int) -> Rundenbefund:
         maengel.append(str(erreicht["grund"]))
     if int(werte["koerper"]) > 1:
         maengel.append(f"Das Bauteil zerfällt in {int(werte['koerper'])} lose Teile.")
+    # Nur wenn sonst nichts dagegen spricht: Ist die Festigkeit schon am Voxelmodell überschritten
+    # oder zerfällt das Bauteil, hilft mehr Material, auch ohne Nachweis.
+    nachweis_fehlt = any(
+        name in schritte and schritte[name]["zustand"] == NICHT_AUSFUEHRBAR
+        for name in ("netznachweis", "verformung", "knicken")
+    )
+    ungeprueft = (
+        nachweis_fehlt
+        and int(werte["koerper"]) == 1
+        and (erreicht is None or erreicht["zustand"] != BEANSTANDET)
+        and "festigkeit" in kennzahlen
+        and all(w <= 1.0 for w in kennzahlen.values())
+    )
     empfehlung = lies_verformungsempfehlung(ordner)
     # Ein so großer Unterschied zwischen Netz und Lauf kommt von dünnen Streben, nicht vom
     # Rechenmodell. Am Motorhalter (70 %: 2,31 mm am Netz, 0,19 mm im Lauf) werden daraus 0,039 mm.
@@ -134,6 +149,7 @@ def lies_befund(ordner: Path, reduktion: int) -> Rundenbefund:
         reduktion=reduktion,
         kennzahlen=kennzahlen,
         maengel=tuple(maengel),
+        ungeprueft=ungeprueft,
         ordner=Path(ordner),
         strenge=None if empfehlung is None else empfehlung.strenge,
         zu_duenn=zu_duenn,
@@ -201,6 +217,8 @@ def _befundtext(b: Rundenbefund) -> str:
     kopf = (
         f"{b.reduktion} % Gewichtsreduktion: hält."
         if b.haelt
+        else f"{b.reduktion} % Gewichtsreduktion: nicht geprüft."
+        if b.ungeprueft
         else f"{b.reduktion} % Gewichtsreduktion: hält nicht."
     )
     zeilen = [kopf]
@@ -218,6 +236,8 @@ def _befundtext(b: Rundenbefund) -> str:
 
 def _schlusstext(befunde: list[Rundenbefund], grund: str) -> str:
     bestes = bestes_ergebnis(befunde)
+    if bestes is None and befunde and befunde[-1].ungeprueft:
+        return "\n".join([grund, *(_befundtext(b) for b in befunde)])
     if bestes is None:
         kopf = "Kein Ergebnis hält alle Grenzen ein."
     else:

@@ -83,7 +83,7 @@ class _Neu:
     def gegenanteil(self):
         return None
 
-    def grenzen(self):
+    def zusatzfelder(self):
         return {}
 
     def richtungen(self):
@@ -97,6 +97,9 @@ class _Neu:
 
     def drehung_grad(self, stelle=0):
         return None
+
+    def verlaengerung(self):
+        return (0.0, 0.0)
 
     def offset_mm(self):
         return _Neu.offset
@@ -155,8 +158,8 @@ class _Bearbeiten:
     def gegenanteil(self):
         return None
 
-    def grenzen(self):
-        return _Bearbeiten.antwort.get("grenzen", self._vor.grenzen)
+    def zusatzfelder(self):
+        return _Bearbeiten.antwort.get("grenzen", self._vor.zusatz)
 
     def richtungen(self):
         return _Bearbeiten.antwort.get("richtungen", self._vor.richtungen)
@@ -184,6 +187,9 @@ class _Bearbeiten:
 
     def drehung_grad(self, stelle=0):
         return None
+
+    def verlaengerung(self):
+        return (0.0, 0.0)
 
     def offset_mm(self):
         return _Bearbeiten.antwort.get("offset", self._vor.offset_mm)
@@ -293,7 +299,7 @@ class TestAendern:
         (kraft,) = f.konfiguration.kraefte
         assert {n: getattr(kraft, n) for n in grenzen} == grenzen
         _klicke(f, monkeypatch, OBEN)
-        assert _Bearbeiten.gesehen[-1]["vorbelegung"].grenzen == grenzen
+        assert _Bearbeiten.gesehen[-1]["vorbelegung"].zusatz.items() >= grenzen.items()
 
     def test_umbenennen_nimmt_die_zone_mit(self, mit_bauteil, monkeypatch):
         f = mit_bauteil

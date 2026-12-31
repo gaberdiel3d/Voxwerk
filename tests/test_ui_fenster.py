@@ -1014,7 +1014,7 @@ def _dialog_antwortet(
         def gegenanteil(self):
             return None
 
-        def grenzen(self):
+        def zusatzfelder(self):
             return {}
 
         def richtungen(self):
@@ -1028,6 +1028,9 @@ def _dialog_antwortet(
 
         def drehung_grad(self, stelle=0):
             return None
+
+        def verlaengerung(self):
+            return (0.0, 0.0)
 
         def offset_mm(self):
             return offset
@@ -1248,6 +1251,8 @@ class TestDieListeDerLagerUndKraefte:
         neue = replace(geladen.konfiguration, lager=())
 
         class Antwort:
+            wunsch = None
+
             def __init__(self, *_args, **_kwargs):
                 self.konfiguration = neue
 
@@ -1268,6 +1273,8 @@ class TestDieListeDerLagerUndKraefte:
         vorher = geladen.konfiguration
 
         class Antwort:
+            wunsch = None
+
             def __init__(self, *_args, **_kwargs):
                 self.konfiguration = replace(vorher, lager=())
 
@@ -1293,6 +1300,8 @@ class TestDieListeDerLagerUndKraefte:
         gesehen = {}
 
         class Antwort:
+            wunsch = None
+
             def __init__(self, konfiguration, *_args, **_kwargs):
                 gesehen["namen"] = [lager.name for lager in konfiguration.lager]
                 self.konfiguration = konfiguration

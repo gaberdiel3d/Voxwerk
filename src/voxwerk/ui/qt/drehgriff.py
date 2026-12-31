@@ -7,8 +7,8 @@ qt-frei in `ui/drehgriff.py`. Angefasst wird der Ring, der dem Zeiger **auf dem 
 nächsten liegt (höchstens `FANGWEITE_PX`); der Ring unter dem Zeiger wird dicker. Ein Doppelklick
 öffnet am Griff ein Feld für den Winkel (`Winkelfeld`).
 
-**Ringe und Griffe liegen immer vor dem Bauteil** (`_nach_vorne`): Sonst verschwände der halbe Ring
-darin, und einer in der Ebene der Fläche ganz.
+**Ringe und Griffe liegen immer vor dem Bauteil** (`ganz_nach_vorne`): Sonst verschwände der halbe
+Ring darin, und einer in der Ebene der Fläche ganz.
 
 **Die linke Taste bewegt die Kamera nicht** (`ui/qt/kamera.py`); das Ziehen am Ring stört also
 nichts. Mausrad und rechte Taste bewegen die Kamera wie immer.
@@ -168,7 +168,7 @@ class Ringgriffe:
                 reset_camera=False,
                 render=False,
             )
-            _nach_vorne(linie)
+            ganz_nach_vorne(linie)
             self._zeichne_griff(griff, 0.0, griff.text_in_ruhe)
 
     def _zeichne_griff(self, griff: Griff, grad: float, mit_text: bool) -> None:
@@ -185,7 +185,7 @@ class Ringgriffe:
             reset_camera=False,
             render=False,
         )
-        _nach_vorne(kugel)
+        ganz_nach_vorne(kugel)
         if not mit_text:
             return
         ansicht.add_point_labels(
@@ -394,7 +394,7 @@ class Winkelfeld(QtWidgets.QFrame):
             ruf(wert)
 
 
-def _nach_vorne(akteur) -> None:
+def ganz_nach_vorne(akteur) -> None:
     """Zeichnet einen Akteur vor alles andere, ohne ihn zu verschieben (Tiefenversatz)."""
     m = akteur.mapper
     m.SetResolveCoincidentTopologyToPolygonOffset()

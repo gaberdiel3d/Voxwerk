@@ -51,8 +51,10 @@ from voxwerk.config.lesen import (
     auswahlen_von,
     pruefe_verschiebungsrichtung,
 )
+from voxwerk.core.drehbereich import pruefe_drehbereich
 from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.report.bericht import RICHTUNGSTEXT
+from voxwerk.ui.zahlen import kurz
 from voxwerk.ui.zahlen import zahl as _zahl
 
 ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
@@ -70,6 +72,7 @@ OFFSET_BEDEUTUNG: dict[str, str] = {
     "hohlzylinder": "Wandstärke: außen minus innen",
     "hohlkegel": "Offset radial an beiden Kreisen der Senkung",
     "flaechenschale": "Dicke unter der gewölbten Fläche, ins Material",
+    "vertiefung": "Offset rundherum und unter dem Boden",
     "zylinder": "Radius",
     "quader": "Dicke quer zur Fläche",
 }
@@ -186,6 +189,9 @@ def beschreibe_auswahl(angabe) -> str:
         return f"Markerdatei {w['datei']}"
     if angabe.art == "flaechenstueck":
         return f"gewölbte Fläche {_netzflaeche(w)} mm², {len(w['dreiecke'])} Dreiecke"
+    if angabe.art == "vertiefung":
+        flaechen = len(np.atleast_1d(w["boden"]))
+        return f"gemeinsamer Bereich, Offset {_zahl(w['offset_mm'])} mm, {flaechen} Abschnitte"
     if angabe.art == "flaechenschale":
         return f"gewölbte Fläche {_netzflaeche(w)} mm², Schale {_zahl(float(w['dicke_mm']))} mm"
     return angabe.art
@@ -215,9 +221,22 @@ def beschreibe_kraft(kraft: KraftAngabe | LagerAngabe | FederAngabe) -> str:
     )
 
 
-def grenztexte(kraft: KraftAngabe) -> list[str]:
-    """Die eigenen Grenzen einer Kraft, je eine Zeile."""
+def bewegungstext(kraft: KraftAngabe) -> str:
+    """Wohin eine Last wirkt: eine Richtung, beide oder ein Winkelbereich, in einem kurzen Text."""
+    if kraft.drehbereich is not None:
+        von, bis = kraft.drehbereich.von_grad, kraft.drehbereich.bis_grad
+        return f"Winkel {kurz(von)}° bis {kurz(bis)}°"
+    if kraft.gegenanteil is not None:
+        return f"beide Richtungen, zurück {kurz(round(100.0 * kraft.gegenanteil, 1))} %"
+    return "eine Richtung"
+
+
+def zusatztexte(kraft: KraftAngabe) -> list[str]:
+    """Drehbereich und eigene Grenzen einer Kraft, je eine Zeile."""
     texte = []
+    if kraft.drehbereich is not None:
+        von, bis = kraft.drehbereich.von_grad, kraft.drehbereich.bis_grad
+        texte.append(f"dreht sich von {_zahl(von, 1)}° bis {_zahl(bis, 1)}°")
     if kraft.verschiebung_mm is not None:
         texte.append(
             f"höchstens {_zahl(kraft.verschiebung_mm, 3)} mm verschieben, "
@@ -244,6 +263,8 @@ def offset_von(angabe) -> float | None:
         return float(angabe.werte["radius_mm"])
     if angabe.art == "flaechenschale":
         return float(angabe.werte["dicke_mm"])
+    if angabe.art == "vertiefung":
+        return float(angabe.werte["offset_mm"])
     if angabe.art == "quader" and "kanten_mm" in angabe.werte:
         return float(np.asarray(angabe.werte["kanten_mm"], dtype=float)[2])
     return None
@@ -279,6 +300,8 @@ def mit_offset(angabe, offset_mm: float):
         werte["radius_mm"] = float(offset_mm)
     elif angabe.art == "flaechenschale":
         werte["dicke_mm"] = float(offset_mm)
+    elif angabe.art == "vertiefung":
+        werte["offset_mm"] = float(offset_mm)
     elif angabe.art == "quader" and "kanten_mm" in werte:
         kanten = np.asarray(werte["kanten_mm"], dtype=float).copy()
         kanten[2] = float(offset_mm)
@@ -692,7 +715,7 @@ def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
         bool(np.any(kraft)) or druck is not None,
         f"Die Last '{name}'",
     )
-    return replace(
+    neu = replace(
         zeile.quelle,
         name=name,
         lastfall=int(zeile.lastfall),
@@ -703,6 +726,8 @@ def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
         angriffspunkt_mm=angriffspunkt,
         gegenanteil=zeile.gegenanteil,
     )
+    pruefe_drehbereich(neu)
+    return neu
 
 
 def _masse_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:

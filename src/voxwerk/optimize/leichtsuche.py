@@ -66,6 +66,10 @@ class Rundenbefund:
     """Was ohne Kennzahl gegen das Bauteil spricht: lose Teile, ein nicht erreichtes Lager, eine
     Prüfung, die nicht lief."""
 
+    ungeprueft: bool = False
+    """Der Nachweis lief nicht, und sonst spricht nichts gegen das Bauteil. Mehr Material hilft
+    dagegen nicht."""
+
     ordner: Path | None = None
     strenge: float | None = None
     """Der Faktor auf alle Grenzen, mit dem ein weiterer Lauf rechnen soll
@@ -104,7 +108,8 @@ class Runde:
 @dataclass(frozen=True)
 class Ende:
     """Warum die Suche aufhört: `eingeschachtelt`, `runden`, `haengt_nicht_am_material`, `rand`
-    (nichts mehr dazuzugeben) oder `obergrenze` (nichts mehr wegzunehmen)."""
+    (nichts mehr dazuzugeben), `obergrenze` (nichts mehr wegzunehmen) oder `ungeprueft` (der
+    Nachweis lief nicht)."""
 
     art: str
 
@@ -233,6 +238,8 @@ def naechste_runde(befunde: Sequence[Rundenbefund], voll: Mapping[str, float]) -
     """
     if not befunde:
         raise ValueError("Die Suche braucht mindestens eine Runde, bevor sie die nächste wählt.")
+    if befunde[-1].ungeprueft:
+        return Ende("ungeprueft")
     haelt = bestes_ergebnis(befunde)
     gescheitert = [
         b for b in befunde if not b.haelt and (haelt is None or b.reduktion > haelt.reduktion)
