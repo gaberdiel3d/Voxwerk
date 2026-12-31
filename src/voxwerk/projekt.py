@@ -54,6 +54,7 @@ from voxwerk.config.pruefung import (
     zahl,
 )
 from voxwerk.config.schreiben import schreibe_konfiguration
+from voxwerk.core.frequenz import frequenzausnutzung
 from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.core.rechenkern import kern_info, waehle_kern
 from voxwerk.design.stufen import r_xy_der_aufgabe
@@ -90,6 +91,8 @@ from voxwerk.optimize import (
     zulaessigkeit,
 )
 from voxwerk.optimize.ablauf import Ablaufergebnis, fuehre_festigkeitslauf_aus
+from voxwerk.optimize.frequenz import ANZAHL as ANZAHL_FREQUENZEN
+from voxwerk.optimize.frequenz import P_FREQUENZ
 from voxwerk.optimize.nachrechnung import (
     VOLL_NETZPRUEFUNG_AB,
     empfehle_bei_verformung,
@@ -105,6 +108,7 @@ from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from voxwerk.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
 from voxwerk.optimize.robust import kennung as kennung_von_b1n
 from voxwerk.optimize.schleife import (
+    FREQUENZ_GEWICHT,
     Protokollzeile,
     lies_checkpoint,
     lies_protokoll,
@@ -171,6 +175,7 @@ from voxwerk.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from voxwerk.strength.urteil import festigkeitsurteil
 from voxwerk.strength.verformungsbild import schreibe_verformung
 from voxwerk.ui.pruefansicht import pruefansicht
+from voxwerk.ui.zahlen import kurz as zahl_kurz
 from voxwerk.ui.zahlen import zahl as zahl_text
 from voxwerk.urteil import (
     BEANSTANDET,
@@ -1481,6 +1486,7 @@ def _gesamturteil(
     isotrop: bool = False,
     verformungsgrenze_mm: float | None = None,
     begrenzt_verformung: bool = False,
+    haelt_frequenzen_frei: bool = False,
 ) -> Gesamturteil:
     """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
 
@@ -1616,9 +1622,48 @@ def _gesamturteil(
 
     if not kein_nachweis and nachweis.gelaufen and nachweis.knicken is not None:
         schritte.append(_knickschritt(nachweis.knicken))
+    if haelt_frequenzen_frei:
+        schritte.append(_frequenzschritt(nachweis.resonanz if nachweis.gelaufen else None))
     if begrenzt_verformung:
         schritte.append(_verformungsschritt(nachweis, verformungsgrenze_mm))
     return Gesamturteil(schritte=tuple(schritte))
+
+
+def _frequenzschritt(befund) -> Schritt:
+    """Die Frequenzbereiche im Urteil: frei, wenn am fertigen Netz keine Resonanz darin liegt.
+
+    Genannt wird der erste gestörte Bereich mit seiner tiefsten Frequenz; alle stehen im Bericht.
+    """
+    if befund is None:
+        return Schritt(
+            "frequenzbereich",
+            NICHT_AUSFUEHRBAR,
+            grund="Der Frequenzbereich lässt sich nur mit dem Nachweis am fertigen Netz prüfen.",
+        )
+    if befund.hinweis:
+        return Schritt("frequenzbereich", NICHT_AUSFUEHRBAR, grund=befund.hinweis)
+    bereiche = befund.bereichsbefunde
+    for b in bereiche:
+        if b.darin_Hz:
+            return Schritt(
+                "frequenzbereich",
+                BEANSTANDET,
+                grund=(
+                    f"Das Bauteil schwingt bei {zahl_text(b.darin_Hz[0], 1)} Hz mit; "
+                    f"'{b.bereich.name}' soll von {zahl_kurz(b.bereich.von_Hz)} bis "
+                    f"{zahl_kurz(b.bereich.bis_Hz)} Hz frei bleiben"
+                ),
+            )
+    if not all(b.vollstaendig for b in bereiche):
+        return Schritt(
+            "frequenzbereich",
+            NICHT_AUSFUEHRBAR,
+            grund=(
+                "Unter dem Ende des Frequenzbereichs liegen mehr Resonanzfrequenzen, als das "
+                "Programm rechnet. Wähle ein niedrigeres Ende."
+            ),
+        )
+    return Schritt("frequenzbereich", BESTANDEN)
 
 
 def _verformungsschritt(nachweis, grenze_mm: float | None) -> Schritt:
@@ -1664,6 +1709,12 @@ def _messwerte(aufgabe, festigkeit, nachweis, netzbefund) -> dict[str, float | i
         fall = None if nachweis.knicken is None else nachweis.knicken.kleinster
         if fall is not None and fall.faktor is not None:
             werte["knickfaktor"] = float(fall.faktor)
+        r = nachweis.resonanz
+        if r is not None and r.schwingungen:
+            frequenzen = [s.frequenz_Hz for s in r.schwingungen]
+            werte["frequenz_Hz"] = float(frequenzen[0])
+            if r.bereiche:
+                werte["frequenzausnutzung"] = frequenzausnutzung(r.bereichsbefunde, frequenzen)
     return werte
 
 
@@ -1913,6 +1964,8 @@ def rechne_projekt(
         else None
     )
     pruefe_resonanz_bis(resonanz_bis_Hz, pruefe_resonanzen(resonanzen))
+    for b in aufgabe.frequenzbereiche:
+        melde(f"  Frei halten:    '{b.name}' von {b.von_Hz:g} bis {b.bis_Hz:g} Hz")
     if aufgabe.ziel.verformung_mm is not None:
         melde(f"  Verformung:     höchstens {aufgabe.ziel.verformung_mm:g} mm an den Lastflächen")
         if aufgabe.ziel.verformung_im_lauf_mm is not None:
@@ -2576,6 +2629,7 @@ def rechne_projekt(
             resonanzen=resonanzen,
             resonanzfeld=feld_resonanz,
             resonanz_bis_Hz=resonanz_bis_Hz,
+            frequenzbereiche=aufgabe.frequenzbereiche,
             knicken=knicken,
             knickfeld=feld_knicken,
             netz_vorab=nachweis_vorab,
@@ -2600,6 +2654,7 @@ def rechne_projekt(
                     ziel / RESONANZ_NPZ,
                     frequenzen_Hz=[s.frequenz_Hz for s in schwingungen],
                     massenanteile=[s.massenanteil for s in schwingungen],
+                    bereiche=nachweis.resonanz.bereiche,
                     **feld_resonanz,
                 )
             except (OSError, ValueError) as fehler:
@@ -2688,6 +2743,7 @@ def rechne_projekt(
         isotrop=aufgabe.drucker.isotrop,
         verformungsgrenze_mm=aufgabe.ziel.verformung_mm,
         begrenzt_verformung=aufgabe.begrenzt_verformung,
+        haelt_frequenzen_frei=bool(aufgabe.frequenzbereiche),
     )
 
     bericht = baue_bericht(
@@ -2769,6 +2825,18 @@ def rechne_projekt(
                     )
                 }
                 if aufgabe.drucker.ueberhang_erzwungen and aufgabe.zonen.fest.any()
+                else {}
+            ),
+            **(
+                {
+                    "Frequenzbereich freihalten": (
+                        f"P-Norm {P_FREQUENZ} über {ANZAHL_FREQUENZEN} Schwingungen, "
+                        f"Gewicht {FREQUENZ_GEWICHT:g}",
+                        "FREQUENZ_GEWICHT: Ist die Frequenz mit der bestellten Gewichtsreduktion "
+                        "nicht erreichbar, geht die Reduktion vor",
+                    )
+                }
+                if aufgabe.frequenzbereiche
                 else {}
             ),
             "Lösertoleranz der Festigkeitsprüfung": (

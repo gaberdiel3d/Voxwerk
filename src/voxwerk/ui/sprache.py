@@ -496,6 +496,70 @@ KATALOG: dict[str, str] = {
     "Stellen": "places",
     "verteilt nach Fläche": "distributed by area",
     "Fliehkraft": "Centrifugal force",
+    "Frequenzbereich": "Frequency range",
+    "Frequenzbereiche": "Frequency ranges",
+    "Frequenzbereich freihalten": "Keep frequency range free",
+    (
+        "FREQUENZ_GEWICHT: Ist die Frequenz mit der bestellten Gewichtsreduktion nicht "
+        "erreichbar, geht die Reduktion vor"
+    ): (
+        "FREQUENZ_GEWICHT: if the frequency cannot be reached with the requested weight "
+        "reduction, the reduction takes priority"
+    ),
+    "Frequenzbereich bearbeiten": "Edit frequency range",
+    "Von": "From",
+    "Bis": "To",
+    "frei halten": "keep free",
+    "Hier soll das Bauteil nicht mitschwingen.": "The part should not resonate here.",
+    (
+        "In diesem Bereich soll das Bauteil nicht mitschwingen, zum Beispiel weil ein "
+        "Motor oder die Maschine, an der es hängt, dort rüttelt."
+    ): (
+        "The part should not resonate in this range, for example because a motor or the machine "
+        "it is attached to vibrates there."
+    ),
+    (
+        "In diesem Bereich soll das Bauteil nicht mitschwingen, zum Beispiel weil dort ein "
+        "Motor rüttelt. Ohne Eintrag wird nichts davon gerechnet."
+    ): (
+        "The part should not resonate in this range, for example because a motor vibrates there. "
+        "Without an entry, nothing of this is calculated."
+    ),
+    "Wo der Bereich anfängt. Mit 0 darf das Bauteil erst über dem Ende mitschwingen.": (
+        "Where the range starts. With 0, the part may only resonate above the end."
+    ),
+    (
+        "Wo der Bereich endet. Lass Abstand: Das Bauteil schwingt auch knapp neben seiner "
+        "Resonanzfrequenz mit. Rüttelt ein Motor bis 120 Hz, trage hier etwa 150 Hz ein."
+    ): (
+        "Where the range ends. Leave a margin: the part also resonates close to its resonance "
+        "frequency. If a motor vibrates up to 120 Hz, enter about 150 Hz here."
+    ),
+    "Im Frequenzbereich, der frei bleiben soll, schwingt das Bauteil mit.": (
+        "The part resonates within the frequency range that should stay free."
+    ),
+    "Der Frequenzbereich ist eine eigene Bedingung und braucht MMA.": (
+        "The frequency range is a separate constraint and needs MMA."
+    ),
+    "Der Frequenzbereich lässt sich nur mit dem Nachweis am fertigen Netz prüfen.": (
+        "The frequency range can only be checked with the verification on the finished mesh."
+    ),
+    (
+        "Unter dem Ende des Frequenzbereichs liegen mehr Resonanzfrequenzen, als das "
+        "Programm rechnet. Wähle ein niedrigeres Ende."
+    ): (
+        "There are more resonance frequencies below the end of the frequency range than the "
+        "program calculates. Choose a lower end."
+    ),
+    "Bis zur gewählten Grenze gibt es keine; gezeigt sind die nächsten.": (
+        "There are none up to the chosen limit; the next ones are shown."
+    ),
+    "Darin schwingt das Bauteil mit: ": "The part resonates in it at: ",
+    "Darunter liegen mehr Resonanzfrequenzen, als das Programm rechnet.": (
+        "There are more resonance frequencies below it than the program calculates."
+    ),
+    "nicht frei": "not free",
+    "nicht geprüft": "not checked",
     "Fliehkraft ... (aus)": "Centrifugal force ... (off)",
     "Fliehkraft berücksichtigen": "Include centrifugal force",
     "Punkt der Achse": "Point on axis",

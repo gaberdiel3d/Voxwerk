@@ -243,8 +243,10 @@ def analysiere(
     grob = replace(konfiguration, voxelgroesse_mm=h)
 
     def aufgabe_fuer(reduktion: float):
+        # Ohne Frequenzbereiche: Sie kosten in jeder Iteration, und die Schätzung liest sie nicht.
         return baue_aufgabe(
-            replace(grob, ziel=ZielAngabe("prozent", reduktion)), bettflaeche=lage
+            replace(grob, ziel=ZielAngabe("prozent", reduktion), frequenzbereiche=()),
+            bettflaeche=lage,
         ).aufgabe
 
     # Die Kurzläufe rechnen ohne Bedingungen; die Grenzen werden nur ausgewertet.

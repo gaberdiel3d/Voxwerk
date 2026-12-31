@@ -94,7 +94,7 @@ class TestDieMarkierarten:
         gruppen = {g.name: [b.beschriftung for b in g.befehle] for g in GRUPPEN}
         direkt = ["Kraft", "Druck", "Moment", "Torsion", "Punktmasse"]
         assert gruppen["DIREKTE EINWIRKUNGEN"] == direkt
-        allgemein = ["Beschleunigung", "Schwerkraft", "Fliehkraft"]
+        allgemein = ["Beschleunigung", "Schwerkraft", "Fliehkraft", "Frequenzbereich"]
         assert gruppen["ALLGEMEINE EINWIRKUNGEN"] == allgemein
         assert "Federlager" in gruppen["MARKIEREN"]
 

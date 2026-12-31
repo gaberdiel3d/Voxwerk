@@ -15441,3 +15441,35 @@ rüttelt. Handtest des Nutzers bestanden.
   Bild der Bewegung.
 - **Richtigkeit.** Formel gegen den Einmassenschwinger und gegen eine direkt gelöste Kette aus zwei
   Massen geprüft (`tests/test_resonanzbild.py`), dazu `test_ui_resonanz`, Übersetzung und Umlaute.
+
+## Frequenzbereich freihalten (31.12.2026)
+
+Zusage des Nutzers („ok machen wir es mal rein“), als eigener Knopf bei den Definitionen; ohne Eintrag wird nichts gerechnet.
+Gebaut: Bedingung in der Optimierung (`optimize/frequenz.py`), Bereiche in der Datei (`frequenzbereiche`), Urteil am fertigen Netz,
+Bericht, „So leicht wie möglich“, Knopf „Frequenzbereich“ mit Fenster und Liste, farbige Bereiche im Diagramm.
+
+Motorhalter, 1 mm, 60 % Reduktion, 60-g-Motor, Last seitlich; beide Läufe gleichzeitig auf demselben Rechner, ohne Original:
+
+| | ohne Vorgabe | 0 bis 120 Hz frei |
+|---|---|---|
+| niedrigste Frequenz am Netz | 107,8 Hz (Versuch, gleiche Aufgabe) | 126,1 Hz |
+| niedrigste Frequenz im Lauf | -- | 113 Hz |
+| Masse | 22,86 g | 22,84 g |
+| Verformung | 0,064 mm | 0,077 mm |
+| Festigkeit ausgenutzt | 13 % | 16 % |
+| zu dünne Stellen | 55, 567 mm² | 33, 1.008 mm² |
+| Dauer | 6,2 min | 8,6 min |
+
+- **Analyse.** Gemessen: die Tabelle, dazu 40 % Reduktion mit 200 Hz verlangt: 147 Hz erreicht, Masse gehalten. Die dünnen Stellen
+  kommen von der Vorgabe: Das Material wandert in Boden und Decke, die Seitenwände werden auf 5 bis 6 mm Höhe dünner als 3 mm; beide
+  Teile sind deshalb beanstandet. Angenommen [A]: P = 8, vier Schwingungen, Massenabfall unter ρ = 0,1, Gewicht 0,05; geprüft an einem
+  Bauteil. Der Lauf unterschätzt die Frequenz (113 gegen 126 Hz), weil er am erodierten Entwurf rechnet und eine starr verbundene
+  Punktmasse dort nur wiegt: sichere Seite, kann aber etwas Steifigkeit kosten. Die Optimierung legt die Frequenz immer **über** den
+  Bereich, nie darunter; ein hoch liegender schmaler Bereich kann so unnötig viel verlangen. Frühere Befunde sind nicht betroffen:
+  Ohne Bereich ist der Rechenweg derselbe.
+- **Aufräumen.** Die Schnellanalyse rechnet ohne Frequenzbereiche (sie liest das Ergebnis nicht). `docs/v2.md` verweist auf das Konzept.
+- **Optimierung.** Gemessen 2,4 min mehr je Lauf (+39 %), davon 26 s für die Frequenzen am Netz; nichts weiter geändert.
+- **Richtigkeit.** Eigenwerte gegen eine dichte Rechnung, Ableitung gegen Differenzen (mit und ohne Punktmasse, mit und ohne b1n),
+  Urteil mit Rändern, Datei, Fenster (`test_frequenzbedingung`, `test_frequenzbereich_nachweis`, `test_ui_frequenzbereich`).
+- **Stand.** Volle Suite: 7285 bestanden, 29 übersprungen. Knopf auf Wunsch des Nutzers bei „Allgemeine Einwirkungen“; vom Nutzer zum
+  Einchecken freigegeben. Offen: Bei 1280 Pixel Fensterbreite ragt die Leiste 137 Pixel hinaus (vorher 30).

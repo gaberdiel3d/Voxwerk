@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from voxwerk.core.frequenz import Frequenzbereich
+
 DAEMPFUNG = 0.02
 """Angenommene Dämpfung je Schwingung (Anteil der kritischen) [A]; sie steht in keinem Datenblatt.
 Sie bestimmt nur die Höhe der Spitzen im Diagramm, nicht ihre Lage."""
@@ -52,6 +54,8 @@ class Schwingungsfeld:
     """``(Schwingungen, 3)``: Anteil der Gesamtmasse in x, y, z (CAD), 0 bis 1."""
     formen: np.ndarray
     """``(Schwingungen, Knoten, 3)``, größter Ausschlag 1."""
+    bereiche: tuple[Frequenzbereich, ...] = ()
+    """Die Bereiche, die in diesem Lauf frei bleiben sollten."""
 
 
 def schreibe_schwingungen(
@@ -61,6 +65,7 @@ def schreibe_schwingungen(
     frequenzen_Hz: Sequence[float],
     massenanteile: np.ndarray,
     formen: np.ndarray,
+    bereiche: Sequence[Frequenzbereich] = (),
 ) -> None:
     """Legt das Feld ab.
 
@@ -81,6 +86,8 @@ def schreibe_schwingungen(
         frequenzen_Hz=np.asarray(frequenzen_Hz, dtype=np.float64),
         massenanteile=anteile,
         formen=form.astype(np.float32),
+        bereichsnamen=np.asarray([b.name for b in bereiche], dtype=np.str_),
+        bereiche_Hz=np.asarray([(b.von_Hz, b.bis_Hz) for b in bereiche]).reshape(-1, 2),
     )
 
 
@@ -97,12 +104,22 @@ def lies_schwingungen(datei: Path | str) -> Schwingungsfeld:
         raise ValueError(f"Die Datei der Resonanzfrequenzen '{pfad}' gibt es nicht.")
     try:
         with np.load(pfad) as d:
+            # Läufe vor dem 31.12.2026 haben keine Bereiche.
+            bereiche = (
+                tuple(
+                    Frequenzbereich(str(name), float(von), float(bis))
+                    for name, (von, bis) in zip(d["bereichsnamen"], d["bereiche_Hz"], strict=True)
+                )
+                if "bereiche_Hz" in d
+                else ()
+            )
             return Schwingungsfeld(
                 knoten=np.asarray(d["knoten"], dtype=np.float64),
                 tetraeder=np.asarray(d["tetraeder"], dtype=np.int64),
                 frequenzen_Hz=tuple(float(f) for f in d["frequenzen_Hz"]),
                 massenanteile=np.asarray(d["massenanteile"], dtype=np.float64),
                 formen=np.asarray(d["formen"], dtype=np.float64),
+                bereiche=bereiche,
             )
     except (OSError, KeyError, ValueError, zipfile.BadZipFile) as fehler:
         raise ValueError(

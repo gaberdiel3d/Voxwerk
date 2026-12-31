@@ -60,7 +60,8 @@ class Rundenbefund:
 
     reduktion: int
     kennzahlen: Mapping[str, float]
-    """Je Grenze der Wert geteilt durch das Erlaubte: „festigkeit“, „verformung“, „knicken“."""
+    """Je Grenze der Wert geteilt durch das Erlaubte: „festigkeit“, „verformung“, „knicken“,
+    „frequenz“."""
 
     maengel: tuple[str, ...] = ()
     """Was ohne Kennzahl gegen das Bauteil spricht: lose Teile, ein nicht erreichtes Lager, eine
@@ -151,13 +152,13 @@ def _haengt_nicht_am_material(leicht: Rundenbefund, schwer: Rundenbefund) -> boo
     Fortgeschrieben aus zwei Runden. Der volle Entwurfsraum am Voxelmodell hilft hier nicht: Er
     hält bei Halter1 (0,81), das fertige Netz bei keiner Reduktion (1,27 bis 1,28).
 
-    Die Verformung zählt hier nicht: Sie ist eine Bedingung der Optimierung und steht deshalb bei
-    jeder Reduktion nahe an ihrer Grenze; dass der volle Entwurfsraum sie einhält, prüft jeder Lauf
-    vorab (`nachrechnung.pruefe_verformungsziel`).
+    Verformung und Frequenz zählen hier nicht: Sie sind Bedingungen der Optimierung und stehen
+    deshalb bei jeder Reduktion nahe an ihrer Grenze; dass der volle Entwurfsraum die Verformung
+    einhält, prüft jeder Lauf vorab (`nachrechnung.pruefe_verformungsziel`).
     """
     v_ende = 1.0 - REDUKTION_MIN_PROZENT / 100.0
     for name in _verfehlt(schwer):
-        if name == "verformung" or name not in leicht.kennzahlen:
+        if name in ("verformung", "frequenz") or name not in leicht.kennzahlen:
             continue
         wert = schwer.kennzahlen[name]
         steigung = _steigung(leicht.volumen, leicht.kennzahlen[name], schwer.volumen, wert)

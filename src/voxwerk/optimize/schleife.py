@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from voxwerk.core.frequenz import oberes_ende_Hz
 from voxwerk.design.stufen import HeavisideProjektion
 from voxwerk.fem.loeser import Loesungsbericht, Warmstart
 from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
@@ -359,6 +360,8 @@ class Protokollzeile:
     """Stützdefizit der Zonen-Unterseiten (Modus „Ohne Stützen“); `None` ohne diese Bedingung."""
     verformung_mm: tuple[float, ...] | None = None
     """Größte Verschiebung an den Lastflächen je Lastfall; `None` ohne Verformungsgrenze."""
+    frequenz_Hz: float | None = None
+    """Niedrigste Resonanzfrequenz am Entwurf der Bedingungen; `None` ohne Frequenzbereich."""
 
     def als_json(self) -> str:
         """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
@@ -370,6 +373,7 @@ class Protokollzeile:
             "stuetzbedarf",
             "zonenstuetze",
             "verformung_mm",
+            "frequenz_Hz",
         ):
             if daten[name] is None:
                 del daten[name]
@@ -493,6 +497,8 @@ class Ergebnis:
     grenzausnutzung: float | None = None
     """Größter Anteil einer Grenze für Verschiebung oder Verdrehung, mit der der Lauf rechnete, am
     selben Entwurf; 1 heißt genau an der Grenze. `None` ohne solche Grenze."""
+    frequenz_Hz: float | None = None
+    """Niedrigste Resonanzfrequenz am selben Entwurf; `None` ohne Frequenzbereich."""
 
     erste_iteration: int = 0
     """Die Nummer der ersten Iteration dieses Laufs (`optimiere(erste_iteration=...)`)."""
@@ -813,6 +819,10 @@ def nebenbedingungen(
     for bedingung, ableitung in zip(werte.verformung, werte.d_verformung, strict=True):
         g.append(VERFORMUNG_GEWICHT * (bedingung.wert - 1.0))
         dg.append(VERFORMUNG_GEWICHT * ableitung)
+    if werte.frequenz is not None:
+        assert werte.d_frequenz is not None
+        g.append(FREQUENZ_GEWICHT * (werte.frequenz.wert - 1.0))
+        dg.append(FREQUENZ_GEWICHT * werte.d_frequenz)
     if werte.zonenstuetze is not None:
         # Zuletzt: Stützdefizit der Zonen-Unterseiten (Modus „Ohne Stützen“), auf die Toleranz
         # normiert wie das Volumen auf seine Schranke.
@@ -829,7 +839,9 @@ def _baue_optimierer(
     # Eine Bedingung fuer das Volumen, dazu eine je Lastfall fuer die
     # Festigkeit -- dieselbe Reihenfolge wie in `nebenbedingungen`.
     # Dazu eine je Lastfall fuer die Verformungsgrenze.
-    anzahl = 1 + len(funktionale.normierte) + (funktionale.zonenstuetze is not None)
+    # Danach die Frequenz und die Stütze unter Zonen.
+    anzahl = 1 + len(funktionale.normierte)
+    anzahl += (funktionale.frequenz is not None) + (funktionale.zonenstuetze is not None)
     if kurz == "mma":
         return MmaOptimierer(
             anzahl_variablen=funktionale.n_aktiv,
@@ -841,6 +853,8 @@ def _baue_optimierer(
     if kurz == "oc":
         if funktionale.verformungen:
             raise ValueError("Die Verformungsgrenze ist eine eigene Bedingung und braucht MMA.")
+        if funktionale.frequenz is not None:
+            raise ValueError("Der Frequenzbereich ist eine eigene Bedingung und braucht MMA.")
         if funktionale.zonenstuetze is not None:
             raise ValueError(
                 "Die Stütze unter geschützten Zonen ist eine eigene Bedingung und braucht MMA."
@@ -996,6 +1010,11 @@ trennt damit sicher zwischen "getroffen" und "nicht eingehalten", ohne
 bei jedem Rundungsrest zu melden.
 """
 
+FREQUENZ_GEWICHT = 0.05
+"""Faktor vor der Frequenzbedingung in MMA, aus demselben Grund wie `VERFORMUNG_GEWICHT`: Ist die
+Frequenz nicht erreichbar, geht die bestellte Reduktion vor. Gemessen am Motorhalter (31.12.2026):
+200 Hz verlangt, 147 Hz erreicht, Masse auf 0,00 %."""
+
 VERFORMUNG_GEWICHT = 0.05
 """Faktor vor der Verformungsbedingung in MMA. Erfüllbar ändert er nichts (`g <= 0` bleibt
 dasselbe). Lassen sich Volumen und Verformung nicht zugleich einhalten, verletzt MMA beide nach
@@ -1031,6 +1050,16 @@ class Zulaessigkeit:
     """Die Grenze, mit der der Lauf gerechnet hat."""
     grenzausnutzung: float | None = None
     """Nur mit Grenzen je Kraft: der größte Anteil einer Grenze des Laufs."""
+    frequenz_Hz: float | None = None
+    """Niedrigste Resonanzfrequenz im Lauf; `None` ohne Frequenzbereich."""
+    frequenz_verlangt_Hz: float | None = None
+
+    @property
+    def frequenz_eingehalten(self) -> bool | None:
+        """`None` ohne Frequenzbereich."""
+        if self.frequenz_Hz is None or self.frequenz_verlangt_Hz is None:
+            return None
+        return self.frequenz_Hz >= self.frequenz_verlangt_Hz
 
     @property
     def verformung_eingehalten(self) -> bool | None:
@@ -1062,6 +1091,7 @@ class Zulaessigkeit:
             and self.festigkeit_eingehalten is not False
             and self.zonenstuetze_eingehalten is not False
             and self.verformung_eingehalten is not False
+            and self.frequenz_eingehalten is not False
         )
 
     def als_text(self) -> str:
@@ -1092,6 +1122,12 @@ class Zulaessigkeit:
                 f"{self.verformung_grenze_mm:.3g} mm)"
                 + ("" if self.verformung_eingehalten else " -- nicht eingehalten")
             )
+        if self.frequenz_Hz is not None and self.frequenz_verlangt_Hz is not None:
+            teile.append(
+                f"niedrigste Resonanzfrequenz im Lauf {self.frequenz_Hz:.0f} Hz (verlangt über "
+                f"{self.frequenz_verlangt_Hz:g} Hz)"
+                + ("" if self.frequenz_eingehalten else " -- nicht eingehalten")
+            )
         vorne = "Beim Abbruch eingehalten: " if self.zulaessig else "Beim Abbruch: "
         return vorne + "; ".join(teile)
 
@@ -1100,10 +1136,11 @@ class Zulaessigkeit:
         """Gewarnt wird nur im eigentlich gemeinten Fall.
 
         An der Iterationsgrenze sagt `pruefe_konvergenz` schon, was los
-        ist; zwei Warnungen zu derselben Sache sind eine zu viel. Die Verformungsgrenze warnt
-        hier nicht: Für sie zählt das fertige Netz, und dort steht sie im Urteil.
+        ist; zwei Warnungen zu derselben Sache sind eine zu viel. Verformungsgrenze und
+        Frequenzbereich warnen hier nicht: Für sie zählt das fertige Netz, und dort stehen sie im
+        Urteil.
         """
-        ohne = replace(self, verformung_mm=None, grenzausnutzung=None)
+        ohne = replace(self, verformung_mm=None, grenzausnutzung=None, frequenz_Hz=None)
         if ohne.zulaessig or self.abbruchgrund == "iterationsgrenze":
             return ()
         return (
@@ -1136,6 +1173,8 @@ def zulaessigkeit(lauf: Any) -> Zulaessigkeit:
             if getattr(aufgabe, "kraftgrenzen", ())
             else None
         ),
+        frequenz_Hz=getattr(lauf.ergebnis, "frequenz_Hz", None),
+        frequenz_verlangt_Hz=oberes_ende_Hz(getattr(aufgabe, "frequenzbereiche", ())),
     )
 
 
@@ -1330,6 +1369,7 @@ def optimiere(
                 stuetzbedarf=werte.stuetzbedarf,
                 zonenstuetze=werte.zonenstuetze,
                 verformung_mm=_verformung_mm(werte),
+                frequenz_Hz=None if werte.frequenz is None else werte.frequenz.niedrigste_Hz,
                 volumenanteil=werte.gedrucktes_volumen,
                 grauanteil=werte.grauanteil,
                 aenderung=aenderung,
@@ -1457,6 +1497,7 @@ def optimiere(
         zonenstuetze=werte.zonenstuetze,
         verformung_mm=_verformung_mm(werte),
         grenzausnutzung=max((v.ausnutzung for v in werte.verformung), default=None),
+        frequenz_Hz=None if werte.frequenz is None else werte.frequenz.niedrigste_Hz,
         erste_iteration=erste_iteration,
     )
 

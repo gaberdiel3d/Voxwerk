@@ -1888,7 +1888,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._knicktafel.fuelle(self._knickfeld.lastfaelle, self._knickfeld.faktoren)
         if self._schwingungsfeld is not None:
             self._resonanztafel.fuelle(
-                self._schwingungsfeld.frequenzen_Hz, self._schwingungsfeld.massenanteile
+                self._schwingungsfeld.frequenzen_Hz,
+                self._schwingungsfeld.massenanteile,
+                self._schwingungsfeld.bereiche,
             )
 
     def _schwingungen_weglegen(self) -> None:
@@ -4709,6 +4711,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 k.bettflaechen,
                 k.symmetrie,
                 k.beschleunigungen,
+                k.frequenzbereiche,
             ):
                 belegt.update(e.name for e in eintraege)
         n = 1
@@ -5473,6 +5476,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 konf, None if alt is None else alt.name, neu
             ),
             "Beschleunigung",
+        )
+
+    def _frequenzbereich_festlegen(self, name: str | None = None) -> None:
+        """Knopf „Frequenzbereich“: ein neuer, oder mit `name` einen vorhandenen ändern."""
+        from voxwerk.ui.qt.lastdetails import FrequenzbereichDialog
+
+        if self.konfiguration is None:
+            self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."), 4000)
+            return
+        self._vorgemerktes_uebernehmen()
+        alt = next((b for b in self.konfiguration.frequenzbereiche if b.name == name), None)
+        dialog = FrequenzbereichDialog(alt, self, self._freier_name("frequenzbereich"))
+        self._allgemeine_uebernehmen(
+            dialog,
+            lambda konf, neu: lasten_modul.mit_frequenzbereich(
+                konf, None if alt is None else alt.name, neu
+            ),
+            "Frequenzbereich",
         )
 
     def _lastfaelle_fuer_allgemeine(self) -> tuple[int, ...] | None:

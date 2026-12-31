@@ -37,6 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
+from voxwerk.core.frequenz import oberes_ende_Hz
 from voxwerk.core.problem import Aufgabe
 from voxwerk.design.stufen import (
     Dichtefilter,
@@ -51,6 +52,7 @@ from voxwerk.fem.loeser import SUCHTOLERANZ, Warmstart
 from voxwerk.fem.operator import FEOperator
 from voxwerk.manufacturing import Ueberhangfilter
 from voxwerk.material import steifigkeit
+from voxwerk.optimize.frequenz import Frequenzbedingung
 from voxwerk.optimize.funktionale import Funktionale
 from voxwerk.optimize.grenzverbund import Grenzverbund
 from voxwerk.optimize.robust import RobusteFormulierung, Umschaltzustand
@@ -229,6 +231,23 @@ def baue_verformungsbedingungen(
     return [Verformungsbedingung(knoten, grenze) for _ in aufgabe.lastfaelle]
 
 
+def baue_frequenzbedingung(aufgabe: Aufgabe) -> Frequenzbedingung | None:
+    """Die niedrigste Frequenz über das obere Ende aller Bereiche; None ohne Bereich.
+
+    Auch bei mehreren Bereichen das oberste Ende: Eine Schwingung zwischen zwei Bereiche zu setzen
+    hieße, das Bauteil dort gezielt weicher zu machen, gegen das Ziel der Optimierung.
+    """
+    ende = oberes_ende_Hz(aufgabe.frequenzbereiche)
+    if ende is None:
+        return None
+    return Frequenzbedingung(
+        ende,
+        aufgabe.material.dichte_t_mm3,
+        aufgabe.gitter.elementvolumen_mm3,
+        aufgabe.punktmassen,
+    )
+
+
 def _ohne_winkelgrenze(rho: np.ndarray) -> tuple[float, np.ndarray]:
     """Am Grenzfall 90° lässt das Winkelkriterium jede Unterseite zu."""
     return 0.0, np.zeros_like(rho)
@@ -314,6 +333,7 @@ def baue_funktionale(
         stuetzbewertung=stuetzbewertung,
         zonenstuetze=zonenstuetze,
         verformungen=baue_verformungsbedingungen(aufgabe),
+        frequenz=baue_frequenzbedingung(aufgabe),
     )
 
 

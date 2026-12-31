@@ -44,6 +44,7 @@ from voxwerk.fem.operator import (
     simp_skalierung,
 )
 from voxwerk.fem.schraeg import projiziere
+from voxwerk.optimize.frequenz import Frequenzbedingung, Frequenzwert
 from voxwerk.optimize.verformung import Verformungsbedingung, verformung_und_ableitung
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.sensitivitaet import festigkeit_und_ableitung
@@ -156,6 +157,9 @@ class Iterationswerte:
     # Mit Verformungsgrenze: ein `verformung.Verformungswert` je Lastfall.
     verformung: tuple = ()
     d_verformung: tuple = ()
+    # Mit Frequenzbereich: die Bedingung an die niedrigste Resonanzfrequenz.
+    frequenz: Frequenzwert | None = None
+    d_frequenz: np.ndarray | None = None
 
     def zielfunktion(self, bezug: float, stuetzgewicht: float) -> tuple[float, np.ndarray]:
         """Normierte Nachgiebigkeit und ggf. gewichteter Bedarf an Stützkontakt."""
@@ -192,6 +196,7 @@ class Funktionale:
         stuetzbewertung: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
         zonenstuetze: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
         verformungen: Sequence[Verformungsbedingung] | None = None,
+        frequenz: Frequenzbedingung | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -278,6 +283,8 @@ class Funktionale:
                 "Verformungsbedingungen -- je Lastfall gehört genau eine dazu."
             )
         self.verformungen = list(verformungen) if verformungen is not None else []
+        self.frequenz = frequenz
+        self._schwingend: FEOperator | None = None
         # Die Loesungen der laufenden Auswertung; `auswerten` legt je Aufruf
         # eine neue Liste an, `_mitschreiben` haengt daran an.
         self._mitschrift: list[Loesungsbericht] = []
@@ -513,6 +520,39 @@ class Funktionale:
             ohne=ohne,
         )
 
+    def _frequenz(
+        self, dichte, strafexponent, loeser, ohne=None
+    ) -> tuple[Frequenzwert | None, np.ndarray | None]:
+        """Die Frequenzbedingung mit dem Löser dieser Iteration; ohne Bereich zweimal None.
+
+        Mit Bolzenkontakt hält der Bolzen hier ringsum, wie im Nachweis: Schwingungen gibt es nur
+        in einer linearen Rechnung. Das ist ein anderer Operator, also ein eigener Löser.
+        """
+        if self.frequenz is None:
+            return None, None
+        operator = self.operator
+        if self._kontakt is not None:
+            if self._schwingend is None:
+                self._schwingend = self.operator.mit_sperren(
+                    self._kontakt.sperren(self._kontakt.alle_anliegend())
+                )
+            operator = self._schwingend
+            loeser = als_adjungiert(
+                self._loeser_fuer(
+                    operator,
+                    simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent),
+                )
+            )
+        return self.frequenz.auswerten(
+            operator,
+            dichte,
+            loeser,
+            e_min=self.e_min,
+            strafexponent=strafexponent,
+            warmstart=self.warmstart,
+            ohne=ohne,
+        )
+
     def auswerten(
         self,
         x: np.ndarray,
@@ -572,6 +612,9 @@ class Funktionale:
             )
             verformung = tuple(werte_u)
             ableitungen = [*ableitungen, *d_u]
+        frequenz, d_f = self._frequenz(dichte, strafexponent, loeser)
+        if d_f is not None:
+            ableitungen = [*ableitungen, d_f]
 
         # Schritte 6 und 7 in **einem** Gang durch die Kette.
         #
@@ -601,7 +644,8 @@ class Funktionale:
         d_nachgiebigkeit = zurueck[0]
         n_alle = len(ableitungen)
         d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
-        d_verformung = tuple(zurueck[1 + n_fest : 1 + n_alle])
+        d_verformung = tuple(zurueck[1 + n_fest : 1 + n_fest + len(verformung)])
+        d_frequenz = None if frequenz is None else zurueck[n_alle]
         d_volumenanteil = zurueck[1 + n_alle]
         (stuetzbedarf, d_stuetzbedarf), (zonenstuetze, d_zonenstuetze) = zuordnen(
             stuetzen, zurueck[2 + n_alle :]
@@ -618,6 +662,8 @@ class Funktionale:
             d_festigkeit=d_festigkeit,
             verformung=verformung,
             d_verformung=d_verformung,
+            frequenz=frequenz,
+            d_frequenz=d_frequenz,
             loesungen=tuple(mitschrift),
             stuetzbedarf=stuetzbedarf,
             d_stuetzbedarf=d_stuetzbedarf,

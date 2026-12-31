@@ -7,7 +7,8 @@ K φ = ω² M φ mit f = ω / 2π. K, Lager und Federn sind die des Nachweises, 
 Massenmatrix des Bauteils plus je Punktmasse m Σ D_d D_d^T; D_d verteilt eine Einheitskraft im
 Schwerpunkt der Masse auf ihre Flächen, genau wie ihre statische Last.
 
-**Kein Urteil.** Die Frequenzen gehören zum Bauteil; ob eine stört, hängt davon ab, was es anregt.
+**Ein Urteil nur mit Frequenzbereich.** Die Frequenzen gehören zum Bauteil; ob eine stört, hängt
+davon ab, was es anregt. Das sagt erst ein Bereich, den der Nutzer freihalten will.
 
 **Verfahren.** Block-Lanczos mit K⁻¹ M im Skalarprodukt von M und voller Orthogonalisierung. Ein
 Schritt ist eine Lösung mit dem Mehrgitter, das der Nachweis schon aufgebaut hat. Zwei Vektoren je
@@ -26,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from voxwerk.config.pruefung import RESONANZEN_MAX, pruefe_resonanz_bis, pruefe_resonanzen
+from voxwerk.core.frequenz import Bereichsbefund, Frequenzbereich, pruefe_bereich
 
 LOESERTOLERANZ = 1e-4
 """CG-Toleranz je Lösung, gröber als im Nachweis. Gemessen am Motorhalter mit Punktmasse (206.925
@@ -83,6 +85,13 @@ class Resonanzbefund:
     """Die übrigen Punktmassen."""
     hinweis: str = ""
     """Warum es keine Frequenzen gibt; leer: gerechnet."""
+    bereiche: tuple[Frequenzbereich, ...] = ()
+    """Die Bereiche, die frei bleiben sollen; `bis_Hz` reicht dann bis zu ihrem höchsten Ende."""
+
+    @property
+    def bereichsbefunde(self) -> tuple[Bereichsbefund, ...]:
+        werte = [s.frequenz_Hz for s in self.schwingungen]
+        return tuple(pruefe_bereich(b, werte, not self.weitere) for b in self.bereiche)
 
 
 @lru_cache(maxsize=2)
@@ -157,12 +166,14 @@ def kleinste_eigenpaare(
     n: int,
     anzahl: int,
     bis_omega2: float | None = None,
+    mindestens: int = 0,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Die `anzahl` kleinsten ω² mit ihren Formen (auf φ^T M φ = 1), dazu die Zahl der Lösungen.
 
     `loese(f)` gibt K⁻¹ f mit null an den Lagern. Kleine Modelle haben weniger Freiheitsgrade als
     verlangte Schwingungen; dann kommen weniger zurück. Mit `bis_omega2` sind es alle bis dahin und
-    die nächste darüber (sie belegt, dass darunter keine fehlt), höchstens `anzahl`.
+    die nächste darüber (sie belegt, dass darunter keine fehlt), wenigstens `mindestens` und
+    höchstens `anzahl`.
 
     Raises:
         RuntimeError: wenn die Schwingungen nach der Höchstzahl an Lösungen nicht feststehen.
@@ -198,7 +209,7 @@ def kleinste_eigenpaare(
         werte, s = werte[::-1], s[:, ::-1]
         verlangt = anzahl
         if bis_omega2 is not None:
-            verlangt = min(anzahl, int(np.sum(werte * bis_omega2 >= 1.0)) + 1)
+            verlangt = min(anzahl, max(mindestens, int(np.sum(werte * bis_omega2 >= 1.0)) + 1))
         m = min(verlangt, gerechnet)
         # Was der Unterraum noch nicht kennt: der Anteil in den neuen Vektoren.
         residuum = np.linalg.norm(h[gerechnet : len(v), :gerechnet] @ s[:, :m], axis=0)
@@ -304,6 +315,7 @@ def rechne_resonanzen(
     vorrat: dict[str, Any] | None = None,
     starr: Sequence[np.ndarray] = (),
     bis_Hz: float = 0.0,
+    mindestens: int = 0,
 ) -> tuple[tuple[Schwingung, ...], np.ndarray, int]:
     """Die tiefsten Schwingungen, ihre Formen ``(Schwingungen, N)`` und die Zahl der Lösungen.
 
@@ -313,7 +325,7 @@ def rechne_resonanzen(
     Punktmasse, die ihre Flächen starr verbindet, deren Knoten. Dafür braucht es andere Sperren,
     also einen eigenen Aufbau; `vorrat` wird dann vorher geleert, damit nicht beide im Speicher
     liegen. `bis_Hz` statt `anzahl` (dann 0): alle Schwingungen bis dahin und die nächste darüber,
-    höchstens `RESONANZEN_MAX` + 1.
+    höchstens `RESONANZEN_MAX` + 1 und wenigstens `mindestens`.
 
     Raises:
         ValueError: wenn die Anzahl unbrauchbar ist oder die Lager das Bauteil nicht halten.
@@ -376,6 +388,7 @@ def rechne_resonanzen(
         int(basis.N),
         anzahl or RESONANZEN_MAX + 1,
         (2.0 * np.pi * bis_Hz) ** 2 if bis_Hz else None,
+        mindestens,
     )
     schwingungen = []
     for w2, phi in zip(omega2, formen, strict=True):

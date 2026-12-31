@@ -19,6 +19,7 @@ from voxwerk.ui.laufanzeige import laufname
 from voxwerk.ui.qt import szene
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.ergebniskarte import Ergebniskarte
+from voxwerk.ui.qt.resonanzdiagramm import BEREICHSFARBE
 from voxwerk.ui.qt.startseite import Startseite
 from voxwerk.ui.sprache import uebersetze
 from voxwerk.ui.uebersichtsnamen import anzeigename, beschriftung, zonenname
@@ -45,6 +46,9 @@ ROLLE_ALLGEMEIN = QtCore.Qt.ItemDataRole.UserRole + 1
 
 BESCHLEUNIGUNG = "beschleunigung:"
 """Vorsatz in `ROLLE_ALLGEMEIN`: Beschleunigungen gibt es mehrere, dahinter steht ihr Name."""
+
+FREQUENZBEREICH = "frequenzbereich:"
+"""Ebenso für die Frequenzbereiche, die frei bleiben sollen."""
 
 ROLLE_LAUF = QtCore.Qt.ItemDataRole.UserRole + 2
 """Im Baum: der Ordner des Laufs als Text."""
@@ -83,6 +87,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.ansicht = ansicht
         self._kennung = None
         self._farbpunkte = {art: _farbpunkt(farbe) for art, farbe in FARBE_JE_ART.items()}
+        self._frequenzpunkt = _farbpunkt(BEREICHSFARBE)
         self._baue_modern()
         self._ordne_arbeitsfelder()
         self._phase(0)
@@ -497,6 +502,18 @@ class Arbeitsoberflaeche(QtCore.QObject):
                     if b.gegenanteil is not None:
                         hinweis += "\n" + uebersetze("wirkt in beide Richtungen")
                     eintrag.setToolTip(0, hinweis)
+                for bereich in k.frequenzbereiche:
+                    spanne = f"{zahlen.kurz(bereich.von_Hz)}–{zahlen.kurz(bereich.bis_Hz)} Hz"
+                    eintrag = QtWidgets.QTreeWidgetItem(
+                        gruppe, [f"{anzeigename(bereich.name)} · {spanne}"]
+                    )
+                    eintrag.setIcon(0, self._frequenzpunkt)
+                    eintrag.setData(0, ROLLE_ALLGEMEIN, FREQUENZBEREICH + bereich.name)
+                    eintrag.setToolTip(
+                        0,
+                        f"{bereich.name}\n{uebersetze('Frequenzbereich')} {spanne}\n"
+                        f"{uebersetze('Hier soll das Bauteil nicht mitschwingen.')}",
+                    )
             gruppe.setExpanded(True)
         if k is not None:
             material = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Material")])
@@ -603,6 +620,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 self.f._bearbeite_aus_liste(zeile.art, zeile.name)
             elif allgemein.startswith(BESCHLEUNIGUNG):
                 self.f._beschleunigung_festlegen(allgemein.removeprefix(BESCHLEUNIGUNG))
+            elif allgemein.startswith(FREQUENZBEREICH):
+                self.f._frequenzbereich_festlegen(allgemein.removeprefix(FREQUENZBEREICH))
             else:
                 getattr(self.f, f"_{allgemein}_festlegen")()
 
@@ -627,6 +646,9 @@ class Arbeitsoberflaeche(QtCore.QObject):
             k,
             beschleunigungen=tuple(
                 b for b in k.beschleunigungen if BESCHLEUNIGUNG + b.name not in allgemein
+            ),
+            frequenzbereiche=tuple(
+                b for b in k.frequenzbereiche if FREQUENZBEREICH + b.name not in allgemein
             ),
             **dict.fromkeys(allgemein & ALLGEMEINE.keys()),
         )

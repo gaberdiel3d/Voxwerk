@@ -52,6 +52,7 @@ from voxwerk.config.lesen import (
     pruefe_verschiebungsrichtung,
 )
 from voxwerk.core.drehbereich import pruefe_drehbereich
+from voxwerk.core.frequenz import Frequenzbereich
 from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.report.bericht import RICHTUNGSTEXT
 from voxwerk.ui.zahlen import kurz
@@ -791,6 +792,22 @@ def mit_beschleunigung(
     ergebnis = replace(konfiguration, beschleunigungen=tuple(liste))
     _pruefe_nummern(ergebnis)
     return ergebnis
+
+
+def mit_frequenzbereich(
+    konfiguration: Konfiguration, alt: str | None, neu: Frequenzbereich | None
+) -> Konfiguration:
+    """Dieselbe Konfiguration mit einem neuen, geänderten oder entfernten Frequenzbereich.
+
+    Raises:
+        ValueError: wenn ein anderer Bereich schon so heißt.
+    """
+    liste = [neu if b.name == alt else b for b in konfiguration.frequenzbereiche]
+    if alt is None:
+        liste.append(neu)
+    fertig = tuple(b for b in liste if b is not None)
+    _pruefe_namen([b.name for b in fertig], "Frequenzbereiche")
+    return replace(konfiguration, frequenzbereiche=fertig)
 
 
 def mit_schwerkraft(

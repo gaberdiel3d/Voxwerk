@@ -5285,4 +5285,37 @@ VORLAGEN: dict[str, str] = {
     "dreht sich von {0}° bis {1}°": "rotates from {0}° to {1}°",
     "beide Richtungen, zurück {0} %": "both directions, back {0} %",
     "Winkel {0}° bis {1}°": "angle {0}° to {1}°",
+    (
+        "Der Frequenzbereich '{0}' geht von {1} bis {2} Hz. Das Ende muss über dem Anfang "
+        "liegen, der Anfang bei 0 oder darüber und das Ende höchstens bei {3} Hz."
+    ): (
+        "The frequency range '{0}' goes from {1} to {2} Hz. The end must be above the start, the "
+        "start at 0 or above and the end at {3} Hz at most."
+    ),
+    "Die verlangte Frequenz muss positiv sein, angegeben ist {0}.": (
+        "The required frequency must be positive; given is {0}."
+    ),
+    "niedrigste Resonanzfrequenz im Lauf {0} Hz (verlangt über {1} Hz)": (
+        "lowest resonance frequency in the run {0} Hz (required above {1} Hz)"
+    ),
+    "  Frei halten:    '{0}' von {1} bis {2} Hz": "  Keep free:      '{0}' from {1} to {2} Hz",
+    "Das Bauteil schwingt bei {0} Hz mit; '{1}' soll von {2} bis {3} Hz frei bleiben": (
+        "The part resonates at {0} Hz; '{1}' should stay free from {2} to {3} Hz"
+    ),
+    (
+        "Darunter liegt eine Resonanzfrequenz bei {0}. Ein Motor läuft beim Hochdrehen kurz "
+        "durch sie hindurch."
+    ): (
+        "There is a resonance frequency below it at {0}. A motor briefly passes through it while "
+        "speeding up."
+    ),
+    "Sie liegt in '{0}' und sollte dort nicht liegen.": (
+        "It lies within '{0}' and should not be there."
+    ),
+    "Darin schwingt das Bauteil mit: {0}": "The part resonates in it at: {0}",
+    "{0}: {1} bis {2} Hz": "{0}: {1} to {2} Hz",
+    "Das sind {0} bis {1} U/min.": "That is {0} to {1} rpm.",
+    "P-Norm {0} über {1} Schwingungen, Gewicht {2}": (
+        "P-norm {0} over {1} vibration modes, weight {2}"
+    ),
 }

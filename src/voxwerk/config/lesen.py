@@ -49,6 +49,7 @@ from voxwerk.core.drehbereich import (
     gedrehte_last,
     pruefe_drehbereich,
 )
+from voxwerk.core.frequenz import Frequenzbereich
 from voxwerk.core.problem import (
     VOXELTEILER,
     DruckerVorgaben,
@@ -107,8 +108,10 @@ FELDER_OBEN = (
     "beschleunigungen",
     "schwerkraft",
     "fliehkraft",
+    "frequenzbereiche",
     "experte",
 )
+FELDER_FREQUENZBEREICH = ("name", "von_Hz", "bis_Hz")
 FELDER_SCHWERKRAFT = ("lastfall", "richtung", "beschleunigung_m_s2")
 FELDER_BEWEGUNGSGRENZE = ("verschiebung_mm", "verschiebung_richtung", "verdrehung_grad")
 """Grenzen je Kraft oder Punktmasse; sie ändern weder Lasten noch Spannungen."""
@@ -1091,6 +1094,8 @@ class Konfiguration:
     schwerkraft: SchwerkraftAngabe | None = None
     fliehkraft: FliehkraftAngabe | None = None
     beschleunigungen: tuple[BeschleunigungAngabe, ...] = ()
+    frequenzbereiche: tuple[Frequenzbereich, ...] = ()
+    """Bereiche, in denen das Bauteil nicht mitschwingen soll; leer: Frequenzen zählen nicht."""
     federn: tuple[FederAngabe, ...] = ()
     symmetrie: tuple[SymmetrieAngabe, ...] = ()
     warnungen: tuple[str, ...] = ()
@@ -1466,6 +1471,25 @@ def _lies_beschleunigungen(daten: dict[str, Any], wo: str) -> tuple[Beschleunigu
             )
         )
     pruefe_namen_eindeutig([b.name for b in ergebnis], f"{wo}, 'beschleunigungen'")
+    return tuple(ergebnis)
+
+
+def _lies_frequenzbereiche(daten: dict[str, Any], wo: str) -> tuple[Frequenzbereich, ...]:
+    """Der Abschnitt `frequenzbereiche`; fehlt er, gibt es keine."""
+    ergebnis = []
+    for i, eintrag in enumerate(daten.get("frequenzbereiche") or []):
+        stelle = f"{wo}, Frequenzbereich {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_FREQUENZBEREICH, stelle)
+        ergebnis.append(
+            Frequenzbereich(
+                name=name_von(eintrag, stelle),
+                von_Hz=zahl(eintrag, "von_Hz", stelle),
+                bis_Hz=zahl(eintrag, "bis_Hz", stelle),
+            )
+        )
+    pruefe_namen_eindeutig([b.name for b in ergebnis], f"{wo}, 'frequenzbereiche'")
     return tuple(ergebnis)
 
 
@@ -2137,6 +2161,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         schwerkraft=schwerkraft,
         fliehkraft=fliehkraft,
         beschleunigungen=beschleunigungen,
+        frequenzbereiche=_lies_frequenzbereiche(daten, wo),
         federn=federn,
         symmetrie=symmetrie,
         warnungen=(*vorgabenwarnungen(drucker, voxelgroesse, bettflaechen), *experte_warnung),

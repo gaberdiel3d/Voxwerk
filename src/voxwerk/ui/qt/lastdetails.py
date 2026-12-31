@@ -22,7 +22,9 @@ from voxwerk.config.lesen import (
     FliehkraftAngabe,
     SchwerkraftAngabe,
 )
+from voxwerk.core.frequenz import FREQUENZ_MAX_HZ, Frequenzbereich
 from voxwerk.ui import einheiten as eh
+from voxwerk.ui import zahlen
 from voxwerk.ui.lasten import Zeile
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.sprache import uebersetze
@@ -382,6 +384,91 @@ class BeschleunigungDialog(QtWidgets.QDialog):
             richtung=np.array([k.value() for k in self._richtung], dtype=float),
             wert_g=self._wert_g,
             gegenanteil=self._gegenanteil if self._gegen.isChecked() else None,
+        )
+
+
+class FrequenzbereichDialog(QtWidgets.QDialog):
+    """Ein Bereich, in dem das Bauteil nicht mitschwingen soll: Name, von, bis."""
+
+    def __init__(
+        self, angabe: Frequenzbereich | None, eltern=None, vorschlag: str = "frequenzbereich1"
+    ) -> None:
+        super().__init__(eltern)
+        self.setWindowTitle(
+            uebersetze("Frequenzbereich" if angabe is None else "Frequenzbereich bearbeiten")
+        )
+        anordnung = QtWidgets.QVBoxLayout(self)
+        hinweis = QtWidgets.QLabel(
+            uebersetze(
+                "In diesem Bereich soll das Bauteil nicht mitschwingen, zum Beispiel weil ein "
+                "Motor oder die Maschine, an der es hängt, dort rüttelt."
+            )
+        )
+        hinweis.setWordWrap(True)
+        hinweis.setProperty("rolle", "hinweis")
+        anordnung.addWidget(hinweis)
+        form = QtWidgets.QFormLayout()
+        self._name = QtWidgets.QLineEdit(vorschlag if angabe is None else angabe.name)
+        form.addRow(uebersetze("Name"), self._name)
+        self._von = self._feld(
+            0.0 if angabe is None else angabe.von_Hz,
+            "Wo der Bereich anfängt. Mit 0 darf das Bauteil erst über dem Ende mitschwingen.",
+        )
+        form.addRow(uebersetze("Von"), self._von)
+        self._bis = self._feld(
+            0.0 if angabe is None else angabe.bis_Hz,
+            "Wo der Bereich endet. Lass Abstand: Das Bauteil schwingt auch knapp neben seiner "
+            "Resonanzfrequenz mit. Rüttelt ein Motor bis 120 Hz, trage hier etwa 150 Hz ein.",
+        )
+        form.addRow(uebersetze("Bis"), self._bis)
+        self._drehzahl = QtWidgets.QLabel()
+        self._drehzahl.setProperty("rolle", "hinweis")
+        form.addRow("", self._drehzahl)
+        anordnung.addLayout(form)
+        for feld in (self._von, self._bis):
+            feld.valueChanged.connect(self._zeige_drehzahl)
+        self._zeige_drehzahl()
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self._annehmen)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    @staticmethod
+    def _feld(wert: float, hinweis: str) -> QtWidgets.QDoubleSpinBox:
+        feld = QtWidgets.QDoubleSpinBox()
+        feld.setRange(0.0, FREQUENZ_MAX_HZ)
+        feld.setDecimals(1)
+        feld.setSuffix(" Hz")
+        feld.setKeyboardTracking(False)
+        feld.setValue(wert)
+        feld.setToolTip(uebersetze(hinweis))
+        return feld
+
+    def _zeige_drehzahl(self, *_wert) -> None:
+        von, bis = (zahlen.zahl(60.0 * f.value(), 0) for f in (self._von, self._bis))
+        self._drehzahl.setText(uebersetze(f"Das sind {von} bis {bis} U/min."))
+
+    def _annehmen(self) -> None:
+        """Was fehlt, wird gleich gesagt; der Dialog bleibt dabei offen."""
+        try:
+            self.ergebnis()
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(
+                self, uebersetze("Frequenzbereich"), uebersetze(str(fehler))
+            )
+            return
+        self.accept()
+
+    def ergebnis(self) -> Frequenzbereich:
+        return Frequenzbereich(
+            self._name.text().strip(), float(self._von.value()), float(self._bis.value())
         )
 
 

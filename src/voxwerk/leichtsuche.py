@@ -52,7 +52,7 @@ START_OHNE_ANALYSE = 40
 RUNDENDATEI = ".leicht_runde.yaml"
 """Die Konfiguration der laufenden Runde, neben der des Nutzers (ihre Pfade sind relativ)."""
 
-_MIT_KENNZAHL = ("festigkeit", "netznachweis", "verformung", "knicken")
+_MIT_KENNZAHL = ("festigkeit", "netznachweis", "verformung", "knicken", "frequenzbereich")
 """Schritte des Urteils, deren Beanstandung schon in einer Kennzahl steckt."""
 
 GRUND_TEXT = {
@@ -114,6 +114,8 @@ def lies_befund(ordner: Path, reduktion: int) -> Rundenbefund:
         kennzahlen["verformung"] = float(werte["grenzausnutzung"])
     if werte.get("knickfaktor", 0.0) > 0.0:
         kennzahlen["knicken"] = 1.0 / float(werte["knickfaktor"])
+    if "frequenzausnutzung" in werte:
+        kennzahlen["frequenz"] = float(werte["frequenzausnutzung"])
 
     schritte: Mapping[str, Mapping[str, Any]] = daten.get("schritte", {})
     maengel = [
@@ -130,7 +132,7 @@ def lies_befund(ordner: Path, reduktion: int) -> Rundenbefund:
     # oder zerfällt das Bauteil, hilft mehr Material, auch ohne Nachweis.
     nachweis_fehlt = any(
         name in schritte and schritte[name]["zustand"] == NICHT_AUSFUEHRBAR
-        for name in ("netznachweis", "verformung", "knicken")
+        for name in ("netznachweis", "verformung", "knicken", "frequenzbereich")
     )
     ungeprueft = (
         nachweis_fehlt
@@ -231,6 +233,8 @@ def _befundtext(b: Rundenbefund) -> str:
             if knick is None
             else f"Ausgenutzt: Festigkeit {fest} %, Verformung {weg} %, Knicken {knick} %."
         )
+        if b.kennzahlen.get("frequenz", 0.0) > 1.0:
+            zeilen.append("Im Frequenzbereich, der frei bleiben soll, schwingt das Bauteil mit.")
     return "\n".join([*zeilen, *b.maengel])
 
 

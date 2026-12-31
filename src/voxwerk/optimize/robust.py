@@ -816,6 +816,9 @@ class RobusteFormulierung:
             )
             verformung = tuple(werte_u)
             ableitungen = [*ableitungen, *d_u]
+        frequenz, d_f = f._frequenz(d_ero, strafexponent, loeser, ohne=self._entlastet)
+        if d_f is not None:
+            ableitungen = [*ableitungen, d_f]
         auftraege: list[tuple[np.ndarray, int | None]] = [(d_dichte, None)]
         auftraege += [(a, None) for a in ableitungen]
         # **Stuetzbedarf und Zonenstuetze im selben Gang** (Durchsicht 29.11.2026): Mit "erst
@@ -830,7 +833,8 @@ class RobusteFormulierung:
         zurueck = self.ero.backward_many(auftraege) if mit_ableitung else [None] * len(auftraege)
         n_alle = len(ableitungen)
         d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
-        d_verformung = tuple(zurueck[1 + n_fest : 1 + n_alle])
+        d_verformung = tuple(zurueck[1 + n_fest : 1 + n_fest + len(verformung)])
+        d_frequenz = None if frequenz is None else zurueck[n_alle]
         stuetz_paare = zuordnen(stuetzen, zurueck[1 + n_alle :])
 
         n = f.n_aktiv
@@ -866,6 +870,8 @@ class RobusteFormulierung:
             d_festigkeit=d_festigkeit,
             verformung=verformung,
             d_verformung=d_verformung,
+            frequenz=frequenz,
+            d_frequenz=d_frequenz,
             loesungen=tuple(mitschrift),
             volumenschranke=schranke,
             volumen_gedruckt=v_int,

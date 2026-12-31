@@ -15,6 +15,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 from PySide6 import QtCore, QtWidgets
 
+from voxwerk.core.frequenz import Frequenzbereich
 from voxwerk.report.bericht import knickhinweis
 from voxwerk.ui import zahlen
 from voxwerk.ui.qt.resonanzdiagramm import Resonanzdiagramm
@@ -186,23 +187,34 @@ class Resonanztafel(Bewegungstafel):
         self.diagramm.gewaehlt.connect(lambda nummer: self.liste.setCurrentCell(nummer, 0))
         self.gewaehlt.connect(self.diagramm.waehle)
         self._werte: tuple[tuple[float, tuple[float, ...]], ...] = ()
+        self._bereiche: tuple[Frequenzbereich, ...] = ()
 
-    def fuelle(self, frequenzen_Hz: Sequence[float], massenanteile: np.ndarray) -> None:
+    def fuelle(
+        self,
+        frequenzen_Hz: Sequence[float],
+        massenanteile: np.ndarray,
+        bereiche: Sequence[Frequenzbereich] = (),
+    ) -> None:
         """Neue Schwingungen; gewählt ist danach die tiefste."""
         self._werte = tuple(
             (float(f), tuple(float(w) for w in a))
             for f, a in zip(frequenzen_Hz, massenanteile, strict=True)
         )
-        self.diagramm.fuelle(frequenzen_Hz, massenanteile)
+        self._bereiche = tuple(bereiche)
+        self.diagramm.fuelle(frequenzen_Hz, massenanteile, bereiche)
         self._neu(len(self._werte), 0)
 
     def _aussage(self) -> str:
         if not self._werte:
             return ""
         f = self._werte[self.nummer][0]
-        return uebersetze(
-            f"Ein Motor mit {zahlen.zahl(60.0 * f, 0)} U/min rüttelt mit dieser Frequenz."
-        )
+        saetze = [f"Ein Motor mit {zahlen.zahl(60.0 * f, 0)} U/min rüttelt mit dieser Frequenz."]
+        saetze += [
+            f"Sie liegt in '{b.name}' und sollte dort nicht liegen."
+            for b in self._bereiche
+            if b.enthaelt(f)
+        ]
+        return " ".join(uebersetze(s) for s in saetze)
 
     def _texte(self) -> list[list[str]]:
         return [

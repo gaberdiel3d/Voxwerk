@@ -14,12 +14,16 @@ from collections.abc import Sequence
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk.core.frequenz import Frequenzbereich
 from voxwerk.strength.resonanzbild import verstaerkung
 from voxwerk.ui import zahlen
 from voxwerk.ui.sprache import uebersetze
 
 RICHTUNGSFARBEN = ("#338ced", "#e76624", "#00a888")
 """x, y, z; auf dem dunklen Grund auch bei Farbenblindheit zu unterscheiden."""
+
+BEREICHSFARBE = "#ffc566"
+"""Die Frequenzbereiche, die frei bleiben sollen."""
 
 HOEHE_PX = 210
 RAND_PX = 10
@@ -54,9 +58,16 @@ class Resonanzdiagramm(QtWidgets.QWidget):
         self._stellen: np.ndarray = np.zeros(0)
         self._kurven: np.ndarray = np.zeros((0, 3))
         self._nummer = 0
+        self._bereiche: tuple[Frequenzbereich, ...] = ()
 
-    def fuelle(self, frequenzen_Hz: Sequence[float], massenanteile: np.ndarray) -> None:
-        """Neue Schwingungen; gewählt ist danach die tiefste."""
+    def fuelle(
+        self,
+        frequenzen_Hz: Sequence[float],
+        massenanteile: np.ndarray,
+        bereiche: Sequence[Frequenzbereich] = (),
+    ) -> None:
+        """Neue Schwingungen; gewählt ist danach die tiefste. `bereiche` sollen frei bleiben."""
+        self._bereiche = tuple(bereiche)
         self._frequenzen = np.asarray(frequenzen_Hz, dtype=np.float64)
         self._nummer = 0
         if self._frequenzen.size:
@@ -84,6 +95,20 @@ class Resonanzdiagramm(QtWidgets.QWidget):
         """Wo eine Frequenz auf der waagerechten Achse liegt."""
         flaeche = self._zeichenflaeche()
         return flaeche.left() + frequenz_Hz / self._ende * flaeche.width()
+
+    def baender_px(self) -> list[tuple[float, float]]:
+        """Anfang und Ende jedes Frequenzbereichs, so weit die Achse reicht."""
+        return [
+            (self.stelle_px(b.von_Hz), self.stelle_px(min(b.bis_Hz, self._ende)))
+            for b in self._bereiche
+            if b.von_Hz < self._ende
+        ]
+
+    @staticmethod
+    def _bandfarbe(deckung: int) -> QtGui.QColor:
+        farbe = QtGui.QColor(BEREICHSFARBE)
+        farbe.setAlpha(deckung)
+        return farbe
 
     def mousePressEvent(self, ereignis: QtGui.QMouseEvent) -> None:  # noqa: N802 -- Name von Qt
         if self._frequenzen.size and ereignis.button() == QtCore.Qt.MouseButton.LeftButton:
@@ -125,6 +150,12 @@ class Resonanzdiagramm(QtWidgets.QWidget):
             maler.setPen(text)
             maler.drawText(QtCore.QPointF(x + 19, metrik.ascent() + 1), name)
             x += 42
+        if self._bereiche:
+            maler.fillRect(QtCore.QRectF(x, 3, 14, metrik.height() - 4), self._bandfarbe(110))
+            maler.drawText(QtCore.QPointF(x + 19, metrik.ascent() + 1), uebersetze("frei halten"))
+        for links, rechts in self.baender_px():
+            band = QtCore.QRectF(links, flaeche.top(), rechts - links, flaeche.height())
+            maler.fillRect(band, self._bandfarbe(60))
 
         # Ein Strich je Frequenz: Eine Drehung hat kleine Massenanteile und damit keine Spitze.
         for nummer, f in enumerate(self._frequenzen):

@@ -26,6 +26,7 @@ from typing import Any, Literal
 import numpy as np
 
 from voxwerk.core.bewegung import Kraftgrenze
+from voxwerk.core.frequenz import Frequenzbereich, Punktmasse
 from voxwerk.material import Werkstoffprofil
 
 # Grenzen fuer die Gewichtsreduktion, wie im Konzept festgelegt
@@ -865,6 +866,10 @@ class Aufgabe:
     kraftgrenzen: tuple[Kraftgrenze, ...] = field(default=())
     """Alle Kräfte und Punktmassen, sobald eine davon eine eigene Grenze für Verschiebung oder
     Verdrehung hat (Konzept, „Grenzen je Kraft“); sonst leer."""
+    frequenzbereiche: tuple[Frequenzbereich, ...] = field(default=())
+    """Bereiche, in denen keine Resonanzfrequenz liegen soll; leer: keine solche Bedingung."""
+    punktmassen: tuple[Punktmasse, ...] = field(default=())
+    """Nur mit `frequenzbereiche`: die Punktmassen, die mitschwingen."""
 
     @property
     def begrenzt_verformung(self) -> bool:

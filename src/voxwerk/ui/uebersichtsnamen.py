@@ -28,6 +28,7 @@ VERGEBENE = {
     "geschuetzt": "Schutzbereich",
     "symmetrie": "Symmetrie",
     "beschleunigung": "Beschleunigung",
+    "frequenzbereich": "Frequenzbereich",
 }
 """Was das Fenster als Namen vorschlägt (`_freier_name`), und wie es in der Übersicht steht."""
 

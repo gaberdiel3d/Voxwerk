@@ -55,6 +55,7 @@ PRUEFUNGEN = {
     "netznachweis": "Festigkeit am fertigen Netz",
     "knicken": "Knicken",
     "verformung": "Verformungsgrenze",
+    "frequenzbereich": "Frequenzbereich",
 }
 
 ZUSTAENDE = {"nicht_ausfuehrbar": "nicht ausführbar", "nicht_angefordert": "nicht angefordert"}
@@ -595,10 +596,31 @@ def frequenz_text(wert_Hz: float) -> str:
     return f"{_zahl(wert_Hz, 1)} Hz"
 
 
+def _bereichszeile(b) -> Zeile:
+    """Ein Frequenzbereich (`core.frequenz.Bereichsbefund`) mit dem, was darin oder darunter
+    liegt."""
+    wert = "frei" if b.frei else "nicht frei" if b.darin_Hz else "nicht geprüft"
+    if b.darin_Hz:
+        text = "Darin schwingt das Bauteil mit: " + ", ".join(map(frequenz_text, b.darin_Hz))
+    elif not b.vollstaendig:
+        text = "Darunter liegen mehr Resonanzfrequenzen, als das Programm rechnet."
+    elif b.darunter_Hz:
+        text = (
+            f"Darunter liegt eine Resonanzfrequenz bei {frequenz_text(b.darunter_Hz[-1])}. Ein "
+            "Motor läuft beim Hochdrehen kurz durch sie hindurch."
+        )
+    else:
+        text = ""
+    from voxwerk.ui.zahlen import kurz as zahl_kurz
+
+    von, bis = zahl_kurz(b.bereich.von_Hz), zahl_kurz(b.bereich.bis_Hz)
+    return Zeile(f"{b.bereich.name}: {von} bis {bis} Hz", wert, text)
+
+
 def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
     """Die Resonanzfrequenzen (`validation/resonanz.py`), nur wenn sie verlangt waren.
 
-    Kein Urteil: Ob eine Frequenz stört, hängt davon ab, was das Bauteil anregt.
+    Ein Urteil gibt es nur über die Bereiche, die frei bleiben sollen.
     """
     if nachweis is None or not nachweis.gelaufen or nachweis.resonanz is None:
         return
@@ -608,6 +630,7 @@ def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
         abschnitt.zeilen.append(Zeile("Resonanzfrequenzen", "nicht gerechnet", r.hinweis))
         return
     abschnitt.hinweis = GRENZEN_RESONANZ
+    abschnitt.zeilen.extend(_bereichszeile(b) for b in r.bereichsbefunde)
     for nummer, s in enumerate(r.schwingungen, start=1):
         anteile = ", ".join(
             f"{a} {_zahl(100.0 * w, 0)} %" for a, w in zip("xyz", s.massenanteil, strict=True)
@@ -626,6 +649,8 @@ def _resonanz_in_bericht(bericht: Bericht, nachweis) -> None:
         grenze = frequenz_text(r.bis_Hz)
         if r.schwingungen[0].frequenz_Hz > r.bis_Hz:
             wert, text = "keine", "Bis zur gewählten Grenze gibt es keine; gezeigt ist die nächste."
+            if len(r.schwingungen) > 1:
+                text = "Bis zur gewählten Grenze gibt es keine; gezeigt sind die nächsten."
         elif r.weitere:
             wert = "nicht alle gezeigt"
             text = "Gezeigt sind die 20 niedrigsten; darüber gibt es bis zur Grenze noch weitere."

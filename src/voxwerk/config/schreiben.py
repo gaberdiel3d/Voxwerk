@@ -70,6 +70,7 @@ REIHENFOLGE = (
     "beschleunigungen",
     "schwerkraft",
     "fliehkraft",
+    "frequenzbereiche",
     "experte",
 )
 
@@ -259,6 +260,11 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             "achse_richtung": _zahl(fl.achse_richtung),
             "drehzahl_U_min": float(fl.drehzahl_U_min),
         }
+    if konfiguration.frequenzbereiche:
+        ergebnis["frequenzbereiche"] = [
+            {"name": b.name, "von_Hz": _zahl(float(b.von_Hz)), "bis_Hz": _zahl(float(b.bis_Hz))}
+            for b in konfiguration.frequenzbereiche
+        ]
     return ergebnis
 
 

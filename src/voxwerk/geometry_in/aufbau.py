@@ -40,6 +40,7 @@ from voxwerk.config.lesen import (
     wirkende_kraefte,
 )
 from voxwerk.core.bewegung import RICHTUNG_ALLE, RICHTUNG_KRAFT, Kraftgrenze, drehanteile
+from voxwerk.core.frequenz import Punktmasse
 from voxwerk.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from voxwerk.fem.lasten import (
     druck_resultierende,
@@ -907,6 +908,24 @@ def _kraftgrenzen_aus(
     return tuple(grenzen)
 
 
+def _punktmassen_aus(
+    konfiguration, system: Druckkoordinatensystem, knoten_je_kraft: dict[str, np.ndarray]
+) -> tuple[Punktmasse, ...]:
+    """Die Punktmassen für die Schwingungen im Lauf; ohne Frequenzbereich keine."""
+    if not konfiguration.frequenzbereiche:
+        return ()
+    return tuple(
+        Punktmasse(
+            name=k.name,
+            masse_t=1e-6 * float(k.masse_g),
+            knoten=knoten_je_kraft[k.name],
+            schwerpunkt_mm=np.asarray(system.punkt_hin(k.angriffspunkt_mm), dtype=np.float64),
+        )
+        for k in konfiguration.kraefte
+        if getattr(k, "masse_g", None) is not None and k.name in knoten_je_kraft
+    )
+
+
 def baue_aufgabe(
     konfiguration: Konfiguration,
     bettflaeche: str | None = None,
@@ -1222,6 +1241,8 @@ def baue_aufgabe(
         kraftgrenzen=_kraftgrenzen_aus(
             konfiguration, system, gitter, lastknoten_je_kraft, kraftrichtungen, sorted(je_lastfall)
         ),
+        frequenzbereiche=konfiguration.frequenzbereiche,
+        punktmassen=_punktmassen_aus(konfiguration, system, lastknoten_je_kraft),
     )
     return Aufbau(
         aufgabe=aufgabe,

@@ -49,6 +49,7 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     from skfem import Basis
 
 from voxwerk.core.bewegung import gemeinsame_punkte
+from voxwerk.core.frequenz import Frequenzbereich, oberes_ende_Hz
 from voxwerk.strength.auswertung import NACHBARLAGEN
 from voxwerk.validation.bohrungen import (
     Schiefstellung,
@@ -1226,6 +1227,10 @@ def _knicken_am_netz(
     return Knickbefund(tuple(faelle), loesungen, time.perf_counter() - beginn)
 
 
+SCHWINGUNGEN_MIT_BEREICH = 3
+"""So viele Schwingungen stehen mit einem Frequenzbereich wenigstens da."""
+
+
 def _resonanz_am_netz(
     konfiguration: Any,
     system: Any,
@@ -1240,11 +1245,15 @@ def _resonanz_am_netz(
     feld: dict[str, Any] | None,
     sag: Callable[[str], None],
     bis_Hz: float = 0.0,
+    bereiche: tuple[Frequenzbereich, ...] = (),
 ) -> Resonanzbefund:
     """Die Resonanzfrequenzen mit Lagern, Federn und Punktmassen des Nachweises.
 
     Ein Bolzen mit Kontakt gilt hier als ringsum anliegend: Schwingungen gibt es nur in einer
     linearen Rechnung, und um die Ruhelage schwingt das Bauteil zu beiden Seiten [A].
+
+    Mit `bereiche` geht es immer bis zu ihrem höchsten Ende, und wenigstens
+    `SCHWINGUNGEN_MIT_BEREICH` stehen da: So sieht man, wo das Bauteil stattdessen mitschwingt.
     """
     import time
 
@@ -1252,6 +1261,11 @@ def _resonanz_am_netz(
     from voxwerk.validation.resonanz import Massenmatrix, rechne_resonanzen
 
     beginn = time.perf_counter()
+    mindestens = 0
+    ende = oberes_ende_Hz(bereiche)
+    if ende is not None:
+        mindestens, anzahl = max(anzahl, SCHWINGUNGEN_MIT_BEREICH), 0
+        bis_Hz = max(bis_Hz, ende)
     schraeg = None if bolzen is None else bolzen[:2]
     if kontakt is not None:
         schraeg = kontakt.sperren(np.ones(kontakt.knoten.shape, dtype=bool))
@@ -1275,18 +1289,19 @@ def _resonanz_am_netz(
             vorrat=vorrat,
             starr=starre_flaechen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM),
             bis_Hz=bis_Hz,
+            mindestens=mindestens,
         )
     except MemoryError:
-        return Resonanzbefund(hinweis="Der Arbeitsspeicher reicht dafür nicht.")
+        return Resonanzbefund(hinweis="Der Arbeitsspeicher reicht dafür nicht.", bereiche=bereiche)
     except (ValueError, RuntimeError) as fehler:
         sag(f"  Resonanzfrequenzen nicht gerechnet: {fehler}")
-        return Resonanzbefund(hinweis=str(fehler))
+        return Resonanzbefund(hinweis=str(fehler), bereiche=bereiche)
     # Die Schwingung über der Grenze belegt nur, dass darunter keine fehlt; ohne eine darunter
     # wird sie gezeigt.
     im_bereich = sum(s.frequenz_Hz <= bis_Hz for s in schwingungen) if bis_Hz else 0
     weitere = im_bereich > RESONANZEN_MAX
     if bis_Hz:
-        behalten = min(max(im_bereich, 1), RESONANZEN_MAX)
+        behalten = min(max(im_bereich, mindestens, 1), RESONANZEN_MAX)
         schwingungen, formen = schwingungen[:behalten], formen[:behalten]
     if feld is not None:
         ecken = basis.nodal_dofs
@@ -1307,6 +1322,7 @@ def _resonanz_am_netz(
         sekunden=time.perf_counter() - beginn,
         starr=tuple(k.name for k in punktmassen if k.verbindet_starr),
         nur_gewicht=tuple(k.name for k in punktmassen if not k.verbindet_starr),
+        bereiche=bereiche,
     )
     sag(
         f"  Niedrigste Resonanzfrequenz {schwingungen[0].frequenz_Hz:.4g} Hz "
@@ -1334,6 +1350,7 @@ def nachweis_am_netz(
     resonanzen: int = 0,
     resonanzfeld: dict[str, Any] | None = None,
     resonanz_bis_Hz: float = 0.0,
+    frequenzbereiche: tuple[Frequenzbereich, ...] = (),
     knicken: bool = False,
     knickfeld: dict[str, Any] | None = None,
 ) -> Netznachweis:
@@ -1368,6 +1385,9 @@ def nachweis_am_netz(
     `formen` an den Ecken, ``(Schwingungen, Knoten, 3)`` in Druckkoordinaten.
 
     `resonanz_bis_Hz`: statt der Anzahl alle Resonanzfrequenzen bis dahin.
+
+    `frequenzbereiche`: sollen frei von Resonanzfrequenzen sein. Dann wird immer bis zu ihrem
+    höchsten Ende gerechnet, auch wenn sonst keine Frequenzen verlangt sind.
 
     `knicken`: je Lastfall der Knickfaktor (`validation/knicken.py`). Scheitert er, bleibt der
     Nachweis stehen und der Grund steht in `Netznachweis.knicken`. `knickfeld` bekommt `knoten`,
@@ -1501,7 +1521,7 @@ def nachweis_am_netz(
         nummern = sorted(lasten)
         kontakt = None
         # Nur für Resonanzfrequenzen und Knicken bleibt der Aufbau des Lösers liegen.
-        schwingt = bool(resonanzen or resonanz_bis_Hz)
+        schwingt = bool(resonanzen or resonanz_bis_Hz or frequenzbereiche)
         vorrat: dict[str, Any] | None = {} if schwingt or knicken else None
         if bolzen is not None and np.any(bolzen[2]):
             from voxwerk.fem.kontakt import Bolzenkontakt
@@ -1659,6 +1679,7 @@ def nachweis_am_netz(
             resonanzfeld,
             sag,
             resonanz_bis_Hz,
+            frequenzbereiche,
         )
     return Netznachweis(
         nachgiebigkeit_entwurf=_oder_none(nachgiebigkeit_entwurf),

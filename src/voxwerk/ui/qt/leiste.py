@@ -57,6 +57,7 @@ from dataclasses import dataclass, field
 from PySide6 import QtCore, QtGui
 
 from voxwerk.ressourcen import LINKS
+from voxwerk.ui.qt.resonanzdiagramm import BEREICHSFARBE
 from voxwerk.ui.qt.stil import FARBEN
 from voxwerk.ui.qt.szene import (
     FARBE_GESCHUETZT,
@@ -269,6 +270,15 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "fliehkraft",
                 "_fliehkraft_festlegen",
                 farbe=FARBE_KRAFT,
+            ),
+            Befehl(
+                "einwirkung.frequenzbereich",
+                "Frequenzbereich",
+                "In diesem Bereich soll das Bauteil nicht mitschwingen, zum Beispiel weil dort ein "
+                "Motor rüttelt. Ohne Eintrag wird nichts davon gerechnet.",
+                "frequenzbereich",
+                "_frequenzbereich_festlegen",
+                farbe=BEREICHSFARBE,
             ),
         ),
     ),
@@ -584,6 +594,17 @@ def _fliehkraft(m: QtGui.QPainter, k: float) -> None:
         _spitze(m, k, 0.5 + 0.44 * dx, 0.5 + 0.44 * dy, dx, dy)
 
 
+def _frequenzbereich(m: QtGui.QPainter, k: float) -> None:
+    """Eine Welle, davon ein Stück zwischen zwei Grenzen."""
+    welle = QtGui.QPainterPath(QtCore.QPointF(0.08 * k, 0.5 * k))
+    for i in range(3):
+        x = 0.08 + 0.28 * i
+        welle.cubicTo((x + 0.09) * k, 0.12 * k, (x + 0.19) * k, 0.88 * k, (x + 0.28) * k, 0.5 * k)
+    m.drawPath(welle)
+    for x in (0.36, 0.64):
+        m.drawLine(QtCore.QPointF(x * k, 0.14 * k), QtCore.QPointF(x * k, 0.86 * k))
+
+
 def _geschuetzt(m: QtGui.QPainter, k: float) -> None:
     """Ein schraffierter Block -- Material, das bleibt."""
     m.drawRect(QtCore.QRectF(0.18 * k, 0.25 * k, 0.64 * k, 0.5 * k))
@@ -766,6 +787,7 @@ SYMBOLE: dict[str, object] = {
     "symmetrie_mitte": _symmetrie_mitte,
     "symmetrie_senkrecht": _symmetrie_senkrecht,
     "symmetrie_linie": _symmetrie_linie,
+    "frequenzbereich": _frequenzbereich,
     "messen": _messen,
     "liste": _liste,
     "lage": _lage,
