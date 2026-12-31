@@ -58,12 +58,14 @@ def _klicke(fenster, monkeypatch, treffer):
     fenster._angeklickt()
 
 
-def _name(monkeypatch, name="mitte"):
-    monkeypatch.setattr(qt.QInputDialog, "getText", staticmethod(lambda *a, **k: (name, True)))
+def _ok(fenster, name="mitte"):
+    fenster._symmetriefenster._name.setText(name)
+    assert fenster._symmetriefenster._ok.isEnabled()
+    fenster._symmetriefenster.accept()
 
 
 def _eintraege(fenster):
-    return [e for e in fenster._neue if e[0] == "symmetrie"]
+    return fenster.aktuelle_konfiguration().symmetrie
 
 
 class TestDieLeiste:
@@ -104,117 +106,122 @@ class TestDieLeiste:
         assert not fenster._knoepfe["symmetrie"].isChecked()
 
 
-class TestZweiFlaechen:
-    def test_zwei_parallele_flaechen_ergeben_die_mitte(self, mit_bauteil, monkeypatch):
-        f = mit_bauteil
-        f._markiermodus_symmetrie_mitte()
-        _name(monkeypatch)
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 5.0]), np.array([-1.0, 0.0, 0.0])))
-        assert _eintraege(f) == [] and len(f._symmetrie_gemerkt) == 1
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 5.0]), np.array([1.0, 0.0, 0.0])))
-        (eintrag,) = _eintraege(f)
-        assert eintrag[1] == "mitte"
-        assert eintrag[2][0] == pytest.approx(30.0)
-        assert np.allclose(np.abs(eintrag[3]), [1, 0, 0])
-        assert f._symmetrie_gemerkt == []
+LINKS = (np.array([0.0, 10.0, 5.0]), np.array([-1.0, 0.0, 0.0]))
+RECHTS = (np.array([60.0, 10.0, 5.0]), np.array([1.0, 0.0, 0.0]))
+SEITE = (np.array([30.0, 20.0, 5.0]), np.array([0.0, 1.0, 0.0]))
+OBEN_A = (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0]))
+OBEN_B = (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0]))
 
-    def test_nicht_parallele_flaechen_werden_gemeldet_und_verworfen(self, mit_bauteil, monkeypatch):
-        f = mit_bauteil
-        f._markiermodus_symmetrie_mitte()
-        meldungen: list[str] = []
-        monkeypatch.setattr(
-            qt.QMessageBox,
-            "warning",
-            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
-        )
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 5.0]), np.array([-1.0, 0.0, 0.0])))
-        _klicke(f, monkeypatch, (np.array([30.0, 20.0, 5.0]), np.array([0.0, 1.0, 0.0])))
-        assert _eintraege(f) == []
-        assert meldungen and "parallel" in meldungen[0]
-        assert f._symmetrie_gemerkt == []
 
-    def test_ein_wechsel_des_modus_verwirft_den_ersten_klick(self, mit_bauteil, monkeypatch):
+def _felder(fenster):
+    return [(k.text(), k.isChecked()) for k in fenster._symmetriefenster.auswahlknoepfe]
+
+
+class TestAuswahlfelder:
+    def test_die_felder_zeigen_was_gewaehlt_ist_und_was_fehlt(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         f._markiermodus_symmetrie_mitte()
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 5.0]), np.array([-1.0, 0.0, 0.0])))
-        assert len(f._symmetrie_gemerkt) == 1
+        w = f._symmetriefenster
+        assert _felder(f) == [("Auswählen", True), ("Auswählen", False)]
+        assert not w.isModal() and not w._ok.isEnabled()
+        _klicke(f, monkeypatch, LINKS)
+        assert _felder(f) == [("✓ Fläche", False), ("Auswählen", True)]
+        assert "gewaehlt_symmetrie-labels" in f.ansicht.actors
+        assert _eintraege(f) == () and not w._ok.isEnabled()
+        _klicke(f, monkeypatch, RECHTS)
+        assert _felder(f) == [("✓ Fläche", False), ("✓ Fläche", False)]
+        assert "symmetrie_symmetrie1" in f.ansicht.actors  # schon vor OK im Bild
+        assert not [n for n in f.ansicht.actors if n.startswith("gewaehlt_")]
+        _klicke(f, monkeypatch, SEITE)  # kein Feld wartet: nichts ändert sich
+        assert w.ergebnis is not None
+        _ok(f)
+        (ebene,) = _eintraege(f)
+        assert ebene.name == "mitte" and ebene.punkt_mm[0] == pytest.approx(30.0)
+        assert np.allclose(np.abs(ebene.normale), [1, 0, 0])
+        assert f._symmetriefenster is None and f._markierung == "aus"
+
+    def test_ein_feld_neu_waehlen(self, mit_bauteil, monkeypatch):
+        """Nicht parallele Flächen: Der Grund steht im Fenster, eine Auswahl wird ersetzt."""
+        f = mit_bauteil
+        f._markiermodus_symmetrie_mitte()
+        _klicke(f, monkeypatch, LINKS)
+        _klicke(f, monkeypatch, SEITE)
+        w = f._symmetriefenster
+        assert "parallel" in w._hinweis.text() and not w._ok.isEnabled()
+        w.auswahlknoepfe[1].click()
+        assert _felder(f)[1][1]
+        _klicke(f, monkeypatch, RECHTS)
+        assert w._ok.isEnabled() and w.ergebnis.punkt_mm[0] == pytest.approx(30.0)
+
+    @pytest.mark.parametrize("wie", ["abbrechen", "modus", "knopf"])
+    def test_ohne_ok_bleibt_nichts(self, mit_bauteil, monkeypatch, wie):
+        f = mit_bauteil
+        f._markiermodus_symmetrie_mitte()
+        _klicke(f, monkeypatch, LINKS)
+        _klicke(f, monkeypatch, RECHTS)
+        if wie == "abbrechen":
+            f._symmetriefenster.reject()
+        elif wie == "modus":
+            f._markiermodus_lager()
+        else:
+            f._markiermodus_symmetrie_mitte()
+        assert f._symmetriefenster is None and _eintraege(f) == ()
+        assert f._markierung == ("lager" if wie == "modus" else "aus")
+        assert not [n for n in f.ansicht.actors if n.startswith(("symmetrie_", "gewaehlt_"))]
+
+    def test_ein_wechsel_der_symmetrieart_faengt_neu_an(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        f._markiermodus_symmetrie_mitte()
+        _klicke(f, monkeypatch, LINKS)
         f._markiermodus_symmetrie_linie()
-        assert f._symmetrie_gemerkt == []
+        assert f._symmetriefenster.art == "symmetrie.linie"
+        assert _felder(f) == [("Auswählen", True), ("Auswählen", False)]
+
+    def test_name_leer_oder_vergeben(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        for name in ("mitte", "mitte"):
+            f._markiermodus_symmetrie_mitte()
+            _klicke(f, monkeypatch, LINKS)
+            _klicke(f, monkeypatch, RECHTS)
+            w = f._symmetriefenster
+            w._name.setText(name)
+            if w._ok.isEnabled():
+                w.accept()
+        assert "Namen" in w._hinweis.text() and len(_eintraege(f)) == 1
+        w._name.setText(" ")
+        assert not w._ok.isEnabled()
 
 
 class TestZweiPunkte:
+    def _zwei(self, f, monkeypatch, a=OBEN_A, b=OBEN_B):
+        _klicke(f, monkeypatch, a)
+        _klicke(f, monkeypatch, b)
+
     def test_senkrecht_in_der_mitte(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         f._markiermodus_symmetrie_senkrecht()
-        _name(monkeypatch, "quer")
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        (eintrag,) = _eintraege(f)
-        assert np.allclose(eintrag[2], [30.0, 10.0, 10.0])
-        assert np.allclose(eintrag[3], [1.0, 0.0, 0.0])
+        self._zwei(f, monkeypatch)
+        assert _felder(f)[0][0] == "✓ Punkt"
+        _ok(f, "quer")
+        (ebene,) = _eintraege(f)
+        assert ebene.name == "quer"
+        assert np.allclose(ebene.punkt_mm, [30.0, 10.0, 10.0])
+        assert np.allclose(ebene.normale, [1.0, 0.0, 0.0])
+        assert f.gezeigt.get("symmetrie") == 1
+        assert f.ansicht.actors["symmetrie_quer"].GetPickable() == 0
 
     def test_durch_die_linie_mit_winkel(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         f._markiermodus_symmetrie_linie()
-        _name(monkeypatch, "drehbar")
-        monkeypatch.setattr(
-            qt.QInputDialog, "getDouble", staticmethod(lambda *a, **k: (90.0, True))
-        )
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        (eintrag,) = _eintraege(f)
+        self._zwei(f, monkeypatch)
+        f._symmetriefenster._winkel.setValue(90.0)
+        _ok(f)
         # Linie entlang x, Winkel 90: Normale z
-        assert np.allclose(np.abs(eintrag[3]), [0, 0, 1])
-
-    def test_ein_abgebrochener_winkeldialog_legt_nichts_an(self, mit_bauteil, monkeypatch):
-        f = mit_bauteil
-        f._markiermodus_symmetrie_linie()
-        monkeypatch.setattr(
-            qt.QInputDialog, "getDouble", staticmethod(lambda *a, **k: (0.0, False))
-        )
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        assert _eintraege(f) == []
+        assert np.allclose(np.abs(_eintraege(f)[0].normale), [0, 0, 1])
 
     def test_zwei_gleiche_punkte_werden_gemeldet(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         f._markiermodus_symmetrie_senkrecht()
-        meldungen: list[str] = []
-        monkeypatch.setattr(
-            qt.QMessageBox,
-            "warning",
-            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
-        )
-        punkt = (np.array([5.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0]))
-        _klicke(f, monkeypatch, punkt)
-        _klicke(f, monkeypatch, punkt)
-        assert _eintraege(f) == [] and meldungen and "aufeinander" in meldungen[0]
-
-
-class TestInDerKonfiguration:
-    def test_die_ebene_steht_in_der_aktuellen_konfiguration(self, mit_bauteil, monkeypatch):
-        f = mit_bauteil
-        f._markiermodus_symmetrie_senkrecht()
-        _name(monkeypatch, "quer")
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        k = f.aktuelle_konfiguration()
-        assert [s.name for s in k.symmetrie] == ["quer"]
-        assert np.allclose(k.symmetrie[0].punkt_mm, [30.0, 10.0, 10.0])
-
-    def test_sie_wird_im_bild_gezeigt(self, mit_bauteil, monkeypatch):
-        f = mit_bauteil
-        f._markiermodus_symmetrie_senkrecht()
-        _name(monkeypatch, "quer")
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        assert f.gezeigt.get("symmetrie") == 1
-        assert "symmetrie_quer" in f.ansicht.actors
-
-    def test_die_scheibe_nimmt_keinen_klick_weg(self, mit_bauteil, monkeypatch):
-        f = mit_bauteil
-        f._markiermodus_symmetrie_senkrecht()
-        _name(monkeypatch, "quer")
-        _klicke(f, monkeypatch, (np.array([0.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        _klicke(f, monkeypatch, (np.array([60.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])))
-        assert f.ansicht.actors["symmetrie_quer"].GetPickable() == 0
+        self._zwei(f, monkeypatch, OBEN_A, OBEN_A)
+        w = f._symmetriefenster
+        assert "aufeinander" in w._hinweis.text() and not w._ok.isEnabled()

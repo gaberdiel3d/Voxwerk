@@ -830,6 +830,61 @@ class Symmetrieebene:
     lage_mm: float
 
 
+DREH_ODER_EBENE = (
+    "Drehsymmetrie und Symmetrieebene gehen nicht zusammen. Entferne eine von beiden; soll jeder "
+    "Abschnitt in sich gespiegelt sein, gibt es dafür einen Haken bei der Drehsymmetrie."
+)
+
+TEILUNGEN_MAX = 100
+"""So oft lässt sich ein Bauteil höchstens teilen; darüber ist jeder Abschnitt schmaler als seine
+Voxel."""
+
+
+def pruefe_teilungen(anzahl: int) -> None:
+    """Raises: ValueError bei weniger als zwei oder mehr als `TEILUNGEN_MAX` Teilungen."""
+    if not 2 <= anzahl <= TEILUNGEN_MAX:
+        raise ValueError(
+            f"Die Drehsymmetrie braucht 2 bis {TEILUNGEN_MAX} Teilungen, angegeben sind {anzahl}."
+        )
+
+
+@dataclass(frozen=True)
+class Drehsymmetrie:
+    """Der Entwurf wiederholt sich `anzahl`-mal um eine Achse, im Druckkoordinatensystem.
+
+    Winkel zählen in der Ebene quer zur Achse von der ersten zur zweiten der `querachsen`.
+    """
+
+    achse: int
+    """Die Achsrichtung: 0, 1, 2 für x, y, z."""
+    mitte_mm: tuple[float, float, float]
+    """Ein Punkt auf der Achse."""
+    winkel0_rad: float
+    """Der 0°-Punkt: Hier beginnt die Teilung; gespiegelt liegt hier die Spiegellinie."""
+    anzahl: int
+    gespiegelt: bool
+    """Jeder Abschnitt ist zusätzlich in sich spiegelbildlich."""
+
+    def __post_init__(self) -> None:
+        if self.achse not in (0, 1, 2) or not all(
+            math.isfinite(w) for w in (*self.mitte_mm, self.winkel0_rad)
+        ):
+            raise ValueError(
+                f"Die Drehsymmetrie ist unbrauchbar: Achse {self.achse} (möglich 0, 1, 2), Mitte "
+                f"{self.mitte_mm} mm, Winkel {self.winkel0_rad}."
+            )
+        pruefe_teilungen(self.anzahl)
+
+    @property
+    def querachsen(self) -> tuple[int, int]:
+        """Die beiden Achsen quer dazu, umlaufend (bei z: x, y)."""
+        return (self.achse + 1) % 3, (self.achse + 2) % 3
+
+    @property
+    def abschnitt_rad(self) -> float:
+        return 2.0 * math.pi / self.anzahl
+
+
 @dataclass(frozen=True)
 class Aufgabe:
     """Die vollstaendige, gepruefte Aufgabe im Druckkoordinatensystem.
@@ -850,6 +905,8 @@ class Aufgabe:
     """Freiheitsgrade mit einer Feder gegen die Einspannung (Federlager), aufsteigend."""
     symmetrie: tuple[Symmetrieebene, ...] = field(default=())
     """Symmetrieebenen des Entwurfs (höchstens eine je Achse)."""
+    drehsymmetrie: Drehsymmetrie | None = None
+    """Wiederholung des Entwurfs um eine Achse; nicht zusammen mit Symmetrieebenen."""
     feder_N_mm: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
     """Federsteifigkeit je Freiheitsgrad von `feder_dofs`, in N/mm; die Summe je Richtung ist der
     Gesamtwert der Auswahl."""
@@ -956,6 +1013,8 @@ class Aufgabe:
                 "Zwei Symmetrieebenen stehen senkrecht auf derselben Achse. Je Achse ist eine "
                 "möglich; zwei Ebenen in verschiedenen Achsen ergeben die vierfache Symmetrie."
             )
+        if self.symmetrie and self.drehsymmetrie is not None:
+            raise ValueError(DREH_ODER_EBENE)
         object.__setattr__(self, "symmetrie", tuple(self.symmetrie))
         object.__setattr__(self, "feder_dofs", _festschreiben(feder_dofs))
         object.__setattr__(self, "feder_N_mm", _festschreiben(feder_k))

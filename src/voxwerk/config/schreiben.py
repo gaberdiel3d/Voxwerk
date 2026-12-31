@@ -64,6 +64,7 @@ REIHENFOLGE = (
     "lager",
     "federn",
     "symmetrie",
+    "drehsymmetrie",
     "kraefte",
     "punktmassen",
     "geschuetzt",
@@ -239,6 +240,15 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             }
             for s in konfiguration.symmetrie
         ]
+    dreh = konfiguration.drehsymmetrie
+    if dreh is not None:
+        ergebnis["drehsymmetrie"] = {
+            "achse_punkt_mm": _zahl(dreh.achse_punkt_mm),
+            "achse_richtung": _zahl(dreh.achse_richtung),
+            "nullpunkt_mm": _zahl(dreh.nullpunkt_mm),
+            "anzahl": int(dreh.anzahl),
+            "gespiegelt": bool(dreh.gespiegelt),
+        }
     if punktmassen:
         ergebnis["punktmassen"] = punktmassen
     if konfiguration.beschleunigungen:

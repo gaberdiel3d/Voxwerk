@@ -611,9 +611,6 @@ VORLAGEN: dict[str, str] = {
     "Profil geschrieben: {0}. 'Übernehmen' rechnet damit weiter.": (
         "Profile written: {0}. 'Apply' continues the calculation with it."
     ),
-    "Symmetrieebene '{0}' vorgemerkt: Punkt {1}, Normale {2} (im CAD-System).": (
-        "Symmetry plane '{0}' noted: point {1}, normal {2} (in the CAD system)."
-    ),
     "Warnung: {0} Das Feld steht auf der Voreinstellung.": (
         "Warning: {0} The field is set to the default."
     ),
@@ -5285,6 +5282,29 @@ VORLAGEN: dict[str, str] = {
     "dreht sich von {0}° bis {1}°": "rotates from {0}° to {1}°",
     "beide Richtungen, zurück {0} %": "both directions, back {0} %",
     "Winkel {0}° bis {1}°": "angle {0}° to {1}°",
+    "je Abschnitt {0}°": "{0}° per sector",
+    "Das Feld 'anzahl' in {0} muss eine ganze Zahl sein, angegeben ist {1}.": (
+        "The field 'anzahl' in {0} must be an integer, given is {1}."
+    ),
+    "Das Feld 'gespiegelt' in {0} muss true oder false sein, angegeben ist {1}.": (
+        "The field 'gespiegelt' in {0} must be true or false, given is {1}."
+    ),
+    "{0} Teilungen": "{0} sectors",
+    "Die Drehsymmetrie braucht 2 bis {0} Teilungen, angegeben sind {1}.": (
+        "The cyclic symmetry needs 2 to {0} sectors, {1} given."
+    ),
+    (
+        "Die Drehsymmetrie ist unbrauchbar: Achse {0} (möglich 0, 1, 2), Mitte {1} mm, Winkel {2}."
+    ): "The cyclic symmetry is unusable: axis {0} (possible 0, 1, 2), center {1} mm, angle {2}.",
+    (
+        "Drehsymmetrie: An {0} % des Bauteils fehlt in mindestens einem der {1} Abschnitte das "
+        "Gegenstück, zum Beispiel weil dort eine Bohrung oder ein geschützter Bereich liegt. An "
+        "diesen Stellen können die Abschnitte verschieden werden."
+    ): (
+        "Cyclic symmetry: for {0} % of the part the counterpart is missing in at least one of "
+        "the {1} sectors, for example because a hole or a protected region lies there. The "
+        "sectors may differ at these places."
+    ),
     (
         "Der Frequenzbereich '{0}' geht von {1} bis {2} Hz. Das Ende muss über dem Anfang "
         "liegen, der Anfang bei 0 oder darüber und das Ende höchstens bei {3} Hz."

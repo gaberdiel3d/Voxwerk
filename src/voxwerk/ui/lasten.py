@@ -40,6 +40,7 @@ import numpy as np
 from voxwerk.config.lesen import (
     ALLE_LASTFAELLE,
     BeschleunigungAngabe,
+    DrehsymmetrieAngabe,
     FederAngabe,
     FliehkraftAngabe,
     GeschuetztAngabe,
@@ -53,6 +54,7 @@ from voxwerk.config.lesen import (
 )
 from voxwerk.core.drehbereich import pruefe_drehbereich
 from voxwerk.core.frequenz import Frequenzbereich
+from voxwerk.core.problem import DREH_ODER_EBENE
 from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.report.bericht import RICHTUNGSTEXT
 from voxwerk.ui.zahlen import kurz
@@ -850,6 +852,19 @@ def mit_schwerkraft(
             beschleunigung_m_s2=float(g),
         ),
     )
+
+
+def mit_drehsymmetrie(
+    konfiguration: Konfiguration, angabe: DrehsymmetrieAngabe | None
+) -> Konfiguration:
+    """Dieselbe Konfiguration mit gesetzter, geänderter oder entfernter Drehsymmetrie.
+
+    Raises:
+        ValueError: neben einer Symmetrieebene, wie im Leser.
+    """
+    if angabe is not None and konfiguration.symmetrie:
+        raise ValueError(DREH_ODER_EBENE)
+    return replace(konfiguration, drehsymmetrie=angabe)
 
 
 def mit_fliehkraft(

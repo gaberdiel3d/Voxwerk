@@ -621,7 +621,7 @@ def zeichne_markierungen(
         ansicht, system, punkte, dreiecke, konfiguration, toleranz, wissen
     )
     gezeigt["beschleunigungen"] = _zeichne_beschleunigungen(ansicht, system, punkte, konfiguration)
-    gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
+    gezeigt.update(zeichne_symmetrien(ansicht, system, punkte, konfiguration))
     gezeigt["bettflaechen"] = _zeichne_bettflaechen(
         ansicht, system, punkte, konfiguration.bettflaechen, gewaehlt
     )
@@ -776,6 +776,16 @@ def _zeichne_bettflaechen(
     return gezeichnet
 
 
+def zeichne_symmetrien(ansicht, system, punkte: np.ndarray, konfiguration) -> dict[str, int]:
+    """Symmetrieebenen und Drehsymmetrie; die Aufgabe selbst (`zeichne`) kennt beide nicht."""
+    return {
+        "symmetrie": _zeichne_symmetrie(ansicht, system, punkte, konfiguration),
+        "drehsymmetrie": _zeichne_drehsymmetrie(
+            ansicht, system, punkte, getattr(konfiguration, "drehsymmetrie", None)
+        ),
+    }
+
+
 def _zeichne_symmetrie(ansicht, system, punkte: np.ndarray, konfiguration) -> int:
     """Die Symmetrieebenen als durchsichtige Scheiben, so groß wie das Bauteil.
 
@@ -806,6 +816,85 @@ def _zeichne_symmetrie(ansicht, system, punkte: np.ndarray, konfiguration) -> in
             reset_camera=False,
         )
     return len(ebenen)
+
+
+def _zeichne_drehsymmetrie(ansicht, system, punkte: np.ndarray, angabe) -> int:
+    """Die Teilungslinien von der Drehachse nach außen, oben und unten am Bauteil.
+
+    Die Linie bei 0° ist dicker und beschriftet. `None` als Angabe nimmt die Linien weg.
+
+    Returns:
+        Die Zahl der Teilungen.
+    """
+    import pyvista as pv
+
+    for name in [n for n in list(ansicht.actors) if str(n).startswith("drehsymmetrie_")]:
+        ansicht.remove_actor(name, render=False)
+    if angabe is None or len(punkte) == 0:
+        return 0
+    ort = np.asarray(system.punkt_hin(angabe.achse_punkt_mm))
+    achse = np.asarray(system.richtung_hin(angabe.achse_richtung))
+    erste = np.asarray(system.richtung_hin(angabe.arm_mm))
+    erste = erste / np.linalg.norm(erste)
+    quer = np.cross(achse, erste)
+    hoehe = (punkte - ort) @ achse
+    radius = float(np.linalg.norm(punkte - ort - np.outer(hoehe, achse), axis=1).max())
+    rand = 0.02 * radius  # knapp über der Fläche, sonst flimmert die Linie in ihr
+    ebenen = (float(hoehe.min()) - rand, float(hoehe.max()) + rand)
+    winkel = 2.0 * np.pi * np.arange(angabe.anzahl) / angabe.anzahl
+    aussen = 1.12 * radius * (np.outer(np.cos(winkel), erste) + np.outer(np.sin(winkel), quer))
+    for name, nummern, breite in (
+        ("null", slice(0, 1), 6),
+        ("teilung", slice(1, None), 2),
+    ):
+        ecken = [e for h in ebenen for a in aussen[nummern] for e in (ort + h * achse,) * 2]
+        ecken = np.array(ecken)
+        ecken[1::2] += np.tile(aussen[nummern], (2, 1))
+        linien = pv.PolyData(ecken, lines=np.insert(np.arange(len(ecken)), slice(0, None, 2), 2))
+        ansicht.add_mesh(
+            linien,
+            color=FARBE_SYMMETRIE,
+            line_width=breite,
+            lighting=False,
+            pickable=False,
+            name=f"drehsymmetrie_{name}",
+            reset_camera=False,
+        )
+    ansicht.add_point_labels(
+        np.array([ort + ebenen[1] * achse + 1.05 * aussen[0]]),
+        ["0°"],
+        name="drehsymmetrie_text",
+        font_size=15,
+        text_color="#ffffff",
+        shape_color=FARBE_SYMMETRIE,
+        show_points=False,
+        always_visible=True,
+        pickable=False,
+        reset_camera=False,
+    )
+    return int(angabe.anzahl)
+
+
+def zeichne_gewaehltes(ansicht, stellen: list[tuple[np.ndarray, str]]) -> None:
+    """Namensschilder an den schon gewählten Stellen; eine leere Liste nimmt sie weg."""
+    for name in [n for n in list(ansicht.actors) if str(n).startswith("gewaehlt_")]:
+        ansicht.remove_actor(name, render=False)
+    if not stellen:
+        return
+    ansicht.add_point_labels(
+        np.array([ort for ort, _text in stellen]),
+        [text for _ort, text in stellen],
+        name="gewaehlt_symmetrie",
+        font_size=15,
+        text_color="#ffffff",
+        shape_color=FARBE_SYMMETRIE,
+        point_color=FARBE_SYMMETRIE,
+        point_size=12,
+        render_points_as_spheres=True,
+        always_visible=True,
+        pickable=False,
+        reset_camera=False,
+    )
 
 
 def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, wissen):

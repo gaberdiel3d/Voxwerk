@@ -179,7 +179,7 @@ class TestDieReiter:
         assert gruppen["WERKZEUGE"] == ["Symmetrie", "Beste Lage", "Messen"]
         assert gruppen["PROGRAMM"] == ["Hilfe"]
         symmetrie = [b.beschriftung for b in befehl_zu("symmetrie").menue]
-        assert symmetrie == ["Mitte", "Senkrecht", "Durch Linie"]
+        assert symmetrie == ["Mitte", "Senkrecht", "Durch Linie", "Drehsymmetrie"]
         hilfe = [b.kennung for b in befehl_zu("programm.hilfe").menue]
         assert hilfe[:2] == ["programm.anleitung", "programm.discord"]
 
@@ -225,7 +225,7 @@ class TestDieLeisteAlsWidget:
         knopf = knoepfe["symmetrie"]
         assert knopf.popupMode() is QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
         assert knopf.menu().actions() == [
-            knoepfe[f"symmetrie.{k}"] for k in ("mitte", "senkrecht", "linie")
+            knoepfe[f"symmetrie.{k}"] for k in ("mitte", "senkrecht", "linie", "dreh")
         ]
         assert not knopf.isChecked()
         knoepfe["symmetrie.linie"].setChecked(True)

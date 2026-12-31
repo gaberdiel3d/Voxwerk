@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shiboken6
-from PySide6 import QtCore
+from PySide6 import QtCore, QtWidgets
 
 from voxwerk.ui import drehgriff as dg
 from voxwerk.ui import lasten as lasten_modul
@@ -94,7 +94,7 @@ class Markierbild:
             return
         if not self._hingelegt:
             self._hingelegt = True
-            self._lege_dialog_hin(fenster)
+            lege_neben_bild(self.dialog, fenster)
         try:
             gezeigt = self._setze()
         except ValueError:
@@ -267,18 +267,19 @@ class Markierbild:
         if fenster is not None:
             _entferne_endmarken(fenster.ansicht)
 
-    def _lege_dialog_hin(self, fenster) -> None:
-        """Den Dialog rechts neben das Bild, über die Projektübersicht (sie ist jetzt gesperrt).
 
-        Reicht der Bildschirm dort nicht, rückt er so weit wie nötig nach links ins Bild.
-        """
-        flaeche = fenster.ansicht.interactor
-        ecke = flaeche.mapToGlobal(QtCore.QPoint(flaeche.width(), 0))
-        platz = fenster.screen().availableGeometry()
-        rahmen = self.dialog.frameGeometry()
-        x = min(ecke.x() + RAND_PX, platz.right() - rahmen.width())
-        y = min(ecke.y(), platz.bottom() - rahmen.height())
-        self.dialog.move(max(x, platz.left()), max(y, platz.top()))
+def lege_neben_bild(dialog: QtWidgets.QWidget, fenster) -> None:
+    """Den Dialog rechts neben das Bild, über die Projektübersicht.
+
+    Reicht der Bildschirm dort nicht, rückt er so weit wie nötig nach links ins Bild.
+    """
+    flaeche = fenster.ansicht.interactor
+    ecke = flaeche.mapToGlobal(QtCore.QPoint(flaeche.width(), 0))
+    platz = fenster.screen().availableGeometry()
+    rahmen = dialog.frameGeometry()
+    x = min(ecke.x() + RAND_PX, platz.right() - rahmen.width())
+    y = min(ecke.y(), platz.bottom() - rahmen.height())
+    dialog.move(max(x, platz.left()), max(y, platz.top()))
 
 
 def _entferne_endmarken(ansicht) -> None:

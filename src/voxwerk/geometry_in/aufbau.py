@@ -241,6 +241,58 @@ def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
     return tuple(ebenen)
 
 
+def _drehsymmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
+    """Die Drehsymmetrie im Druckkoordinatensystem oder `None`.
+
+    Raises:
+        ValueError: wenn die Drehachse nicht in Druckrichtung läuft (ohne Druckverfahren: nicht
+            entlang einer Achse) und wenn kein Element ein Gegenstück hat.
+    """
+    from voxwerk.core.problem import Drehsymmetrie
+    from voxwerk.design.drehsymmetrie import ohne_gegenstueck
+
+    angabe = konfiguration.drehsymmetrie
+    if angabe is None:
+        return None
+    richtung = system.richtung_hin(angabe.achse_richtung)
+    achse = int(np.argmax(np.abs(richtung)))
+    gerade = abs(richtung[achse]) >= 1.0 - 1e-6
+    if konfiguration.modus == "isotrop":
+        if not gerade:
+            raise ValueError(
+                "Die Drehachse der Drehsymmetrie steht schräg. Sie muss entlang einer der Achsen "
+                "x, y oder z des Bauteils laufen."
+            )
+    elif not gerade or achse != 2:
+        raise ValueError(
+            "Die Drehachse der Drehsymmetrie läuft nicht in Druckrichtung. Lege das Bauteil so, "
+            "dass die Achse senkrecht auf dem Druckbett steht, oder entferne die Drehsymmetrie: "
+            "Quer dazu gedruckt wäre jeder Abschnitt anders belastbar und anders druckbar."
+        )
+    arm = system.richtung_hin(angabe.arm_mm)
+    dreh = Drehsymmetrie(
+        achse=achse,
+        mitte_mm=tuple(float(x) for x in system.punkt_hin(angabe.achse_punkt_mm)),
+        winkel0_rad=float(np.arctan2(arm[(achse + 2) % 3], arm[(achse + 1) % 3])),
+        anzahl=angabe.anzahl,
+        gespiegelt=angabe.gespiegelt,
+    )
+    ohne = int(np.count_nonzero(ohne_gegenstueck(gitter, zonen, dreh)))
+    if ohne and ohne == zonen.n_aktiv:
+        raise ValueError(
+            "Die Drehsymmetrie passt nicht zum Bauteil: Keine Stelle wiederholt sich um die "
+            "Drehachse. Prüfe, ob die Achse in der Mitte des Bauteils liegt."
+        )
+    if ohne:
+        warnungen.append(
+            f"Drehsymmetrie: An {100.0 * ohne / zonen.n_aktiv:.1f} % des Bauteils fehlt in "
+            f"mindestens einem der {dreh.anzahl} Abschnitte das Gegenstück, zum Beispiel weil dort "
+            "eine Bohrung oder ein geschützter Bereich liegt. An diesen Stellen können die "
+            "Abschnitte verschieden werden."
+        )
+    return dreh
+
+
 STUECK_MIN_KNOTEN = 10
 """Ein Stück einer Ebenenauswahl mit weniger Knoten zählt nicht (Rand, Rundung, Rasterrest). [A]"""
 
@@ -1043,6 +1095,7 @@ def baue_aufgabe(
         warnungen,
     )
     symmetrie = _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen)
+    drehsymmetrie = _drehsymmetrie_aus(konfiguration, system, gitter, zonen, warnungen)
     if not gesperrt and feder_dofs.size == 0 and schraeg_knoten.size == 0:
         # Ohne diese Zeile meldete NumPy "need at least one array to
         # concatenate" -- eine Abbruchspur, die einem Nutzer nichts sagt.
@@ -1238,6 +1291,7 @@ def baue_aufgabe(
         feder_dofs=feder_dofs,
         feder_N_mm=feder_k,
         symmetrie=symmetrie,
+        drehsymmetrie=drehsymmetrie,
         kraftgrenzen=_kraftgrenzen_aus(
             konfiguration, system, gitter, lastknoten_je_kraft, kraftrichtungen, sorted(je_lastfall)
         ),

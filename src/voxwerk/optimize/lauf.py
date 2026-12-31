@@ -39,9 +39,11 @@ import numpy as np
 
 from voxwerk.core.frequenz import oberes_ende_Hz
 from voxwerk.core.problem import Aufgabe
+from voxwerk.design.drehsymmetrie import Drehstufe, auf_alle_abschnitte
 from voxwerk.design.stufen import (
     Dichtefilter,
     Entwurfskette,
+    Entwurfsstufe,
     HeavisideProjektion,
     Zonenmaske,
     filterradien,
@@ -145,9 +147,11 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     anfang = Konstanten().beta_start if beta_start is None else beta_start
     # Die Symmetrie steht ganz vorn: Sie mittelt die Variablen selbst (linear, volumentreu), alles
     # danach sieht einen symmetrischen Entwurf. Das Volumen bleibt "vorletzte Stufe".
-    symmetrie = tuple(
+    symmetrie: tuple[Entwurfsstufe, ...] = tuple(
         Symmetriestufe(aufgabe.gitter, aufgabe.zonen, e.achse, e.lage_mm) for e in aufgabe.symmetrie
     )
+    if aufgabe.drehsymmetrie is not None:
+        symmetrie = (Drehstufe(aufgabe.gitter, aufgabe.zonen, aufgabe.drehsymmetrie),)
     # **Der Dichtefilter gehört in jeden Modus.** Im isotropen Modus (kein Druckverfahren) hat er
     # keine Einstellung und keine Anzeige: Er ist dort reine Numerik gegen Schachbrettmuster und
     # Gitterabhängigkeit, keine Fertigungsregel (Nutzer, 22.11.2026, nach der Messung).
@@ -196,6 +200,10 @@ def lastschutz_der_aufgabe(aufgabe: Aufgabe) -> np.ndarray:
     for ebene in aufgabe.symmetrie:
         partner, _ = spiegelpartner(aufgabe.gitter, aufgabe.zonen, ebene.achse, ebene.lage_mm)
         an_lastknoten = an_lastknoten | an_lastknoten[partner]
+    if aufgabe.drehsymmetrie is not None:
+        an_lastknoten = auf_alle_abschnitte(
+            aufgabe.gitter, aufgabe.zonen, aufgabe.drehsymmetrie, an_lastknoten
+        )
     return np.flatnonzero(an_lastknoten).astype(np.int64)
 
 

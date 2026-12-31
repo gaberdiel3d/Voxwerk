@@ -51,6 +51,7 @@ from voxwerk.config.lesen import (
     FELDER_BEWEGUNGSGRENZE,
     KURZSIMULATION,
     MODELLLAGE,
+    DrehsymmetrieAngabe,
     GeschuetztAngabe,
     auswahlen_von,
     bettflaechenhinweis,
@@ -81,7 +82,7 @@ from voxwerk.config.pruefung import (
 )
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core import DruckerVorgaben
-from voxwerk.core.problem import STUETZMODI, mindestdicke_aus_wand
+from voxwerk.core.problem import DREH_ODER_EBENE, STUETZMODI, mindestdicke_aus_wand
 from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
 from voxwerk.manufacturing.ueberhang import anzeigewinkel
 from voxwerk.projekt import SPUREN, original_schluessel
@@ -162,13 +163,14 @@ from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk, Suchwerk, VollWerk
-from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild
+from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild, lege_neben_bild
 from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.programmdialog import ProgrammDialog, programmlogo
 from voxwerk.ui.qt.resonanztafel import Bewegungstafel, Knicktafel, Resonanztafel, Schwinger
 from voxwerk.ui.qt.schieber import Schieber, menueknopf, nebeneinander
 from voxwerk.ui.qt.stil import festbreite
+from voxwerk.ui.qt.symmetriefenster import AUSWAHLFELDER, DREH, Klick, Symmetriefenster
 from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
     Schwingungsbild,
@@ -176,8 +178,10 @@ from voxwerk.ui.qt.szene import (
     stelle_auf,
     zeichne,
     zeichne_ergebnis,
+    zeichne_gewaehltes,
     zeichne_original_netz,
     zeichne_spannung,
+    zeichne_symmetrien,
     zeichne_verformung,
     zeichne_vorschau,
     zonenfarbe,
@@ -286,24 +290,6 @@ class Stelle:
     auswahl: object
     """Die `AuswahlAngabe` für die Konfiguration."""
 
-
-SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
-    "symmetrie.mitte": (
-        "Erste Fläche anklicken; danach die zweite. Die Symmetrieebene liegt genau dazwischen.",
-        "Erste Fläche gemerkt. Jetzt die zweite, parallele Fläche anklicken.",
-    ),
-    "symmetrie.senkrecht": (
-        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene steht senkrecht "
-        "in der Mitte der Linie.",
-        "Erster Punkt gemerkt. Jetzt den zweiten Punkt anklicken.",
-    ),
-    "symmetrie.linie": (
-        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene enthält die "
-        "Linie, der Drehwinkel wird danach gefragt.",
-        "Erster Punkt gemerkt. Jetzt den zweiten Punkt anklicken.",
-    ),
-}
-"""Je Symmetrie-Markierart: der Satz beim Einschalten und der nach dem ersten Klick."""
 
 BRAUCHT_BAUTEIL = (
     "datei.speichern",
@@ -464,7 +450,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._markierbild: Markierbild | None = None
         # Ringwinkel je Kraft (Name), damit ein zweites Drehen dort weiterzählt, wo man aufhörte
         self._kraftwinkel: dict[str, tuple] = {}
-        self._symmetrie_gemerkt: list[tuple[np.ndarray, np.ndarray]] = []
+        self._symmetriefenster: Symmetriefenster | None = None
         self._sammlung: list[Stelle] = []
         # Strg loslassen nach dem Sammeln öffnet das Fenster für die Definition (`eventFilter`)
         _app = QtWidgets.QApplication.instance()
@@ -1344,6 +1330,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ausschließend, und welcher gedrückt ist, zeigt den Zustand --
         das konnte ein Auswahlmenü auch, nur hat es niemand gesehen.
         """
+        if self._symmetrie_schliesst_aus(art):
+            for kennung, knopf in self._knoepfe.items():
+                if kennung == art:
+                    knopf.setChecked(False)
+            return
         vorher = self._markierung
         unter = art if unterart is None else unterart
         neu = AUS if (art, unter) == (vorher, self._unterart) else art
@@ -1351,7 +1342,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_zeiger()
         if neu != AUS and self._messmodus is not None:
             self._setze_messmodus(self._messmodus)  # Markieren und Messen schließen sich aus
-        self._symmetrie_gemerkt = []
+        self._schliesse_symmetriefenster()
         if vorher in SAMMELNDE_ARTEN and self._sammlung:
             # Der Knopf noch einmal oder ein anderer Modus: Das Gesammelte wird angelegt.
             self._schliesse_sammlung_ab(vorher)
@@ -1369,8 +1360,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._hoverflaeche = None
             self._zeige_markierungen()
             self.ansicht.render()
-        elif neu in SYMMETRIE_HINWEISE:
-            self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[neu][0]))
+        elif neu in AUSWAHLFELDER:
+            self.statusBar().clearMessage()  # was zu tun ist, steht im Fenster
+            self._oeffne_symmetriefenster(neu)
         elif self._unterart == "torsion":
             self.statusBar().showMessage(uebersetze(TORSION_HINWEIS))
         elif neu in SAMMELNDE_ARTEN:
@@ -1382,6 +1374,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     "verschoben mit der rechten Maustaste."
                 )
             )
+
+    def _symmetrie_schliesst_aus(self, art: str) -> bool:
+        """Drehsymmetrie und Symmetrieebene zugleich gibt es nicht: gleich sagen, nicht am Ende."""
+        if not art.startswith("symmetrie.") or self.konfiguration is None:
+            return False
+        k = self.aktuelle_konfiguration()
+        if not (k.symmetrie if art == DREH else k.drehsymmetrie):
+            return False
+        QtWidgets.QMessageBox.information(
+            self, uebersetze("Symmetrie"), uebersetze(DREH_ODER_EBENE)
+        )
+        return True
+
+    def _markiermodus_symmetrie_dreh(self) -> None:
+        self._setze_markierung(DREH)
 
     def _markiermodus_symmetrie_mitte(self) -> None:
         self._setze_markierung("symmetrie.mitte")
@@ -2156,7 +2163,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         self._neue.clear()
         self._sammlung = []
-        self._symmetrie_gemerkt = []
+        if self._symmetriefenster is not None:
+            self._symmetrie_abgebrochen()
         # Die Kalibrierung gilt für das Bauteil, an dem gemessen wurde (Audit B25, 04.12.2026).
         self._messpunkte = []
 
@@ -3766,12 +3774,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         k = self.konfiguration
         assert k is not None
-        lager, kraefte, bettflaechen, geschuetzt, symmetrie, federn = self._markierungen(k)
+        lager, kraefte, bettflaechen, geschuetzt, federn = self._markierungen(k)
         voxel = self._voxel.value() / SCHIEBER_JE_MM
         iso = k.modus == "isotrop"
         return replace(
             k,
-            symmetrie=symmetrie,
             federn=federn,
             lager=lager,
             kraefte=kraefte,
@@ -4211,6 +4218,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             zonenfarben=self._zonenfarben(),
             darstellung=self._darstellung,
         )
+        self.gezeigt.update(
+            zeichne_symmetrien(
+                self.ansicht,
+                self.aufbau.system,
+                self._gedrehtes_netz()[0],
+                self.aktuelle_konfiguration(),
+            )
+        )
         # Noch einmal einpassen, wenn das Fenster steht: Beim Oeffnen hat der
         # Teiler seine endgueltige Breite noch nicht.
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
@@ -4594,11 +4609,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             except ValueError as fehler:
                 QtWidgets.QMessageBox.warning(self, "Markieren", str(fehler))
             return
-        if art.startswith("symmetrie."):
-            self._symmetrie_klick(art, ort, normale)
-            if len(self._neue) > vorher:
-                self._protokolliere(f"Markiert: symmetrie -- {self.statusBar().currentMessage()}")
-                self._zeige_markierungen()
+        if art in AUSWAHLFELDER:
+            self._symmetrie_klick(ort, normale)
             return
 
         try:
@@ -4636,63 +4648,106 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Entwurf setzte man das erste Lager also blind.
         self._zeige_markierungen()
 
-    def _symmetrie_klick(self, art: str, ort, normale) -> None:
-        """Zwei Klicks ergeben eine Symmetrieebene.
+    def _symmetrie_klick(self, ort, normale) -> None:
+        """Gibt den Klick an das offene Symmetriefenster weiter, in CAD-Koordinaten."""
+        if self._symmetriefenster is None:
+            return
+        werte = auswahl_aus_klick(self._system, ort, normale, art="ebene").werte
+        klick = Klick(np.asarray(werte["punkt_mm"], float), np.asarray(werte["normale"], float))
+        fund = self._flaechenfund(ort)
+        if isinstance(fund, Zylinderfund):
+            rund = flaeche_aus_fund(self._system, fund).werte
+            klick = replace(
+                klick,
+                mitte_mm=np.asarray(rund["mittelpunkt_mm"], float),
+                achse=np.asarray(rund["achse"], float),
+                loch=fund.loch,
+            )
+        self._symmetriefenster.nimm(klick)
 
-        Der erste Klick wird nur gemerkt. Der zweite rechnet die Ebene
-        (`geometry_in.symmetrieebene`), fragt beim Drehwinkel nach und legt sie unter einem Namen
-        ab. Alles in CAD-Koordinaten wie
-        die übrigen Markierungen. Ein Fehler (nicht parallele Flächen, aufeinanderliegende Punkte)
-        verwirft die Klicks und sagt, warum.
-        """
-        from voxwerk.geometry_in.symmetrieebene import (
-            ebene_durch_linie,
-            mittelebene,
-            senkrechte_ebene,
+    def _drehsymmetrie_festlegen(self) -> None:
+        """Aus der Liste: das Fenster mit der vorhandenen Drehsymmetrie."""
+        if self._markierung != DREH:
+            self._setze_markierung(DREH)
+
+    def _oeffne_symmetriefenster(self, art: str) -> None:
+        if self.konfiguration is None or self._system is None:
+            return
+        k = self.aktuelle_konfiguration()
+        fenster = Symmetriefenster(
+            art,
+            self,
+            self._zeige_symmetrie,
+            name=self._freier_name("symmetrie"),
+            belegt=[e.name for e in k.symmetrie],
+            dreh=k.drehsymmetrie if art == DREH else None,
         )
+        fenster.accepted.connect(self._symmetrie_uebernehmen)
+        fenster.rejected.connect(self._symmetrie_abgebrochen)
+        self._symmetriefenster = fenster
+        fenster.adjustSize()
+        lege_neben_bild(fenster, self)
+        fenster.show()
+        self._zeige_symmetrie()
 
-        klick = auswahl_aus_klick(self._system, ort, normale, art="ebene")
-        punkt, richtung = klick.werte["punkt_mm"], klick.werte["normale"]
-        self._symmetrie_gemerkt.append((np.asarray(punkt, float), np.asarray(richtung, float)))
-        if len(self._symmetrie_gemerkt) < 2:
-            self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[art][1]))
+    def _schliesse_symmetriefenster(self) -> None:
+        """Weg damit, ohne etwas zu übernehmen; das Bild zeigt wieder nur, was festgelegt ist."""
+        fenster, self._symmetriefenster = self._symmetriefenster, None
+        if fenster is None:
             return
-        (p1, n1), (p2, n2) = self._symmetrie_gemerkt
-        self._symmetrie_gemerkt = []
+        fenster.close()
+        fenster.deleteLater()
+        self._zeige_symmetrie()
+
+    def _symmetrie_abgebrochen(self) -> None:
+        if self._symmetriefenster is not None and self._markierung != AUS:
+            self._setze_markierung(self._markierung, self._unterart)  # schaltet den Modus ab
+
+    def _symmetrie_uebernehmen(self) -> None:
+        fenster = self._symmetriefenster
+        if fenster is None or fenster.ergebnis is None or self.konfiguration is None:
+            return
+        ergebnis = fenster.ergebnis
+        self._vorgemerktes_uebernehmen()
         try:
-            if art == "symmetrie.mitte":
-                punkt_e, normale_e = mittelebene(p1, n1, p2, n2)
-            elif art == "symmetrie.senkrecht":
-                punkt_e, normale_e = senkrechte_ebene(p1, p2)
+            if isinstance(ergebnis, DrehsymmetrieAngabe):
+                neu = lasten_modul.mit_drehsymmetrie(self.konfiguration, ergebnis)
             else:
-                winkel, ok = QtWidgets.QInputDialog.getDouble(
-                    self,
-                    uebersetze("Ebene durch Linie"),
-                    uebersetze(
-                        "Drehwinkel um die Linie in Grad. Bei 0 enthält die Ebene zusätzlich "
-                        "die Hochrichtung z des CAD; 90 steht quer dazu."
-                    ),
-                    0.0,
-                    -360.0,
-                    360.0,
-                    1,
+                neu = replace(
+                    self.konfiguration, symmetrie=(*self.konfiguration.symmetrie, ergebnis)
                 )
-                if not ok:
-                    return
-                punkt_e, normale_e = ebene_durch_linie(p1, p2, winkel)
         except ValueError as fehler:
-            QtWidgets.QMessageBox.warning(self, uebersetze("Symmetrie"), str(fehler))
+            QtWidgets.QMessageBox.warning(self, uebersetze("Symmetrie"), uebersetze(str(fehler)))
             return
-        name = self._frage_nach_namen("Symmetrie", self._freier_name("symmetrie"))
-        if name is None:
-            return
-        self._neue.append(("symmetrie", name, punkt_e, normale_e))
+        self.konfiguration = neu
+        self._veraltet = True
         self._aenderung()
+        self._symmetrie_abgebrochen()  # Fenster zu, Modus aus; übernommen ist schon
+        self._definitionen_neu_zeigen()
         self.statusBar().showMessage(
-            f"Symmetrieebene '{name}' vorgemerkt: Punkt {_punkttext(punkt_e)}, "
-            f"Normale {_punkttext(normale_e)} (im CAD-System).",
+            f"{uebersetze('Symmetrie')} {uebersetze('ist festgelegt')}. "
+            f"{uebersetze(UEBERNEHMEN_RECHNET)}",
             8000,
         )
+
+    def _zeige_symmetrie(self) -> None:
+        """Die festgelegten Symmetrien und die im offenen Fenster, dazu das schon Gewählte."""
+        if self._system is None or self.konfiguration is None:
+            return
+        k = self.aktuelle_konfiguration()
+        fenster = self._symmetriefenster
+        beschriftung = [] if fenster is None else fenster.beschriftung()
+        neu = None if fenster is None else fenster.ergebnis
+        if isinstance(neu, DrehsymmetrieAngabe):
+            k = replace(k, drehsymmetrie=neu)
+        elif neu is not None:
+            k = replace(k, symmetrie=(*k.symmetrie, neu))
+        self.ansicht.renderer.camera_set = True  # wie in `_zeige_markierungen`
+        zeichne_symmetrien(self.ansicht, self._system, self._gedrehtes_netz()[0], k)
+        zeichne_gewaehltes(
+            self.ansicht, [(self._system.punkt_hin(ort), text) for ort, text in beschriftung]
+        )
+        self.ansicht.render()
 
     def _freier_name(self, basis: str) -> str:
         """`<basis><n>` mit dem kleinsten n, das noch keinen Eintrag benennt.
@@ -5991,10 +6046,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             GeschuetztAngabe,
             KraftAngabe,
             LagerAngabe,
-            SymmetrieAngabe,
         )
 
-        symmetrie = list(k.symmetrie)
         federn = list(k.federn)
         lager = list(k.lager)
         kraefte = list(k.kraefte)
@@ -6005,10 +6058,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             art = eintrag[0]
             if art == "bettflaeche":
                 bettflaechen.append(eintrag[1])
-            elif art == "symmetrie":
-                symmetrie.append(
-                    SymmetrieAngabe(name=eintrag[1], punkt_mm=eintrag[2], normale=eintrag[3])
-                )
             elif art == "lager":
                 auswahlen = _als_liste(eintrag[2])
                 lager.append(
@@ -6096,7 +6145,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             tuple(kraefte),
             tuple(bettflaechen),
             tuple(geschuetzt),
-            tuple(symmetrie),
             tuple(federn),
         )
 

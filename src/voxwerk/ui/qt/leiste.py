@@ -288,8 +288,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
             Befehl(
                 "symmetrie",
                 "Symmetrie",
-                "Legt eine Symmetrieebene fest: Der Entwurf wird auf beiden Seiten gleich. "
-                "Das Menü zeigt drei Wege dorthin.",
+                "Der Entwurf wird auf beiden Seiten einer Ebene gleich oder wiederholt sich rund "
+                "um eine Achse. Das Menü zeigt die Wege dorthin.",
                 "symmetrie_mitte",
                 "",
                 farbe=FARBE_SYMMETRIE,
@@ -318,9 +318,19 @@ GRUPPEN: tuple[Gruppe, ...] = (
                         "symmetrie.linie",
                         "Durch Linie",
                         "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. "
-                        "Ein Dialog fragt den Drehwinkel um die Linie.",
+                        "Den Winkel um die Linie stellst du im Fenster ein.",
                         "symmetrie_linie",
                         "_markiermodus_symmetrie_linie",
+                        schaltet=True,
+                        farbe=FARBE_SYMMETRIE,
+                    ),
+                    Befehl(
+                        "symmetrie.dreh",
+                        "Drehsymmetrie",
+                        "Für runde Teile: Bohrung in der Mitte anklicken, danach den 0°-Punkt. "
+                        "Der Entwurf wiederholt sich so oft um die Achse, wie du angibst.",
+                        "symmetrie_dreh",
+                        "_markiermodus_symmetrie_dreh",
                         schaltet=True,
                         farbe=FARBE_SYMMETRIE,
                     ),
@@ -641,6 +651,17 @@ def _symmetrie_senkrecht(m: QtGui.QPainter, k: float) -> None:
         m.drawLine(QtCore.QPointF(0.5 * k, y), QtCore.QPointF(0.5 * k, y + 0.11 * k))
 
 
+def _symmetrie_dreh(m: QtGui.QPainter, k: float) -> None:
+    """Ein Rad mit fünf Speichen, die erste nach oben."""
+    m.drawEllipse(QtCore.QRectF(0.12 * k, 0.12 * k, 0.76 * k, 0.76 * k))
+    for i in range(5):
+        w = math.radians(72 * i - 90)
+        m.drawLine(
+            QtCore.QPointF(0.5 * k, 0.5 * k),
+            QtCore.QPointF((0.5 + 0.38 * math.cos(w)) * k, (0.5 + 0.38 * math.sin(w)) * k),
+        )
+
+
 def _symmetrie_linie(m: QtGui.QPainter, k: float) -> None:
     """Eine Linie zwischen zwei Punkten, darüber eine schräge Ebene."""
     m.drawLine(QtCore.QPointF(0.14 * k, 0.70 * k), QtCore.QPointF(0.86 * k, 0.70 * k))
@@ -787,6 +808,7 @@ SYMBOLE: dict[str, object] = {
     "symmetrie_mitte": _symmetrie_mitte,
     "symmetrie_senkrecht": _symmetrie_senkrecht,
     "symmetrie_linie": _symmetrie_linie,
+    "symmetrie_dreh": _symmetrie_dreh,
     "frequenzbereich": _frequenzbereich,
     "messen": _messen,
     "liste": _liste,

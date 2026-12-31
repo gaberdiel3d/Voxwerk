@@ -51,6 +51,7 @@ from voxwerk.core.drehbereich import (
 )
 from voxwerk.core.frequenz import Frequenzbereich
 from voxwerk.core.problem import (
+    DREH_ODER_EBENE,
     VOXELTEILER,
     DruckerVorgaben,
     Zielvorgabe,
@@ -58,6 +59,7 @@ from voxwerk.core.problem import (
     knappheitshinweis,
     mindestdicke_aus_wand,
     pruefe_grenzen_im_lauf,
+    pruefe_teilungen,
     pruefe_verformungsgrenze,
     rechenhinweis,
     wirksamer_mindestdurchmesser,
@@ -102,6 +104,7 @@ FELDER_OBEN = (
     "lager",
     "federn",
     "symmetrie",
+    "drehsymmetrie",
     "kraefte",
     "punktmassen",
     "geschuetzt",
@@ -147,6 +150,13 @@ FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
 FELDER_LAGER = ("name", "auswahl", "richtungen")
 FELDER_FEDER = ("name", "auswahl", "steifigkeit_N_mm")
 FELDER_SYMMETRIE = ("name", "ebene")
+FELDER_DREHSYMMETRIE = (
+    "achse_punkt_mm",
+    "achse_richtung",
+    "nullpunkt_mm",
+    "anzahl",
+    "gespiegelt",
+)
 RICHTUNGEN = ("x", "y", "z")
 FELDER_KRAFT = (
     "name",
@@ -649,6 +659,79 @@ class SymmetrieAngabe:
 
 
 @dataclass(frozen=True)
+class DrehsymmetrieAngabe:
+    """Der Entwurf wiederholt sich um eine Achse; alles in CAD-Koordinaten.
+
+    Raises:
+        ValueError: bei einer Richtung der Länge null, einer unmöglichen Zahl von Teilungen und
+            einem 0°-Punkt auf der Achse.
+    """
+
+    achse_punkt_mm: np.ndarray
+    achse_richtung: np.ndarray
+    nullpunkt_mm: np.ndarray
+    """Hier beginnt die Teilung; es zählt nur seine Richtung von der Achse aus."""
+    anzahl: int
+    gespiegelt: bool
+
+    def __post_init__(self) -> None:
+        punkt, richtung, null = (
+            np.asarray(w, dtype=np.float64)
+            for w in (self.achse_punkt_mm, self.achse_richtung, self.nullpunkt_mm)
+        )
+        laenge = float(np.linalg.norm(richtung))
+        if laenge < 1e-12:
+            raise ValueError(
+                "Die Richtung der Drehachse darf nicht null sein; sie sagt, in welche Richtung "
+                "die Achse läuft, zum Beispiel (0, 0, 1)."
+            )
+        pruefe_teilungen(self.anzahl)
+        object.__setattr__(self, "achse_punkt_mm", punkt)
+        object.__setattr__(self, "achse_richtung", richtung / laenge)
+        object.__setattr__(self, "nullpunkt_mm", null)
+        if float(np.linalg.norm(self.arm_mm)) < 1e-6:
+            raise ValueError(
+                "Der 0°-Punkt der Drehsymmetrie liegt auf der Drehachse. Er muss daneben liegen, "
+                "sonst gibt er keine Richtung an."
+            )
+
+    @property
+    def arm_mm(self) -> np.ndarray:
+        """Von der Achse senkrecht zum 0°-Punkt."""
+        weg = self.nullpunkt_mm - self.achse_punkt_mm
+        return weg - (weg @ self.achse_richtung) * self.achse_richtung
+
+    def _bezug(self) -> tuple[np.ndarray, np.ndarray]:
+        """Zwei Richtungen quer zur Achse: Von der ersten an zählt `winkel_grad`.
+
+        Die erste ist die CAD-Achse x, bei einer Drehachse entlang x die Achse y. Gezählt wird
+        gegen den Uhrzeigersinn, wenn die Drehachse zum Betrachter zeigt, und zwar unabhängig
+        davon, in welcher ihrer zwei Richtungen sie gespeichert ist.
+        """
+        a = self.achse_richtung
+        a = a * np.sign(a[int(np.argmax(np.abs(a)))])
+        x = np.eye(3)[1 if abs(a[0]) > 0.9 else 0]
+        x = x - (x @ a) * a
+        x = x / np.linalg.norm(x)
+        return x, np.cross(a, x)
+
+    @property
+    def winkel_grad(self) -> float:
+        """Wo der 0°-Punkt liegt, 0 bis 360° von der ersten Bezugsrichtung an."""
+        x, y = self._bezug()
+        grad = float(np.degrees(np.arctan2(self.arm_mm @ y, self.arm_mm @ x))) % 360.0
+        return 0.0 if grad > 360.0 - 1e-9 else grad
+
+    def mit_winkel(self, grad: float) -> DrehsymmetrieAngabe:
+        """Dieselbe Angabe, der 0°-Punkt um die Achse auf diesen Winkel gedreht."""
+        x, y = self._bezug()
+        arm = self.arm_mm
+        w = np.radians(grad)
+        neu = float(np.linalg.norm(arm)) * (np.cos(w) * x + np.sin(w) * y)
+        return replace(self, nullpunkt_mm=self.nullpunkt_mm - arm + neu)
+
+
+@dataclass(frozen=True)
 class KraftAngabe:
     """Eine Last auf einer Auswahl, einem Lastfall zugeordnet."""
 
@@ -1098,6 +1181,7 @@ class Konfiguration:
     """Bereiche, in denen das Bauteil nicht mitschwingen soll; leer: Frequenzen zählen nicht."""
     federn: tuple[FederAngabe, ...] = ()
     symmetrie: tuple[SymmetrieAngabe, ...] = ()
+    drehsymmetrie: DrehsymmetrieAngabe | None = None
     warnungen: tuple[str, ...] = ()
     quelle: Path | None = None
     material_quelle: Path | None = None
@@ -1701,6 +1785,38 @@ def _lies_symmetrie(daten: dict[str, Any], wo: str) -> tuple[SymmetrieAngabe, ..
     return tuple(ebenen)
 
 
+def _lies_drehsymmetrie(daten: dict[str, Any], wo: str) -> DrehsymmetrieAngabe | None:
+    """Der Abschnitt `drehsymmetrie`; fehlt er, gibt es keine. Alle seine Felder sind Pflicht.
+
+    Raises:
+        ValueError: bei fehlenden oder unbrauchbaren Feldern und neben einer Symmetrieebene.
+    """
+    if daten.get("drehsymmetrie") is None:
+        return None
+    if daten.get("symmetrie"):
+        raise ValueError(DREH_ODER_EBENE)
+    stelle = f"{wo}, Abschnitt 'drehsymmetrie'"
+    roh = abschnitt(daten, "drehsymmetrie", wo)
+    pruefe_felder(roh, FELDER_DREHSYMMETRIE, stelle)
+    anzahl, gespiegelt = roh.get("anzahl"), roh.get("gespiegelt")
+    if isinstance(anzahl, bool) or not isinstance(anzahl, int):
+        raise ValueError(
+            f"Das Feld 'anzahl' in {stelle} muss eine ganze Zahl sein, angegeben ist {anzahl!r}."
+        )
+    if not isinstance(gespiegelt, bool):
+        raise ValueError(
+            f"Das Feld 'gespiegelt' in {stelle} muss true oder false sein, angegeben ist "
+            f"{gespiegelt!r}."
+        )
+    return DrehsymmetrieAngabe(
+        achse_punkt_mm=vektor(roh, "achse_punkt_mm", stelle),
+        achse_richtung=vektor(roh, "achse_richtung", stelle),
+        nullpunkt_mm=vektor(roh, "nullpunkt_mm", stelle),
+        anzahl=anzahl,
+        gespiegelt=gespiegelt,
+    )
+
+
 def _lies_auswahlen(
     eintrag: dict[str, Any], stelle: str, name: str, art: str = "Kraft"
 ) -> tuple[AuswahlAngabe, ...]:
@@ -2164,6 +2280,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         frequenzbereiche=_lies_frequenzbereiche(daten, wo),
         federn=federn,
         symmetrie=symmetrie,
+        drehsymmetrie=_lies_drehsymmetrie(daten, wo),
         warnungen=(*vorgabenwarnungen(drucker, voxelgroesse, bettflaechen), *experte_warnung),
         modus=modus,
         quelle=pfad,

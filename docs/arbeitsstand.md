@@ -15473,3 +15473,31 @@ Motorhalter, 1 mm, 60 % Reduktion, 60-g-Motor, Last seitlich; beide Läufe gleic
   Urteil mit Rändern, Datei, Fenster (`test_frequenzbedingung`, `test_frequenzbereich_nachweis`, `test_ui_frequenzbereich`).
 - **Stand.** Volle Suite: 7285 bestanden, 29 übersprungen. Knopf auf Wunsch des Nutzers bei „Allgemeine Einwirkungen“; vom Nutzer zum
   Einchecken freigegeben. Offen: Bei 1280 Pixel Fensterbreite ragt die Leiste 137 Pixel hinaus (vorher 30).
+
+## Drehsymmetrie (31.12.2026)
+
+Punkt 6 der Marktlücken, Zusage des Nutzers („ja, bau die Drehsymmetrie so ein“). Gebaut: `design/drehsymmetrie.py` (Stufe, fehlende
+Gegenstücke, Lastschutz), Abschnitt `drehsymmetrie` in der Datei, Menüeintrag unter „Symmetrie“ mit zwei Klicks (Achse, 0°-Punkt),
+Fenster (Anzahl, Winkel, Haken), Eintrag in der Liste, Teilungslinien im Bild. Beschreibung und Formel stehen im Konzept.
+
+Rad Ø 80 mm, 5 Bohrungen, 1 mm, 65 % Reduktion, Kraft nur an einer Bohrung:
+
+| | Material je Abschnitt streut um | Form weicht höchstens ab |
+|---|---|---|
+| ohne Vorgabe (Versuch, STL) | 147 %, 4 lose Ringe | -- |
+| 3-mal / 4-mal / 5-mal (Versuch, STL) | 0,3 / 0,1 / 0,9 % | 0,74 / 0,22 / 0,70 mm |
+| 5-mal gespiegelt, im Programm (STEP) | 0,4 % | 0,48 mm, Mittel 0,08 mm; ein Stück, bestanden |
+
+- **Analyse.** Gemessen: die Tabelle an einem Teil. Angenommen [A]: Polargitter mit einer Voxelkante Weite; ein Nachbarvoxel genügt als
+  Gegenstück. Überhangfilter und Glättung arbeiten danach auf dem Voxelgitter und halten die Teilung nur ungefähr ein; darin steckt der
+  Rest der Abweichung. Frühere Befunde sind nicht betroffen: Ohne Angabe ist die Kette dieselbe.
+- **Aufräumen.** Drehbilder stehen an einer Stelle, Lastschutz und Meldung nutzen sie beide. Fehler von früher behoben: Nach
+  „Übernehmen“ fehlten auch die Symmetrieebenen im Bild.
+- **Optimierung.** Prüfung auf fehlende Gegenstücke je Säule statt je Element: bei 554.176 aktiven Elementen und 100 gespiegelten
+  Teilungen 9,27 auf 0,46 s, bei 5 Teilungen 0,46 auf 0,03 s. Stufe aufbauen 0,2 s, anwenden 7 ms je Aufruf. Ganzer Lauf am Rad 98 s.
+- **Richtigkeit.** Summe, Konstante, Ableitung gegen Differenzen, 4-fach auf dem Gitter genau, Spiegelung, alle drei Achsen, Datei,
+  Aufbau, Lauf (`test_drehsymmetrie`), Klicks, Maske, Liste, Bild (`test_ui_drehsymmetrie`).
+- **Auswahlfelder** (Wunsch des Nutzers nach dem ersten Handtest, wie in Fusion): Statt Statuszeile und Nachfragen ein Fenster mit einem
+  Feld je Auswahl, für Drehsymmetrie und alle drei Symmetrieebenen; Vorschau im Bild vor OK. Das alte Fenster, die Nachfragen nach Name
+  und Winkel und das Vormerken von Ebenen sind entfernt. Danach alle Fenstertests: 2697 bestanden, 5 übersprungen.
+- **Stand.** Volle Suite: 7344 bestanden, 29 übersprungen, keiner fehlgeschlagen. Vom Nutzer nach dem Handtest zum Einchecken freigegeben. Vorgemerkt: runde Teile ohne Bohrung in der Mitte (Achse und 0°-Punkt aus anderen Formen).

@@ -577,11 +577,89 @@ KATALOG: dict[str, str] = {
     "WERKZEUGE": "TOOLS",
     "Anleitung": "Guide",
     (
-        "Legt eine Symmetrieebene fest: Der Entwurf wird auf beiden Seiten gleich. "
-        "Das Menü zeigt drei Wege dorthin."
+        "Der Entwurf wird auf beiden Seiten einer Ebene gleich oder wiederholt sich rund um "
+        "eine Achse. Das Menü zeigt die Wege dorthin."
     ): (
-        "Defines a symmetry plane: the design becomes the same on both sides. "
-        "The menu shows three ways to set it."
+        "The design becomes the same on both sides of a plane or repeats around an axis. "
+        "The menu shows the ways to set it."
+    ),
+    "Drehsymmetrie": "Cyclic symmetry",
+    (
+        "Für runde Teile: Bohrung in der Mitte anklicken, danach den 0°-Punkt. Der Entwurf "
+        "wiederholt sich so oft um die Achse, wie du angibst."
+    ): (
+        "For round parts: click the hole in the center, then the 0° point. The design repeats "
+        "around the axis as many times as you set."
+    ),
+    (
+        "Hier ist keine Bohrung und keine runde Außenfläche. Klicke die Bohrung in der Mitte an, "
+        "damit die Drehachse feststeht."
+    ): (
+        "There is no hole and no round outer face here. Click the hole in the center to set the "
+        "axis."
+    ),
+    (
+        "In so viele gleiche Abschnitte wird geteilt. Am besten so oft, wie sich die Bohrungen im "
+        "Bauteil wiederholen."
+    ): ("The number of equal sectors. Best use the number of times the holes repeat in the part."),
+    "Anzahl Teilungen": "Number of sectors",
+    (
+        "Hier beginnt die Teilung. Der Wert kommt vom angeklickten 0°-Punkt; gemessen wird um "
+        "die Drehachse, von der Achse x des CAD an."
+    ): (
+        "The first sector starts here. The value comes from the 0° point you clicked; it is "
+        "measured around the axis, starting from the x axis of the CAD model."
+    ),
+    "0° liegt bei": "0° is at",
+    "Jeder Abschnitt in sich gespiegelt": "Mirror each sector",
+    (
+        "Die linke und die rechte Hälfte jedes Abschnitts werden gleich. Die erste Spiegellinie "
+        "liegt bei 0°."
+    ): ("The left and right half of each sector become the same. The first mirror line is at 0°."),
+    (
+        "Drehsymmetrie und Symmetrieebene gehen nicht zusammen. Entferne eine von beiden; soll "
+        "jeder Abschnitt in sich gespiegelt sein, gibt es dafür einen Haken bei der "
+        "Drehsymmetrie."
+    ): (
+        "Cyclic symmetry and a symmetry plane cannot be combined. Remove one of them; to mirror "
+        "each sector, use the checkbox of the cyclic symmetry."
+    ),
+    (
+        "Die Richtung der Drehachse darf nicht null sein; sie sagt, in welche Richtung die Achse "
+        "läuft, zum Beispiel (0, 0, 1)."
+    ): (
+        "The direction of the axis must not be zero; it tells which way the axis runs, for "
+        "example (0, 0, 1)."
+    ),
+    (
+        "Der 0°-Punkt der Drehsymmetrie liegt auf der Drehachse. Er muss daneben liegen, sonst "
+        "gibt er keine Richtung an."
+    ): (
+        "The 0° point of the cyclic symmetry lies on the axis. It must be away from it, "
+        "otherwise it gives no direction."
+    ),
+    (
+        "Die Drehachse der Drehsymmetrie steht schräg. Sie muss entlang einer der Achsen x, y "
+        "oder z des Bauteils laufen."
+    ): (
+        "The axis of the cyclic symmetry is tilted. It must run along one of the axes x, y or z "
+        "of the part."
+    ),
+    (
+        "Die Drehachse der Drehsymmetrie läuft nicht in Druckrichtung. Lege das Bauteil so, dass "
+        "die Achse senkrecht auf dem Druckbett steht, oder entferne die Drehsymmetrie: Quer dazu "
+        "gedruckt wäre jeder Abschnitt anders belastbar und anders druckbar."
+    ): (
+        "The axis of the cyclic symmetry does not run in the build direction. Orient the part so "
+        "that the axis is perpendicular to the build plate, or remove the cyclic symmetry: "
+        "printed any other way, each sector would have a different strength and printability."
+    ),
+    (
+        "Die Drehsymmetrie passt nicht zum Bauteil: Keine Stelle wiederholt sich um die "
+        "Drehachse. Prüfe, ob die Achse in der Mitte des Bauteils liegt."
+    ): (
+        "The cyclic symmetry does not fit the part: nothing repeats around the axis. Check that "
+        "the axis is in the center of the part."
     ),
     "Anleitung, Discord-Server und Spendenseite.": "Guide, Discord server and donation page.",
     "Mitte": "Middle",
@@ -589,7 +667,6 @@ KATALOG: dict[str, str] = {
     "Durch Linie": "Through line",
     "Symmetrie": "Symmetry",
     "Schutzbereich": "Protected region",
-    "Ebene durch Linie": "Plane through line",
     (
         "Zwei Flächen anklicken: Die Symmetrieebene liegt genau in der Mitte dazwischen. "
         "Die Flächen müssen parallel sein."
@@ -605,34 +682,44 @@ KATALOG: dict[str, str] = {
         "connecting line, perpendicular to it."
     ),
     (
-        "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. Ein "
-        "Dialog fragt den Drehwinkel um die Linie."
+        "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. Den Winkel um "
+        "die Linie stellst du im Fenster ein."
     ): (
-        "Click two points: the plane of symmetry contains the connecting line. A dialog "
-        "asks for the rotation angle about the line."
+        "Click two points: the plane of symmetry contains the connecting line. You "
+        "set the angle about the line in the window."
     ),
-    ("Erste Fläche anklicken; danach die zweite. Die Symmetrieebene liegt genau dazwischen."): (
-        "Click the first face, then the second. The plane of symmetry lies exactly between them."
+    "Symmetrieebene in der Mitte": "Symmetry plane in the middle",
+    "Symmetrieebene senkrecht zur Linie": "Symmetry plane perpendicular to line",
+    "Symmetrieebene durch Linie": "Symmetry plane through line",
+    "Erste Fläche": "First face",
+    "Zweite Fläche": "Second face",
+    "Erster Punkt": "First point",
+    "Zweiter Punkt": "Second point",
+    "0°-Punkt": "0° point",
+    "Auswählen": "Select",
+    "Fläche": "Face",
+    "Punkt": "Point",
+    "Bohrung": "Hole",
+    "Runde Außenfläche": "Round outer face",
+    "festgelegt": "set",
+    "Erste Fläche im Bild anklicken.": "Click the first face in the view.",
+    "Zweite Fläche anklicken. Sie muss parallel zur ersten sein.": (
+        "Click the second face. It must be parallel to the first."
     ),
-    ("Erste Fläche gemerkt. Jetzt die zweite, parallele Fläche anklicken."): (
-        "First face noted. Now click the second, parallel face."
+    "Ersten Punkt auf dem Bauteil anklicken.": "Click the first point on the part.",
+    "Zweiten Punkt auf dem Bauteil anklicken.": "Click the second point on the part.",
+    "Bohrung in der Mitte anklicken. Eine runde Außenfläche geht auch.": (
+        "Click the hole in the center. A round outer face works too."
     ),
-    (
-        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene steht "
-        "senkrecht in der Mitte der Linie."
-    ): (
-        "Click the first point on the part, then the second. The plane stands "
-        "perpendicular at the middle of the line."
+    "Hier beginnt die Teilung: zum Beispiel eine Schraubenbohrung am Rand anklicken.": (
+        "The first sector starts here: for example, click a screw hole near the edge."
     ),
-    ("Erster Punkt gemerkt. Jetzt den zweiten Punkt anklicken."): (
-        "First point noted. Now click the second point."
+    "Mit OK übernehmen. Ein Feld anklicken, um neu auszuwählen.": (
+        "Apply with OK. Click a field to select again."
     ),
-    (
-        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene enthält "
-        "die Linie, der Drehwinkel wird danach gefragt."
-    ): (
-        "Click the first point on the part, then the second. The plane contains the line; "
-        "the rotation angle is asked afterwards."
+    "Die Symmetrieebene braucht einen Namen.": "The symmetry plane needs a name.",
+    "Diesen Namen gibt es schon. Wähle einen anderen.": (
+        "This name already exists. Choose another one."
     ),
     (
         "Drehwinkel um die Linie in Grad. Bei 0 enthält die Ebene zusätzlich die "

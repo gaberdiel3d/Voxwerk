@@ -40,8 +40,12 @@ DEFINITIONEN_MIN = 240
 ALLGEMEINE = {"schwerkraft": "Schwerkraft", "fliehkraft": "Fliehkraft"}
 """Einwirkungen auf das ganze Bauteil: Feld der Konfiguration und Anzeige."""
 
+DREHSYMMETRIE = "drehsymmetrie"
+"""Ebenso ein einzelnes Feld der Konfiguration, im Baum unter „Symmetrie“."""
+
 ROLLE_ALLGEMEIN = QtCore.Qt.ItemDataRole.UserRole + 1
-"""Im Baum: welche allgemeine Einwirkung der Eintrag ist (Schlüssel aus `ALLGEMEINE`)."""
+"""Im Baum: welche allgemeine Einwirkung der Eintrag ist (Schlüssel aus `ALLGEMEINE`), oder
+`DREHSYMMETRIE`."""
 
 
 BESCHLEUNIGUNG = "beschleunigung:"
@@ -514,6 +518,15 @@ class Arbeitsoberflaeche(QtCore.QObject):
                         f"{bereich.name}\n{uebersetze('Frequenzbereich')} {spanne}\n"
                         f"{uebersetze('Hier soll das Bauteil nicht mitschwingen.')}",
                     )
+            if titel == "Symmetrie" and k is not None and k.drehsymmetrie is not None:
+                teilungen = uebersetze(f"{k.drehsymmetrie.anzahl} Teilungen")
+                text = f"{uebersetze('Drehsymmetrie')} · {teilungen}"
+                eintrag = QtWidgets.QTreeWidgetItem(gruppe, [text])
+                eintrag.setData(0, ROLLE_ALLGEMEIN, DREHSYMMETRIE)
+                eintrag.setIcon(0, self._farbpunkte["symmetrie"])
+                if k.drehsymmetrie.gespiegelt:
+                    text += "\n" + uebersetze("Jeder Abschnitt in sich gespiegelt")
+                eintrag.setToolTip(0, text)
             gruppe.setExpanded(True)
         if k is not None:
             material = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Material")])
@@ -650,7 +663,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             frequenzbereiche=tuple(
                 b for b in k.frequenzbereiche if FREQUENZBEREICH + b.name not in allgemein
             ),
-            **dict.fromkeys(allgemein & ALLGEMEINE.keys()),
+            **dict.fromkeys(allgemein & {*ALLGEMEINE, DREHSYMMETRIE}),
         )
         zonen = set()
         for art, name in gewaehlt:
