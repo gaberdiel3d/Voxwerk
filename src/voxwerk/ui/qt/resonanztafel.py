@@ -17,6 +17,7 @@ from PySide6 import QtCore, QtWidgets
 
 from voxwerk.report.bericht import knickhinweis
 from voxwerk.ui import zahlen
+from voxwerk.ui.qt.resonanzdiagramm import Resonanzdiagramm
 from voxwerk.ui.sprache import uebersetze
 
 PERIODE_S = 1.6
@@ -28,6 +29,8 @@ AUSSCHLAG_STANDARD = 5
 """Größter gezeigter Ausschlag in Prozent der Bauteildiagonale, wie bei der Verformung."""
 
 AUSSCHLAG_MAX = 20
+
+BREITE_MIT_DIAGRAMM_PX = 380
 
 
 class Bewegungstafel(QtWidgets.QWidget):
@@ -158,7 +161,7 @@ class Bewegungstafel(QtWidgets.QWidget):
 
 
 class Resonanztafel(Bewegungstafel):
-    """Nummer, Hz und Massenanteile je Schwingung."""
+    """Nummer, Hz und Massenanteile je Schwingung, darunter das Diagramm."""
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         anteil = (
@@ -175,6 +178,13 @@ class Resonanztafel(Bewegungstafel):
             1,
             parent,
         )
+        self.setFixedWidth(BREITE_MIT_DIAGRAMM_PX)
+        self.diagramm = Resonanzdiagramm()
+        spalte = self.layout()
+        assert isinstance(spalte, QtWidgets.QVBoxLayout)
+        spalte.insertWidget(spalte.indexOf(self.aussage), self.diagramm)
+        self.diagramm.gewaehlt.connect(lambda nummer: self.liste.setCurrentCell(nummer, 0))
+        self.gewaehlt.connect(self.diagramm.waehle)
         self._werte: tuple[tuple[float, tuple[float, ...]], ...] = ()
 
     def fuelle(self, frequenzen_Hz: Sequence[float], massenanteile: np.ndarray) -> None:
@@ -183,7 +193,16 @@ class Resonanztafel(Bewegungstafel):
             (float(f), tuple(float(w) for w in a))
             for f, a in zip(frequenzen_Hz, massenanteile, strict=True)
         )
+        self.diagramm.fuelle(frequenzen_Hz, massenanteile)
         self._neu(len(self._werte), 0)
+
+    def _aussage(self) -> str:
+        if not self._werte:
+            return ""
+        f = self._werte[self.nummer][0]
+        return uebersetze(
+            f"Ein Motor mit {zahlen.zahl(60.0 * f, 0)} U/min rüttelt mit dieser Frequenz."
+        )
 
     def _texte(self) -> list[list[str]]:
         return [

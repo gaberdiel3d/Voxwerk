@@ -9,12 +9,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PySide6 import QtCore, QtGui
 from test_ui_verformung import _eintraege, _lauf, _waehle, anwendung, fenster  # noqa: F401
 
 from voxwerk.config.bibliothek import Optimierungsvorgaben
 from voxwerk.strength.knickbild import schreibe_knickformen
 from voxwerk.strength.resonanzbild import schreibe_schwingungen
 from voxwerk.ui import sprache
+from voxwerk.ui.qt.resonanzdiagramm import achsenschritt
 from voxwerk.validation.tetraeder_fe import quadernetz
 
 NAME = "Resonanzfrequenzen"
@@ -92,6 +94,32 @@ def test_eine_andere_zeile_zeigt_die_andere_bewegung(geladen):
     punkte = geladen.ansicht.renderer.actors["schwingung"].mapper.dataset.points
     assert punkte[:, 2].max() == pytest.approx(10.0, abs=1e-6)
     assert punkte[:, 1].max() > 12.0
+
+
+def test_das_diagramm_und_die_liste_gehoeren_zusammen(geladen):
+    tafel = geladen._resonanztafel
+    diagramm = tafel.diagramm
+    assert "Motor mit 3.050 U/min" in tafel.aussage.text()
+    for nummer, hz in ((1, 1238.6), (0, 50.84)):
+        ort = QtCore.QPointF(diagramm.stelle_px(hz) + 2.0, 100.0)
+        links = QtCore.Qt.MouseButton.LeftButton
+        diagramm.mousePressEvent(
+            QtGui.QMouseEvent(
+                QtCore.QEvent.Type.MouseButtonPress,
+                ort,
+                ort,
+                links,
+                links,
+                QtCore.Qt.KeyboardModifier.NoModifier,
+            )
+        )
+        assert tafel.nummer == nummer and diagramm._nummer == nummer
+    assert not diagramm.grab().isNull()
+
+
+@pytest.mark.parametrize(("ende", "schritt"), [(1294.0, 200.0), (90.0, 20.0), (0.8, 0.2)])
+def test_die_achse_hat_runde_marken(ende, schritt):
+    assert achsenschritt(ende) == pytest.approx(schritt)
 
 
 def test_beim_verlassen_steht_die_bewegung(geladen):

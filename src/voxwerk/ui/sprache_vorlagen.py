@@ -124,6 +124,9 @@ VORLAGEN: dict[str, str] = {
     "Beschleunigung {0} g": "acceleration {0} g",
     "Schwerkraft ({0})": "Gravity ({0})",
     "Schwerkraft (Lastfall {0})": "Gravity (load case {0})",
+    "Ein Motor mit {0} U/min rüttelt mit dieser Frequenz.": (
+        "A motor running at {0} rpm shakes at this frequency."
+    ),
     "Fliehkraft (Lastfall {0}): {1} U/min": "Centrifugal force (load case {0}): {1} rpm",
     "{0} (Gegenrichtung)": "{0} (opposite direction)",
     "Auslastung im Lastfall {0}": "Utilisation in load case {0}",

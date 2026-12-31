@@ -14,6 +14,32 @@ from pathlib import Path
 
 import numpy as np
 
+DAEMPFUNG = 0.02
+"""Angenommene Dämpfung je Schwingung (Anteil der kritischen) [A]; sie steht in keinem Datenblatt.
+Sie bestimmt nur die Höhe der Spitzen im Diagramm, nicht ihre Lage."""
+
+
+def verstaerkung(
+    anregung_Hz: np.ndarray,
+    frequenzen_Hz: Sequence[float] | np.ndarray,
+    massenanteile: np.ndarray,
+    daempfung: float = DAEMPFUNG,
+) -> np.ndarray:
+    """Kraft an den Lagern beim Rütteln, bezogen auf ein starres Bauteil; ``(Anregungen, 3)``.
+
+    Rütteln die Lager in Richtung d mit der Frequenz f, ist die Kraft geteilt durch Masse mal
+    Beschleunigung
+
+        | Σ a_id (1 + 2iζr) / (1 − r² + 2iζr) + (1 − Σ a_id) |   mit   r = f / f_i,
+
+    a_id ist der Massenanteil der Schwingung i. Der Rest der Masse gehört zu höheren, nicht
+    gerechneten Schwingungen und geht starr mit.
+    """
+    anteile = np.asarray(massenanteile, dtype=np.float64)
+    r = np.asarray(anregung_Hz, dtype=np.float64)[:, None] / np.asarray(frequenzen_Hz)[None, :]
+    d = 2j * daempfung * r
+    return np.abs((1.0 + d) / (1.0 - r**2 + d) @ anteile + 1.0 - anteile.sum(axis=0))
+
 
 @dataclass(frozen=True)
 class Schwingungsfeld:

@@ -1008,6 +1008,19 @@ KATALOG: dict[str, str] = {
         "Frequencies at which the part vibrates by itself with its fixtures and point "
         "masses. Click a row to see the movement."
     ),
+    "Rütteln in Richtung": "Shaking direction",
+    "Frequenz in Hz": "Frequency in Hz",
+    "Höhe der Spitzen nur geschätzt": "Peak height is only an estimate",
+    (
+        "Rüttelt etwas, zum Beispiel ein Motor, nahe an einer Spitze, schwingt das Bauteil "
+        "stark mit. Die Lage der Spitzen ist gerechnet. Ihre Höhe ist nur geschätzt, weil sie "
+        "davon abhängt, wie stark der Werkstoff Schwingungen dämpft. Klicke eine Spitze an, um "
+        "die Bewegung zu sehen."
+    ): (
+        "If something, such as a motor, shakes close to a peak, the part vibrates strongly. The "
+        "position of the peaks is calculated. Their height is only an estimate, because it "
+        "depends on how much the material dampens vibrations. Click a peak to see the movement."
+    ),
     (
         "Massenanteil: So viel der Masse schwingt in dieser Richtung mit. Drehende und "
         "gegenläufige Bewegungen haben kleine Anteile."

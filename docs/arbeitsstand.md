@@ -15422,3 +15422,22 @@ Mögliches Maß: kein ganzer Querschnitt auf mehr als 1 mm Höhe unter dem Minde
    mit Hinweis statt Mangel. Am U-Halter (62 %, neu fertiggestellt) 1 statt 3 Körper, alle acht Prüfungen bestanden. Das Lager wirkt wie
    angeklebt: Dort hängt das Teil danach an **einer** Schraube, in Wirklichkeit dreht es sich; darauf weist der Satz hin.
    Ein STEP-Export mit weggelassenem Lager ist nicht gerechnet, nur die Angaben dafür sind geprüft.
+
+## Diagramm der Resonanzfrequenzen (31.12.2026)
+
+Wunsch des Nutzers: sehen, bei welcher Frequenz das Bauteil mitschwingt. In der Ansicht
+„Resonanzfrequenzen“ steht unter der Liste ein Diagramm mit je einer Kurve für Rütteln in x, y, z
+(`ui/qt/resonanzdiagramm.py`, Formel in `strength/resonanzbild.py`, `verstaerkung`); Klick auf eine
+Spitze wählt die Zeile und umgekehrt. Dazu die Drehzahl eines Motors, der mit dieser Frequenz
+rüttelt. Handtest des Nutzers bestanden.
+
+- **Analyse.** Gerechnet: Lage der Spitzen und Massenanteile (Nachweis am Netz). Angenommen: Dämpfung
+  2 % [A]; sie bestimmt nur die Höhe, deshalb keine Zahlen an der senkrechten Achse und der Satz
+  „Höhe der Spitzen nur geschätzt“. Über der höchsten gerechneten Frequenz weiß das Diagramm nichts;
+  die Achse endet kurz dahinter. Der nicht gerechnete Massenrest geht starr mit. Kein früherer Befund
+  betroffen: nur Anzeige, auch für alte Läufe mit `resonanz.npz`.
+- **Aufräumen.** Nichts doppelt: Tafel und Diagramm teilen Auswahl und Werte.
+- **Optimierung.** Nicht gemessen, nichts geändert; gezeichnet wird nur bei neuer Auswahl, nicht je
+  Bild der Bewegung.
+- **Richtigkeit.** Formel gegen den Einmassenschwinger und gegen eine direkt gelöste Kette aus zwei
+  Massen geprüft (`tests/test_resonanzbild.py`), dazu `test_ui_resonanz`, Übersetzung und Umlaute.
