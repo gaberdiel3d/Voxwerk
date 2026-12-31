@@ -666,7 +666,8 @@ def lose_teile_hinweise(netz, stellen) -> list[str]:
     `stellen`: (Name, Punkt in Druckkoordinaten) je Lager, Kraft und geschütztem Bereich, etwa der
     Mittelpunkt einer Bohrung. Lose ist jeder feste Körper außer dem größten; eine Stelle gehört
     zu ihm, wenn ihr Punkt in seiner Hüllbox (plus `LOSE_TEILE_RAND_MM`) liegt. Teile ohne Stelle
-    bekommen keinen Satz: Für sie gilt der Mangel aus `pruefe_netz`.
+    bekommen keinen Satz: Für sie gilt der Mangel aus `pruefe_netz`. Lose Lager, die nichts
+    tragen, sind hier schon weg (`postprocess/ungenutzte_lager.py`).
     """
     if int(netz.body_count) < 2:
         return []
@@ -686,10 +687,8 @@ def lose_teile_hinweise(netz, stellen) -> list[str]:
         if namen:
             saetze.append(
                 f"Ein loses Teil ({float(teil.volume):.0f} mm^3) enthält {', '.join(namen)}. "
-                "Es ist nicht mit dem Bauteil verbunden: Bei diesen Lasten trägt es nichts, "
-                "deshalb hat die Optimierung die Verbindung entfernt. Ein festes Lager wirkt "
-                "wie eingeklebt, eine einzige Bohrung kann das ganze Moment halten; eine Last "
-                "an diesem Teil oder ein weiterer Lastfall bindet es an."
+                "Es ist nicht mit dem Bauteil verbunden. Weniger Gewichtsreduktion oder eine "
+                "kleinere Voxelkante kann die Verbindung erhalten."
             )
     return saetze
 

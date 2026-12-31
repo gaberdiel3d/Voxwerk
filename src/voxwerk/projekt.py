@@ -139,6 +139,7 @@ from voxwerk.postprocess.streben import (
     zeichne_kern,
     zeichne_streben,
 )
+from voxwerk.postprocess.ungenutzte_lager import nimm_ungenutzte_lager_weg
 from voxwerk.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
@@ -2236,6 +2237,34 @@ def rechne_projekt(
         zonen_exakt=zonen_exakt,
         melde=melde,
     )
+    # **Lager, die nichts tragen** (Nutzer, 31.12.2026): Ihr loser Ring kommt aus dem Netz, und die
+    # Prüfungen am Ergebnis rechnen ohne sie.
+    entwurf_mit_zonen = np.where(aufgabe.zonen.fest, 1.0, np.ravel(dichte_fuer_netz))
+    ohne_lager = nimm_ungenutzte_lager_weg(
+        fertig.netz,
+        konfiguration,
+        aufbau.system,
+        aufgabe.gitter,
+        entwurf_mit_zonen,
+        fertig.schwelle,
+    )
+    if ohne_lager.hinweise:
+        fertig = replace(
+            fertig,
+            netz=ohne_lager.netz,
+            netz_optimiert=nimm_ungenutzte_lager_weg(
+                fertig.netz_optimiert,
+                konfiguration,
+                aufbau.system,
+                aufgabe.gitter,
+                entwurf_mit_zonen,
+                fertig.schwelle,
+            ).netz,
+            zielvolumen_mm3=fertig.zielvolumen_mm3 - ohne_lager.volumen_mm3,
+            netzvolumen_mm3=float(ohne_lager.netz.volume),
+        )
+        warnungen.extend(ohne_lager.hinweise)
+        melde(f"  {ohne_lager.hinweise[0]}")
     netz = fertig.netz
     warnungen.extend(fertig.warnungen)
     inseltexte, inseln_fertig = _inseln_am_fertigen_netz(fertig.netz, aufgabe, melde, bohrungen)
@@ -2248,14 +2277,16 @@ def rechne_projekt(
             netzbefund = replace(netzbefund, maengel=netzbefund.maengel + tuple(hinweise))
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
-    schreibe_export_info(ziel, konfiguration, aufbau.system)
+    schreibe_export_info(ziel, ohne_lager.konfiguration, aufbau.system)
 
     # **Erreicht die Aufgabe das fertige Netz noch?** Gemessen am Testteil:
     # Ohne geschuetzte Zonen lagen Lager und Kraft 2,18 und 2,24 mm neben
     # dem gedruckten Teil -- die Binarisierung schneidet das graue Material
     # an der Einleitung weg, die Glaettung zieht die Flaeche weiter ein, und
     # der Boolean setzt nichts zurueck. Das Voxel-FE merkt davon nichts.
-    erreichbarkeit = pruefe_erreichbarkeit(konfiguration, aufbau.system, netz, aufgabe.gitter.h_mm)
+    erreichbarkeit = pruefe_erreichbarkeit(
+        ohne_lager.konfiguration, aufbau.system, netz, aufgabe.gitter.h_mm
+    )
     # Wie viel jeder Lager- und Kraftfläche im Ergebnis noch an Material hängt (nur Anzeige).
     try:
         abdeckung = abdeckung_der_auswahlen(
@@ -2266,8 +2297,8 @@ def rechne_projekt(
             [
                 (art, auswahlname(a.name, i), flaechenauswahl_fuer(roh, a.name, aufbau.system))
                 for art, liste in (
-                    ("Lager", konfiguration.lager),
-                    ("Feder", konfiguration.federn),
+                    ("Lager", ohne_lager.konfiguration.lager),
+                    ("Feder", ohne_lager.konfiguration.federn),
                     ("Kraft", konfiguration.kraefte),
                 )
                 for a in liste
@@ -2493,7 +2524,7 @@ def rechne_projekt(
     # eine halbe Zeile waere ohnehin keine Auskunft.
     vergleich: dict[str, float] = {
         "masse_vorher_t": aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t(),
-        "masse_nachher_t": lauf.gesamtmasse_t,
+        "masse_nachher_t": lauf.gesamtmasse_t - aufgabe.material.masse_t(ohne_lager.volumen_mm3),
         "nachgiebigkeit_vorher": vorher_nachgiebigkeit,
         "nachgiebigkeit_nachher": entwurf_nachgiebigkeit,
     }
@@ -2528,7 +2559,7 @@ def rechne_projekt(
         melde("\nNachweis am fertigen Netz ...")
         nachweis = nachweis_am_netz(
             aufgabe,
-            konfiguration,
+            ohne_lager.konfiguration,
             aufbau.system,
             ziel / ERGEBNIS_STL,
             # **Verglichen wird mit dem binarisierten Voxelmodell**, nicht
@@ -2758,7 +2789,7 @@ def rechne_projekt(
         massen={
             "Zielmasse": aufgabe.zielmasse_t(),
             "erreichte Masse": lauf.erreichte_masse_t,
-            "mit geschützten Zonen": lauf.gesamtmasse_t,
+            "mit geschützten Zonen": vergleich["masse_nachher_t"],
             # Konzept: "Masse aus dem fertigen Netz". Die drei Zeilen
             # darueber stammen aus dem Voxelmodell; diese ist die des
             # Bauteils, das aus dem Drucker kommt.

@@ -3441,15 +3441,32 @@ VORLAGEN: dict[str, str] = {
         "part carries neither a fixture nor a load, that points to too high a weight reduction."
     ),
     (
-        "Ein loses Teil ({0} mm^3) enthält {1}. Es ist nicht mit dem Bauteil verbunden: Bei "
-        "diesen Lasten trägt es nichts, deshalb hat die Optimierung die Verbindung entfernt. "
-        "Ein festes Lager wirkt wie eingeklebt, eine einzige Bohrung kann das ganze Moment "
-        "halten; eine Last an diesem Teil oder ein weiterer Lastfall bindet es an."
+        "Ein loses Teil ({0} mm^3) enthält {1}. Es ist nicht mit dem Bauteil verbunden. "
+        "Weniger Gewichtsreduktion oder eine kleinere Voxelkante kann die Verbindung erhalten."
     ): (
-        "A loose part ({0} mm^3) contains {1}. It is not connected to the part: under these "
-        "loads it carries nothing, so the optimisation removed the connection. A fixed "
-        "fixture acts as if glued in, so a single hole can hold the whole moment; a load on "
-        "this part or another load case ties it in."
+        "A loose piece ({0} mm^3) contains {1}. It is not connected to the part. Less weight "
+        "reduction or a smaller voxel size can keep the connection."
+    ),
+    (
+        "Bei diesen Kräften nicht gebraucht und deshalb weggelassen: {0} ({1} mm^3). Das "
+        "Programm rechnet ein festes Lager wie angeklebt. Kann sich das Bauteil in Wirklichkeit "
+        "um eine einzelne Schraube drehen, wird das Lager doch gebraucht: Dann eine Kraft "
+        "anlegen, die das Bauteil dreht."
+    ): (
+        "Not needed under these forces and therefore left out: {0} ({1} mm^3). The program "
+        "treats a fixed fixture as if it were glued. If the real part can turn about a single "
+        "screw, the fixture is needed after all: then apply a force that turns the part."
+    ),
+    (
+        "Lose Stücke einer Lagerfläche tragen bei diesen Kräften nichts und wurden weggelassen "
+        "({0} mm^3). Das Programm rechnet ein festes Lager wie angeklebt. Kann sich das Bauteil "
+        "in Wirklichkeit um eine einzelne Schraube drehen, wird das Lager doch gebraucht: Dann "
+        "eine Kraft anlegen, die das Bauteil dreht."
+    ): (
+        "Loose pieces of a fixture face carry nothing under these forces and were left out "
+        "({0} mm^3). The program treats a fixed fixture as if it were glued. If the real part "
+        "can turn about a single screw, the fixture is needed after all: then apply a force "
+        "that turns the part."
     ),
     (
         "Das Bauteil enthält {0} geschlossene Hohlräume mit zusammen {1} mm^3. "

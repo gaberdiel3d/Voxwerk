@@ -333,3 +333,36 @@ class TestWasNichtGeht:
 
     def test_ohne_lager_und_kraefte_gibt_es_nichts_zu_messen(self):
         assert pruefe_erreichbarkeit(konfiguration(), SYSTEM, kasten(), 2.0) == ()
+
+
+class TestBohrungNurMitRandpunkten:
+    """Component7, 31.12.2026: Eine glatte Bohrung hat oft nur Netzpunkte auf ihren zwei Rändern.
+
+    Mit Rundung lagen sie bei 6,4000001 statt 6,4 mm und galten als „neben der Bohrung“; das Lager
+    lag angeblich 9,995 mm entfernt."""
+
+    @staticmethod
+    def _befund(netz):
+        bohrung = AuswahlAngabe(
+            art="zylinder",
+            werte={
+                "mittelpunkt_mm": np.zeros(3),
+                "achse": np.array([0.0, 0.0, 1.0]),
+                "radius_mm": 2.25,
+                "laenge_mm": 12.8,
+            },
+        )
+        return pruefe_erreichbarkeit(
+            konfiguration(lager=[("lager1", bohrung)]), SYSTEM, netz, voxelkante_mm=1.0
+        )[0]
+
+    def test_ein_hauch_ueber_dem_ende_zaehlt_als_erreicht(self):
+        ring = trimesh.creation.annulus(r_min=2.25, r_max=12.25, height=12.8 + 2e-7)
+        befund = self._befund(ring)
+        assert befund.erreicht
+        assert befund.abstand_mm < 0.01
+
+    def test_eine_weggeschnittene_bohrung_wird_weiter_gemeldet(self):
+        befund = self._befund(trimesh.creation.annulus(r_min=8.0, r_max=12.25, height=12.8))
+        assert not befund.erreicht
+        assert befund.abstand_mm == pytest.approx(5.75, abs=0.05)

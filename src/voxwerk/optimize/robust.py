@@ -53,6 +53,7 @@ from voxwerk.optimize.funktionale import (
 )
 
 if TYPE_CHECKING:
+    from voxwerk.core import Lastfall
     from voxwerk.optimize.schleife import Konstanten
 
 # Kurzname der Formulierung in `verlauf.jsonl` (Feld `phase`).
@@ -242,6 +243,25 @@ def lose_lastknoten(
         ok = (ex >= 0) & (ex < nx) & (ey >= 0) & (ey < ny) & (ez >= 0) & (ez < nz)
         traegt[ok] |= getragen[ez[ok], ey[ok], ex[ok]]
     return knoten[~traegt], int(knoten.size)
+
+
+def pruefkraefte(
+    lastfaelle: Sequence[Lastfall], dichte: np.ndarray, schwelle: float
+) -> list[np.ndarray]:
+    """Je Lastfall die Lasten, deren Weg zum Lager geprüft wird (für `lose_lastknoten`).
+
+    Die Last an Auswahlen zählt immer. Eine Volumenlast (Eigengewicht, Beschleunigung) zählt nur,
+    wo Material steht: Bei der Restdichte leerer Elemente ist sie winzig, aber nicht null, und jeder
+    Knoten im Leeren galt sonst als belastet und lose (Motorhalter, 31.12.2026: 47.160 statt 960
+    belastete Knoten). Ein schwebendes Stück mit Gewicht bleibt damit ein loser Lastweg.
+    """
+    material = np.asarray(dichte, dtype=np.float64).ravel() > schwelle
+    return [
+        fall.last_an_auswahlen
+        if fall.volumenlast is None
+        else np.asarray(fall.last_an_auswahlen + fall.volumenlast @ material.astype(np.float64))
+        for fall in lastfaelle
+    ]
 
 
 def lastweg_unterbrochen(
@@ -652,12 +672,13 @@ class RobusteFormulierung:
         werte = f._pruefe(x)
         self._beta_angleichen()
         d_ero = self.ero.forward(werte)
+        schwelle = self.konstanten.umschalt_zusammenhang
         return lastweg_ausreichend(
             d_ero,
             f.operator.gitter,
             f.operator.stuetz_dofs,
-            f.lasten_bei(d_ero),
-            self.konstanten.umschalt_zusammenhang,
+            pruefkraefte(f.lastfaelle, d_ero, schwelle),
+            schwelle,
             self.konstanten.umschalt_lose_anteil,
         )
 
@@ -665,12 +686,13 @@ class RobusteFormulierung:
         """Die Lasten am erodierten Entwurf; lose Lastknoten geben ihre Last ab (siehe oben)."""
         f = self.funktionale
         kraefte = f.lasten_bei(d_ero)
+        schwelle = self.konstanten.umschalt_zusammenhang
         lose, belastet = lose_lastknoten(
             d_ero,
             f.operator.gitter,
             f.operator.stuetz_dofs,
-            kraefte,
-            self.konstanten.umschalt_zusammenhang,
+            pruefkraefte(f.lastfaelle, d_ero, schwelle),
+            schwelle,
         )
         self.lose_lastknoten = int(lose.size)
         self._entlastet = None
@@ -682,12 +704,16 @@ class RobusteFormulierung:
             return entlaste_lose_knoten(kraefte, lose)
         return kraefte
 
-    def _fehler_mit_ursache(self, fehler: RuntimeError, d_ero: np.ndarray, kraefte) -> RuntimeError:
+    def _fehler_mit_ursache(self, fehler: RuntimeError, d_ero: np.ndarray) -> RuntimeError:
         """Der Fehler des Loesers, ergaenzt um die Ursache, wenn Last und Lager getrennt sind."""
         f = self.funktionale
         schwelle = self.konstanten.umschalt_zusammenhang
         nicht_getragen = lastweg_unterbrochen(
-            d_ero, f.operator.gitter, f.operator.stuetz_dofs, kraefte, schwelle
+            d_ero,
+            f.operator.gitter,
+            f.operator.stuetz_dofs,
+            pruefkraefte(f.lastfaelle, d_ero, schwelle),
+            schwelle,
         )
         if nicht_getragen == 0:
             return fehler
@@ -767,7 +793,7 @@ class RobusteFormulierung:
         except RuntimeError as fehler:
             # Scheitert der Loeser am erodierten Entwurf, ist meist der Lastweg gerissen
             # (Kopfhalter, 17.11.2026, R1): Die Meldung nennt dann Ursache und Abhilfe.
-            raise self._fehler_mit_ursache(fehler, d_ero, kraefte) from fehler
+            raise self._fehler_mit_ursache(fehler, d_ero) from fehler
         loeser = als_adjungiert(loeser)
         festigkeit: tuple = ()
         ableitungen: list = []

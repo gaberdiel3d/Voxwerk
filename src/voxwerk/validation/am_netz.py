@@ -184,7 +184,10 @@ def pruefe_erreichbarkeit(
                     Erreichbarkeit(
                         art=art,
                         name=name,
-                        abstand_mm=float(np.min(auswahl.abstand(punkte))),
+                        # Mit Abstand auch jenseits der Enden: `abstand` ist dort unendlich, und
+                        # eine glatte Bohrung hat oft nur Netzpunkte auf ihren beiden Rändern, mit
+                        # Rundung knapp außerhalb (Component7, 31.12.2026).
+                        abstand_mm=float(np.min(auswahl.zonenabstand(punkte))),
                         grenze_mm=grenze,
                     )
                 )

@@ -15370,3 +15370,55 @@ Frühere Befunde: Der Handtest der Ringe vom 21.12.2026 gilt nicht mehr unbesehe
 **Aufräumen.** Die Haken „wirkt in beide Richtungen“ (Kraftfenster) und „Richtung ist verstellbar“ samt Übersetzungen sind weg; die Meldung zu Winkelbereich und beiden Richtungen in einem Lastfall nennt keine Haken mehr.
 **Optimierung.** Keine.
 **Richtigkeit.** Volle Suite: 7253 Tests, 7224 bestanden, 29 übersprungen, 0 Fehler; `ruff` sauber. CalculiX-Eichsatz nicht gelaufen (nur Bedienung geändert). Vom Nutzer zum Einchecken zugesagt (31.12.2026).
+
+## Versuch: „So leicht wie möglich“ in einem Lauf (31.12.2026)
+
+Idee des Nutzers: beim vollen Teil beginnen und Voxel dort wegnehmen, wo am wenigsten Last zum Lager fließt, bis es mit
+Sicherheitsfaktor gerade noch hält. `spikes/leicht_in_einem_lauf.py`, **nicht im Programm**. Alle Läufe nacheinander und allein, jeweils
+mit Netz, Nachweis und leerem Zwischenspeicher. Verformungsgrenzen: Motorhalter 0,5 mm, Component7 1 mm.
+
+| Teil | Fassung | Reduktion | Netz (mm³) | Dauer | Festigkeit | Verformung | Druckprüfung |
+|---|---|---|---|---|---|---|---|
+| Motorhalter | heutige Suche | 61 % | 18.039 | 14,1 min | 40 % | 82 % | 71 dünne Stellen |
+| Motorhalter | hart (ganze Voxel, BESO) | 73 % | 13.577 | 2,3 min | 25 % | 60 % | 2 dünne Stellen |
+| Motorhalter | weich (MMA, sinkendes Volumen) | keine | -- | 12,5 min | -- | -- | 88, 85 und 81 % zerfallen |
+| Component7 | heutige Suche | 71 % | 26.997 | 19,3 min | 17 % | 53 % | 34 Überhänge, 1 dünne Stelle |
+| Component7 | hart | 76 % | 24.538 | 4,6 min | 46 % | 70 % | 35 Überhänge |
+| Component7 | weich | 76 % | 24.139 | 6,5 min | 43 % | 67 % | 41 Überhänge, 6 dünne Stellen |
+
+**Gemessen:** die Tabelle. **Angenommen [A]:** Schrittweite 3 %, Geduld 6, Sperre 10 Iterationen, Stützdefizit 0,05. Sie wurden an
+genau diesen zwei Teilen eingestellt; ob das Verfahren allgemein taugt, ist offen, bis weitere Teile gerechnet sind.
+**Zapfen an Component7:** Er ist der Stützfuß unter dem geschützten Kraftring, kein Rest.
+
+**Drei weitere Teile** (gleicher Tag; Kopien, Verformungsgrenze je dreimal die des vollen Teils, Fontblock und Halter1 mit 1 mm,
+U-Halter mit 1,5 mm Voxel, alle ohne Stützen):
+
+| Teil | Fassung | Reduktion | Dauer | Festigkeit | Verformung | Befund |
+|---|---|---|---|---|---|---|
+| Fontblock | heutige Suche | 71 % | 19 min | 32 % | 94 % | 148 dünne Stellen, ein Beinchen auf 6,2 mm Höhe zu dünn |
+| Fontblock | hart | 48 % | 9 min | 24 % | 85 % | alle Prüfungen bestanden |
+| Halter1 (halbe Kraft) | hart | 83 % | 9 min | 55 % | 80 % | zwei Lagerringe lose (tragen nichts) |
+| U-Halter | hart | 76 % | 31 min | 202 % | 59 % | hält nicht; zwei Lagerringe lose |
+
+**Ergebnis: vom Nutzer verworfen (31.12.2026).** Ganze Voxel sind schnell, aber nicht zuverlässig: am Fontblock 23 Prozentpunkte
+schlechter als die heutige Suche, am U-Halter am Netz zu schwach. „Erst grob suchen, dann fein rechnen“ wurde nicht mehr gerechnet, die
+heutige Suche an Halter1 und U-Halter abgebrochen, ebenso der U-Halter mit drehbaren Lagern.
+
+**Lehre für den nächsten Versuch:** Der Fontblock wurde zuerst mit den Einstellungen aus der Projektdatei gerechnet (ohne Stützen,
+1 mm), nicht mit denen der Läufe des Nutzers („Möglichst wenig Stützen“, 0,65 mm). Vor einem Vergleich immer die
+`konfiguration.yaml` des letzten Laufs nehmen. Mit ihr ergab das heutige Programm bei 80 % 69,4 g, genau so viel wie Lauf 4 und 5 des
+Nutzers (Netzvolumen 66.114 gegen 66.067 und 66.062 mm³), 0,29 mm Verformung, 48 % Festigkeit, 28 Streben, 20 min.
+
+**Vorgemerkt:** Die heutige Suche wertet ein Teil als haltend, auch wenn die Druckprüfung es beanstandet (so steht es im Konzept).
+Mögliches Maß: kein ganzer Querschnitt auf mehr als 1 mm Höhe unter dem Mindestdurchmesser. Es trennte drei Ergebnisse des Fontblocks
+(0,4 mm, nirgends, 6,2 mm) und ist sonst nicht geprüft [A].
+
+**Was aus dem Versuch im Programm bleibt:**
+1. *Lastweg vor b1n* (`robust.pruefkraefte`): Eigengewicht und Beschleunigung zählen nur noch, wo Material ist. Vorher galt jeder Knoten
+   als belastet, auch im Leeren (47.160 statt 960 am Motorhalter).
+2. *Erreichbarkeit* (`am_netz.pruefe_erreichbarkeit`): Netzpunkte genau auf den Rändern einer Bohrung (6,4000001 gegen 6,4 mm) gelten
+   nicht mehr als „Lager nicht erreicht“.
+3. *Nicht gebrauchte Lager* (Nutzer, `postprocess/ungenutzte_lager.py`): Ein loser Ring, an dem nur ein Lager hängt, kommt aus dem Netz,
+   mit Hinweis statt Mangel. Am U-Halter (62 %, neu fertiggestellt) 1 statt 3 Körper, alle acht Prüfungen bestanden. Das Lager wirkt wie
+   angeklebt: Dort hängt das Teil danach an **einer** Schraube, in Wirklichkeit dreht es sich; darauf weist der Satz hin.
+   Ein STEP-Export mit weggelassenem Lager ist nicht gerechnet, nur die Angaben dafür sind geprüft.

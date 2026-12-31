@@ -21,9 +21,10 @@ import numpy as np
 import pytest
 from test_mindestgroesse_b1n import STUFE, aufgabe, robust_zu
 
-from voxwerk.core import Gitter
+from voxwerk.core import Gitter, Lastfall
+from voxwerk.fem.lasten import volumenlast_matrix
 from voxwerk.optimize import Konstanten
-from voxwerk.optimize.robust import Umschaltzustand, lastweg_unterbrochen
+from voxwerk.optimize.robust import Umschaltzustand, lastweg_unterbrochen, pruefkraefte
 
 SCHWELLE = 0.5
 # Dieselbe schnelle Fortsetzung wie in `test_mindestgroesse_b1n.py`, aber mit der Schwelle 0,5.
@@ -385,3 +386,41 @@ class TestAussetzenInDerSchleife:
         assert z.iteration == STUFE and z.ausgesetzt == 2 and z.zurueckgenommen is None
         assert z.umgeschaltet
         assert np.all(np.isfinite(ergebnis.dichte))
+
+
+class TestVolumenlast:
+    """Motorhalter, 31.12.2026: Eigengewicht und Beschleunigung stehen an jedem Knoten, bei der
+    Restdichte leerer Elemente auch dort, wo kein Material ist. Die Prüfung zählte 47.160 statt 960
+    belastete Knoten, und schon das erste weggenommene Material galt als loser Lastweg."""
+
+    @staticmethod
+    def _fall(g: Gitter) -> Lastfall:
+        je_element = np.tile([0.0, 0.0, -1e-3], (g.nel, 8, 1))
+        v = volumenlast_matrix(g.elementknoten(), g.ndof, je_element)
+        fest = _last(g)
+        return Lastfall(1, fest + v @ np.ones(g.nel), einleitung_N=fest, volumenlast=v)
+
+    def _lose(self, g: Gitter, feld: np.ndarray) -> int:
+        d = feld.ravel()
+        kraefte = pruefkraefte([self._fall(g)], d, SCHWELLE)
+        return lastweg_unterbrochen(d, g, _lager(g), kraefte, SCHWELLE)
+
+    def test_leere_stellen_tragen_keine_volumenlast(self):
+        g = _gitter()
+        feld = _feld(g)
+        feld[2:, :, :6] = 1e-3
+        assert self._lose(g, feld) == 0
+
+    def test_ein_schwebendes_stueck_mit_gewicht_ist_lose(self):
+        g = _gitter()
+        feld = _feld(g)
+        feld[1:, :, :] = 1e-3
+        feld[3, 0:2, 3:5] = 1.0
+        ohne = feld.copy()
+        ohne[3, 0:2, 3:5] = 1e-3
+        assert self._lose(g, feld) - self._lose(g, ohne) == 18
+
+    def test_ohne_volumenlast_bleibt_die_last_dieselbe(self):
+        g = _gitter()
+        fall = Lastfall(1, _last(g))
+        assert np.array_equal(pruefkraefte([fall], _feld(g).ravel(), SCHWELLE)[0], fall.kraft_N)

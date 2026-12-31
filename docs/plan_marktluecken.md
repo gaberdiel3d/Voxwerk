@@ -9,8 +9,8 @@ Code, Messung, Durchsicht. Reihenfolge ist mein Vorschlag. Neue Prüfungen nur m
 | 2 | Verformungsgrenze je Kraft und Richtung | eine Grenze für alle belasteten Flächen | Verschieben und Verdrehen je Kraft | gebaut, Handtest bestanden (30.12.2026) |
 | 2b | Verstellbare Kraft (Wunsch des Nutzers, 30.12.2026) | mehrere Lastfälle von Hand, beide Richtungen | Winkelbereich je Kraft | gebaut, Handtest offen |
 | 2c | Schutz um Senkungen, Bohrung verlängern, Kraftpfeile sichtbar (Wunsch des Nutzers, 30.12.2026) | ein Bereich je Fläche | ein gemeinsamer Bereich, Verlängerung | gebaut, Handtest offen |
-| 3 | Varianten nacheinander | mehrere Läufe je Projekt | Liste von Reduktionen oder Werkstoffen in einem Auftrag, Vergleichstabelle | offen |
-| 4 | 3MF für den Slicer | STL, „Öffnen in“ | 3MF mit Drucklage; Einstellungen je Slicer prüfen | offen |
+| 3 | Varianten nacheinander | mehrere Läufe je Projekt | Liste von Reduktionen oder Werkstoffen in einem Auftrag, Vergleichstabelle | vom Nutzer verworfen (31.12.2026) |
+| 4 | 3MF für den Slicer | STL, „Öffnen in“ | 3MF mit Drucklage; Einstellungen je Slicer prüfen | übersprungen (Nutzer, 31.12.2026): Bambu Studio meldet laut Forum jede fremde 3MF und übernimmt nur Form und Farbe; Vorteil nur die Dateigröße (2,6 statt 10,4 MB) |
 | 5 | Eigenfrequenz in der Optimierung | Prüfung am fertigen Teil | Bedingung mit Ableitung | offen |
 | 6 | Symmetrie um eine Achse | halb, viertel, achtel | Drehsymmetrie auf dem Voxelgitter | offen |
 | 7 | Maximale Wandstärke | Mindestdicke | Bedingung für die größte Dicke | offen |
