@@ -153,6 +153,7 @@ def test_vier_aussenseiten_bleiben_vier_bereiche(fenster, monkeypatch):
 def test_eine_bohrung_verlaengern_und_wieder_aendern(fenster, monkeypatch):
     gesehen = _lege_an(fenster, monkeypatch, "lager", [BOHRUNG], weiter=(0.0, 3.0), name="lager1")
     assert gesehen["felder"] == 2
+    assert "'lager1 - Schutzbereich'" in fenster.statusBar().currentMessage()
     fenster._vorgemerktes_uebernehmen()
     k = fenster.konfiguration
     assert [z.name for z in k.geschuetzt] == ["lager1 - Schutzbereich"]

@@ -978,6 +978,24 @@ KATALOG: dict[str, str] = {
     ),
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
     "Bauteillage": "Part orientation",
+    "Neue Bauteillage": "New part orientation",
+    "Die Bauteillage braucht einen Namen.": "The part orientation needs a name.",
+    "Welche Bauteillage geändert wird. Mehrere braucht man nur zum Vergleichen mit „Beste Lage“.": (
+        "Which part orientation is changed. You only need several to compare them with "
+        "“Best orientation”."
+    ),
+    "Die ebene Fläche anklicken, auf der das Bauteil gedruckt wird.": (
+        "Click the flat face the part is printed on."
+    ),
+    "Mit OK übernehmen. Ein Klick auf eine andere Fläche ersetzt die Auswahl.": (
+        "Accept with OK. Clicking another face replaces the selection."
+    ),
+    "Diese Fläche ist nicht eben. Auf dem Druckbett liegt nur eine ebene Fläche.": (
+        "This face is not flat. Only a flat face can lie on the print bed."
+    ),
+    "Auf dieser Fläche kann das Bauteil nicht liegen: Ein Teil davon ragt darunter hinaus.": (
+        "The part cannot lie on this face: some of it extends below."
+    ),
     "Modus": "Mode",
     "Anisotrop (FDM-3D-Druck)": "Anisotropic (FDM 3D printing)",
     "Wie wird das Bauteil hergestellt?": "How is the part manufactured?",

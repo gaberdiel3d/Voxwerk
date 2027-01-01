@@ -159,6 +159,7 @@ from voxwerk.ui.qt.aktualisieren import Aktualisierer
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.ausrichtungsdialog import AusrichtungsDialog
 from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext, uebersetzter_eintrag
+from voxwerk.ui.qt.bettfenster import NICHT_EBEN, RAGT_DARUNTER, Bettfenster
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
@@ -190,6 +191,7 @@ from voxwerk.ui.qt.szene import (
     glaette_linien,
     stelle_auf,
     zeichne,
+    zeichne_bettflaechen,
     zeichne_drehachse,
     zeichne_ergebnis,
     zeichne_gewaehltes,
@@ -484,6 +486,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Ringwinkel je Kraft (Name), damit ein zweites Drehen dort weiterzählt, wo man aufhörte
         self._kraftwinkel: dict[str, tuple] = {}
         self._symmetriefenster: Symmetriefenster | None = None
+        self._bettfenster: Bettfenster | None = None
         # Wartet im Markiermodus auf die erste Fläche
         self._auswahlfenster: Auswahlfenster | None = None
         # Die Flächen des offenen Markierdialogs
@@ -1385,6 +1388,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if neu != AUS and self._messmodus is not None:
             self._setze_messmodus(self._messmodus)  # Markieren und Messen schließen sich aus
         self._schliesse_symmetriefenster()
+        self._schliesse_bettfenster()
         if vorher in SAMMELNDE_ARTEN and self._sammlung:
             # Der Knopf noch einmal oder ein anderer Modus: Das Gesammelte wird angelegt.
             self._schliesse_sammlung_ab(vorher)
@@ -1405,6 +1409,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         elif neu in AUSWAHLFELDER:
             self.statusBar().clearMessage()  # was zu tun ist, steht im Fenster
             self._oeffne_symmetriefenster(neu)
+        elif neu == "bettflaeche":
+            self.statusBar().clearMessage()
+            self._oeffne_bettfenster()
         elif self._unterart == "torsion":
             self.statusBar().showMessage(uebersetze(TORSION_HINWEIS))
         elif neu in SAMMELNDE_ARTEN:
@@ -1875,6 +1882,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         wissen = self._flaechenwissen(punkte, dreiecke)
         marke = int(wissen.marken[zelle])
         if marke == self._hoverflaeche:
+            return
+
+        if self._markierung == "bettflaeche" and self._bett_geht_nicht(*treffer) is not None:
+            self._ohne_hervorhebung()  # hier kann das Bauteil nicht liegen
             return
 
         # **Von der Grundfarbgebung aus, nicht von null.** Vorher setzte
@@ -2444,6 +2455,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sammlung = []
         if self._symmetriefenster is not None:
             self._symmetrie_abgebrochen()
+        self._bett_abgebrochen()
         if self._auswahlfenster is not None:
             self._auswahlfenster.zeige([])
         # Die Kalibrierung gilt für das Bauteil, an dem gemessen wurde (Audit B25, 04.12.2026).
@@ -4891,23 +4903,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if art in AUSWAHLFELDER:
             self._symmetrie_klick(ort, normale)
             return
+        if art == "bettflaeche":
+            self._bett_klick(ort, normale)
+            return
 
         try:
-            if art == "bettflaeche":
-                name = self._frage_nach_namen("Bauteillage", self._vorgegebener_lagename())
-                if name is None:
-                    return
-                flaeche = bettflaeche_aus_klick(self._system, ort, normale, name=name)
-                self._neue.append(("bettflaeche", flaeche, None, None))
-                self._aenderung()
-                self.statusBar().showMessage(
-                    f"Bettfläche '{flaeche.name}' vorgemerkt: Punkt "
-                    f"{_punkttext(flaeche.punkt_mm)}, Normale {_punkttext(flaeche.normale)} "
-                    "(im CAD-System).",
-                    8000,
-                )
-            else:
-                self._markiere_mit_zone(art, ort, normale)
+            self._markiere_mit_zone(art, ort, normale)
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, "Markieren", str(fehler))
             return
@@ -4920,8 +4921,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if len(self._neue) <= vorher:
             return
         self._protokolliere(f"Markiert: {self._neue[-1][0]} -- {self.statusBar().currentMessage()}")
-        if self._neue[-1][0] == "bettflaeche":
-            self._lage_menue_auffrischen()
         # **Sofort sichtbar.** Vorher erschien eine Markierung erst nach
         # "Übernehmen" -- und das braucht eine vollständige Aufgabe. Im
         # Entwurf setzte man das erste Lager also blind.
@@ -5089,6 +5088,109 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self.ansicht.render()
 
+    # ----------------------------------------------------------------- #
+    # Bettfläche auswählen (`bettfenster.py`)
+    # ----------------------------------------------------------------- #
+
+    def _oeffne_bettfenster(self) -> None:
+        if self.konfiguration is None or self._system is None:
+            return
+        fenster = Bettfenster(
+            self.aktuelle_konfiguration().bettflaechen,
+            self._gewaehlte_lage(),
+            self._vorgegebener_lagename(),
+            self,
+            self._zeige_bettwahl,
+        )
+        fenster.accepted.connect(self._bett_uebernehmen)
+        fenster.rejected.connect(self._bett_abgebrochen)
+        self._bettfenster = fenster
+        fenster.adjustSize()
+        lege_neben_bild(fenster, self)
+        fenster.show()
+
+    def _schliesse_bettfenster(self) -> None:
+        """Weg damit, ohne etwas zu übernehmen; das Bild zeigt wieder nur, was festgelegt ist."""
+        fenster, self._bettfenster = self._bettfenster, None
+        if fenster is None:
+            return
+        fenster.close()
+        fenster.deleteLater()
+        self._zeige_bettwahl()
+
+    def _bett_abgebrochen(self) -> None:
+        if self._bettfenster is not None:
+            self._beende_markierung()
+
+    def _bett_geht_nicht(self, ort, normale) -> str | None:
+        """Warum das Bauteil auf der Fläche unter dem Klick nicht liegen kann, sonst `None`."""
+        if not isinstance(self._flaechenfund(ort), Ebenenfund) or self.konfiguration is None:
+            return NICHT_EBEN
+        tiefe = (self._gedrehtes_netz()[0] - np.asarray(ort, float)) @ np.asarray(normale, float)
+        # Dieselbe Toleranz wie beim Aufbau (`pruefe_bettflaeche`).
+        if float(tiefe.max()) > 0.5 * self.konfiguration.voxelgroesse_mm:
+            return RAGT_DARUNTER
+        return None
+
+    def _bett_klick(self, ort, normale) -> None:
+        if self._bettfenster is None or self._system is None:
+            return
+        grund = self._bett_geht_nicht(ort, normale)
+        if grund is not None:
+            self._bettfenster.nimm(None, grund)
+            return
+        self._bettfenster.nimm(bettflaeche_aus_klick(self._system, ort, normale, name="neu"))
+
+    def _mit_bettwahl(self, lagen) -> tuple:
+        """Die Bauteillagen mit der aus dem offenen Fenster, an der Stelle der ersetzten."""
+        fenster = self._bettfenster
+        if fenster is None or fenster.ergebnis is None:
+            return tuple(lagen)
+        alt, neu = fenster.ersetzt(), fenster.ergebnis
+        if alt is None:
+            return (*lagen, neu)
+        return tuple(neu if lage.name == alt else lage for lage in lagen)
+
+    def _zeige_bettwahl(self) -> None:
+        """Die Bauteillagen im Bild, auch die im offenen Fenster; sie ist die deckende."""
+        if self._system is None or self.konfiguration is None:
+            return
+        fenster = self._bettfenster
+        neu = None if fenster is None else fenster.ergebnis
+        self.ansicht.renderer.camera_set = True  # wie in `_zeige_markierungen`
+        zeichne_bettflaechen(
+            self.ansicht,
+            self._system,
+            self._gedrehtes_netz()[0],
+            self._mit_bettwahl(self.aktuelle_konfiguration().bettflaechen),
+            self._gewaehlte_lage() if neu is None else neu.name,
+        )
+        self.ansicht.render()
+
+    def _bett_uebernehmen(self) -> None:
+        fenster = self._bettfenster
+        if fenster is None or fenster.ergebnis is None or self.konfiguration is None:
+            return
+        self._vorgemerktes_uebernehmen()
+        alt, neu, gewaehlt = fenster.ersetzt(), fenster.ergebnis, self._gewaehlte_lage()
+        k = self.konfiguration
+        self.konfiguration = replace(k, bettflaechen=self._mit_bettwahl(k.bettflaechen))
+        self._bett_abgebrochen()  # Fenster zu, Modus aus; übernommen ist schon
+        self._lage_menue_auffrischen()
+        if alt is not None and alt == gewaehlt:
+            # Die geltende Lage ist jetzt eine andere, auch wenn sie noch so heißt.
+            with QtCore.QSignalBlocker(self._lage):
+                self._lage.setCurrentIndex(self._lage.findData(neu.name))
+        self._veraltet = True
+        self._aenderung()
+        self._drucker.aktualisiere()
+        self._definitionen_neu_zeigen()
+        self.statusBar().showMessage(
+            f"{uebersetze('Bettfläche')} {uebersetze('ist festgelegt')}. "
+            f"{uebersetze(UEBERNEHMEN_RECHNET)}",
+            8000,
+        )
+
     def _freier_name(self, basis: str) -> str:
         """„Kraft 1“, mit der kleinsten Nummer, die noch keinen Eintrag benennt (`neuer_name`).
 
@@ -5254,9 +5356,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zusatz = ""
         if anzahl_zonen:
             zusatz = (
-                f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
+                f" -- dazu '{gezeigt.zonen[0][1]}' mit {self._laenge_text(offset)}"
                 if anzahl_zonen == 1
-                else f" -- dazu {anzahl_zonen} geschützte Zonen mit {self._laenge_text(offset)}"
+                else f" -- dazu {anzahl_zonen} Schutzbereiche mit {self._laenge_text(offset)}"
             )
         self.statusBar().showMessage(
             f"{UNTERARTEN[art][unterart]} '{name}' vorgemerkt: {beschreibung} "

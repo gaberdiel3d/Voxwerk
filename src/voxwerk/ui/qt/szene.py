@@ -625,7 +625,7 @@ def zeichne_markierungen(
     )
     gezeigt["beschleunigungen"] = _zeichne_beschleunigungen(ansicht, system, punkte, konfiguration)
     gezeigt.update(zeichne_symmetrien(ansicht, system, punkte, konfiguration))
-    gezeigt["bettflaechen"] = _zeichne_bettflaechen(
+    gezeigt["bettflaechen"] = zeichne_bettflaechen(
         ansicht, system, punkte, konfiguration.bettflaechen, gewaehlt
     )
     return gezeigt
@@ -698,7 +698,7 @@ def _rasterschritt(laenge: float) -> float:
     return float(10.0 * zehner)
 
 
-def _zeichne_bettflaechen(
+def zeichne_bettflaechen(
     ansicht, system, punkte: np.ndarray, lagen, gewaehlt: str | None = None
 ) -> int:
     """Jede Bauteillage als gerasterte Fläche in ihrer Farbe, mit dem Namen in der Ecke.
@@ -1714,7 +1714,7 @@ def zeichne(
     gezeigt["lastfaelle"] = anzahl_lastfaelle(aufgabe)
 
     gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
-    gezeigt["bettflaechen"] = _zeichne_bettflaechen(
+    gezeigt["bettflaechen"] = zeichne_bettflaechen(
         ansicht, aufbau.system, np.asarray(gedreht.vertices), bettflaechen, gewaehlt
     )
 

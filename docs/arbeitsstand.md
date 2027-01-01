@@ -15592,3 +15592,16 @@ Wunsch des Nutzers: vorgeschlagene Namen mit großem Anfang, Leerzeichen und in 
 - **Aufräumen.** Drei Stellen, die Namen zusammensetzten, sind eine je Art. **Optimierung.** Keine.
 - **Richtigkeit.** `test_namensvergabe`, dazu 200 Testdateien (4462 bestanden; zwei Tests erwarteten noch den alten Namen, angepasst).
   Vom Nutzer zum Einchecken freigegeben.
+
+## Bettfläche mit Auswahlfeld (01.01.2027)
+
+Zugesagt vom Nutzer, damit das Auswählen überall gleich geht. Beschreibung im Konzept bei „Flächen auswählen“.
+
+- **Analyse.** Vorher kam nach dem Klick ein Namensdialog, und jeder Klick legte still eine weitere Lage an. Jetzt zeigt ein Fenster
+  neben dem Bild die Auswahl, und eine vorhandene Lage wird geändert. Neu abgelehnt werden Flächen, unter die das Bauteil hinausragt.
+  Die Grenze von einer halben Voxelkante ist gesetzt, nicht gemessen \[A\]. Kein Eingriff in Rechnung oder Dateiformat.
+- **Aufräumen.** Alter Namensdialog und seine Übersetzung entfernt. Die Meldung nach dem Festlegen nannte den Schutzbereich noch
+  `<Name>_zone`, obwohl er seit 253ec7d anders heißt; sie nimmt jetzt den wirklichen Namen.
+- **Optimierung.** Keine; nichts gemessen.
+- **Richtigkeit.** `test_ui_bettfenster` (13 Tests), Bilder geprüft, 201 Testdateien grün (4477 bestanden). Vom Nutzer zum
+  Einchecken freigegeben.

@@ -560,14 +560,9 @@ VORLAGEN: dict[str, str] = {
     "Die Einheit '{0}' gehört nicht zur Größe '{1}'.": (
         "The unit '{0}' does not belong to the quantity '{1}'."
     ),
-    " -- dazu die geschützte Zone '{0}_zone' mit {1}": (
-        " -- plus the protected region '{0}_zone' with {1}"
-    ),
-    " -- dazu {0} geschützte Zonen mit {1}": " -- plus {0} protected regions with {1}",
+    " -- dazu '{0}' mit {1}": " -- plus '{0}' with {1}",
+    " -- dazu {0} Schutzbereiche mit {1}": " -- plus {0} protected regions with {1}",
     "Beschriftung nicht darstellbar: {0}": "Labels cannot be displayed: {0}",
-    "Bettfläche '{0}' vorgemerkt: Punkt {1}, Normale {2} (im CAD-System).": (
-        "Bed face '{0}' noted: point {1}, normal {2} (in the CAD system)."
-    ),
     "Das Ergebnis ließ sich nicht nach '{0}' schreiben: {1}": (
         "The result could not be written to '{0}': {1}"
     ),
