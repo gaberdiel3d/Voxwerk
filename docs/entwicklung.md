@@ -167,9 +167,11 @@ Was markiert ist, erscheint sofort: Lager blau, Kräfte rot mit Pfeil in
 Kraftrichtung, geschützte Bereiche grün. **Gedreht wird mit gedrücktem
 Mausrad, verschoben mit der rechten Maustaste**, gezoomt mit dem Rad; die
 linke Taste markiert nur (die Belegung ist in den Einstellungen änderbar).
-Mit **Strg+Klick** lassen sich mehrere Flächen oder Bohrungen sammeln, dabei
-bleibt die Ansicht bedienbar; **Strg loslassen** öffnet das Fenster, das die
-Definition (Lager, Kraft, Offset) auf alle gesammelten Stellen legt.
+Das Fenster zur Definition hat oben ein **Auswahlfeld** mit den gewählten
+Flächen. Ist es umrandet, nimmt ein Klick im Bild eine Fläche dazu oder, ein
+zweites Mal angeklickt, wieder weg; das ✕ in der Liste tut dasselbe. Mit
+**Strg+Klick** lassen sich Flächen auch vorher sammeln; Strg loslassen öffnet
+das Fenster.
 **Ein Klick auf ein vorhandenes Lager, eine Kraft oder einen geschützten Bereich**
 (wenn kein Markiermodus an ist) öffnet dasselbe Fenster zum Ändern, mit den
 gespeicherten Werten.

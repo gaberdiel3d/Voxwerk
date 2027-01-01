@@ -126,6 +126,8 @@ class Ringgriffe:
         self._letzter = 0.0
         self._bewegt = False
         self._druckpunkt = (0, 0)
+        self.gefasst = False
+        """Ob der letzte Druck der linken Taste einen Ring traf; dann wählt er keine Fläche."""
         self._doppelt: Kennung | None = None
         self._summe = 0.0
         self._drehung = 0.0
@@ -340,6 +342,7 @@ class Ringgriffe:
 
     def _maus_druck(self, iren, _ereignis) -> None:
         kennung = self._getroffen()
+        self.gefasst = kennung is not None
         if kennung is None:
             return
         if iren.GetRepeatCount() > 0:

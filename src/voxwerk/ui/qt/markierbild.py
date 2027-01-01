@@ -68,7 +68,6 @@ class Markierbild:
         self._fenster = weakref.ref(fenster)
         self.dialog = dialog
         self._setze = setze
-        self._hingelegt = False
         self.kraftwinkel: tuple | None = None
         """Bezug und Ringwinkel der gezeigten Kraft; das Fenster merkt sie sich mit OK."""
         self._zonen: dict[int, tuple[int, float]] = {}
@@ -83,6 +82,12 @@ class Markierbild:
         self.winkelfeld: Winkelfeld | None = None
         self._winkel_fuer: Kennung | None = None
 
+    def lege_hin(self) -> None:
+        """Den Dialog neben das Bild, noch ehe er zu sehen ist."""
+        fenster = self._fenster()
+        if fenster is not None:
+            lege_neben_bild(self.dialog, fenster)
+
     # ------------------------------------------------------------------ #
     # Vorschau
     # ------------------------------------------------------------------ #
@@ -92,9 +97,6 @@ class Markierbild:
         fenster = self._fenster()
         if fenster is None:
             return
-        if not self._hingelegt:
-            self._hingelegt = True
-            lege_neben_bild(self.dialog, fenster)
         try:
             gezeigt = self._setze()
         except ValueError:

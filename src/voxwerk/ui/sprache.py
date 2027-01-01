@@ -421,7 +421,6 @@ KATALOG: dict[str, str] = {
     "Ich empfehle {lage} (geringste Beanspruchung zwischen den Schichten).": (
         "Recommended orientation: {lage} (lowest interlayer loading)."
     ),
-    "Ausgewählte Stellen": "Selected locations",
     "Strg loslassen, um die Auswahl gemeinsam zu bearbeiten.": (
         "Release Ctrl to edit the selected locations together."
     ),
@@ -431,12 +430,33 @@ KATALOG: dict[str, str] = {
     "Stellen gewählt: Die Definition gilt für alle zugleich.": (
         "locations selected. The settings apply to all of them."
     ),
+    "Fläche oder Bohrung anklicken. Weitere Flächen lassen sich danach im Fenster dazuwählen.": (
+        "Click a face or hole. You can add more faces in the window afterwards."
+    ),
+    "Mindestens eine Fläche muss gewählt bleiben.": "At least one face must stay selected.",
+    "Fläche oder Bohrung im Bild anklicken.": "Click a face or hole in the view.",
+    "Weitere Flächen anklicken. Noch einmal anklicken nimmt eine wieder weg.": (
+        "Click more faces to add them. Click a face again to remove it."
+    ),
+    "Eine andere Bohrung anklicken ersetzt diese.": "Click another hole to replace this one.",
+    "Auf das Feld drücken, um Flächen hinzuzufügen oder wegzunehmen.": (
+        "Press the field to add or remove faces."
+    ),
+    "Diese Fläche wegnehmen": "Remove this face",
+    "Flächen": "Faces",
     (
-        "Fläche oder Bohrung anklicken. Für mehrere Stellen Strg gedrückt halten und die "
-        "gewünschten Flächen anklicken. Strg loslassen, um die Auswahl gemeinsam zu bearbeiten."
+        "Umrandet heißt: Ein Klick im Bild wählt hier eine Fläche aus. Drücken schaltet das "
+        "Auswählen aus und wieder ein."
     ): (
-        "Click a face or hole. To select several locations, hold Ctrl and click the faces. "
-        "Release Ctrl to edit the selected locations together."
+        "When outlined, a click in the view selects a face here. Press to turn selecting off "
+        "and on again."
+    ),
+    (
+        "Hier nicht änderbar: Die geschützten Bereiche dieser Flächen sind verschieden groß. "
+        "Lösche sie zuerst oder gleiche ihren Offset an."
+    ): (
+        "Cannot be changed here: the protected regions of these faces differ in size. Delete "
+        "them first or give them the same offset."
     ),
     "bearbeiten": "edit",
     "Bearbeiten": "Edit",
@@ -2584,8 +2604,8 @@ KATALOG: dict[str, str] = {
 Mit <b>Neu aus 3D-Modell</b> einen Entwurf aus einer STEP- oder STL-Datei anlegen.</li>
 <li>Im Reiter <b>Vorbereiten</b> Lager und Kräfte am Bauteil markieren.
 Für den FDM-Druck die Bettfläche wählen, auf der das Teil beim Druck aufliegt.
-Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken
-und Strg loslassen.</li>
+Soll eine Definition für mehrere Flächen gelten, die weiteren anklicken, solange
+ihr Fenster offen ist.</li>
 <li>Gewichtsreduktion oder Zielmasse für den Entwurfsraum einstellen.
 Die erwartete Bauteilmasse enthält zusätzlich das Material der geschützten Bereiche.</li>
 <li>Geänderte Einstellungen mit <b>Übernehmen</b> anwenden.
@@ -2604,7 +2624,7 @@ auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 Use <b>New from 3D model</b> to start a design from a STEP or STL file.</li>
 <li>On the <b>Prepare</b> tab, select the fixtures and loads on the part.
 For FDM printing, select the face that rests on the build plate.
-To apply one definition to several faces, hold Ctrl, click the faces and release Ctrl.</li>
+To apply one definition to several faces, click the other faces while its window is open.</li>
 <li>Set the weight reduction or target mass for the design space.
 The expected part mass also includes the material in protected regions.</li>
 <li>Click <b>Apply</b> after changing settings.

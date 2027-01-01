@@ -32,6 +32,7 @@ Aufgabe. Dieses Modul faerbt sie nur ein.
 
 from __future__ import annotations
 
+import re
 import weakref
 from typing import TYPE_CHECKING
 
@@ -875,7 +876,9 @@ def _zeichne_drehsymmetrie(ansicht, system, punkte: np.ndarray, angabe) -> int:
     return int(angabe.anzahl)
 
 
-def zeichne_gewaehltes(ansicht, stellen: list[tuple[np.ndarray, str]]) -> None:
+def zeichne_gewaehltes(
+    ansicht, stellen: list[tuple[np.ndarray, str]], farbe: str = FARBE_SYMMETRIE
+) -> None:
     """Namensschilder an den schon gewählten Stellen; eine leere Liste nimmt sie weg."""
     for name in [n for n in list(ansicht.actors) if str(n).startswith("gewaehlt_")]:
         ansicht.remove_actor(name, render=False)
@@ -887,8 +890,8 @@ def zeichne_gewaehltes(ansicht, stellen: list[tuple[np.ndarray, str]]) -> None:
         name="gewaehlt_symmetrie",
         font_size=15,
         text_color="#ffffff",
-        shape_color=FARBE_SYMMETRIE,
-        point_color=FARBE_SYMMETRIE,
+        shape_color=farbe,
+        point_color=farbe,
         point_size=12,
         render_points_as_spheres=True,
         always_visible=True,
@@ -1346,7 +1349,8 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     from voxwerk.ui.qt.drehgriff import ganz_nach_vorne
 
     # Eine gelöschte Kraft darf keinen Pfeil zurücklassen: erst alle alten wegnehmen.
-    for alt in [n for n in list(ansicht.actors) if str(n).startswith("kraftpfeil_")]:
+    # Auch die aus `zeichne` (`kraft<Lastfall>_<Nummer>`), sonst stünden nach „Übernehmen“ zwei da.
+    for alt in [n for n in list(ansicht.actors) if re.match(r"kraft(pfeil|\d+)_", str(n))]:
         ansicht.remove_actor(alt, render=False)
     if not konfiguration.kraefte or not len(punkte):
         return 0

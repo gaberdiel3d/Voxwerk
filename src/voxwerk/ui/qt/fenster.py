@@ -159,12 +159,20 @@ from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
 from voxwerk.ui.qt.farbskala import Farbskala
+from voxwerk.ui.qt.flaechenwahl import Auswahlfenster
 from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk, Suchwerk, VollWerk
 from voxwerk.ui.qt.markierbild import Gezeigt, Markierbild, lege_neben_bild
-from voxwerk.ui.qt.markierdialog import UNTERARTEN, MarkierDialog, Rahmen, Vorbelegung
+from voxwerk.ui.qt.markierdialog import (
+    FENSTERTITEL,
+    UNTERARTEN,
+    MarkierDialog,
+    Rahmen,
+    Vorbelegung,
+    benenne,
+)
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.programmdialog import ProgrammDialog, programmlogo
 from voxwerk.ui.qt.resonanztafel import Bewegungstafel, Knicktafel, Resonanztafel, Schwinger
@@ -207,8 +215,8 @@ HILFE = """<h2>Voxwerk</h2>
 Mit <b>Neu aus 3D-Modell</b> einen Entwurf aus einer STEP- oder STL-Datei anlegen.</li>
 <li>Im Reiter <b>Vorbereiten</b> Lager und Kräfte am Bauteil markieren.
 Für den FDM-Druck die Bettfläche wählen, auf der das Teil beim Druck aufliegt.
-Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken
-und Strg loslassen.</li>
+Soll eine Definition für mehrere Flächen gelten, die weiteren anklicken, solange
+ihr Fenster offen ist.</li>
 <li>Gewichtsreduktion oder Zielmasse für den Entwurfsraum einstellen.
 Die erwartete Bauteilmasse enthält zusätzlich das Material der geschützten Bereiche.</li>
 <li>Geänderte Einstellungen mit <b>Übernehmen</b> anwenden.
@@ -270,8 +278,7 @@ SAMMELNDE_ARTEN: tuple[str, ...] = ("lager", "kraft", "geschuetzt")
 """Die Markierarten, in denen Strg+Klick Flächen sammelt und ein Klick ohne Strg sie anlegt."""
 
 STRG_HINWEIS = (
-    "Fläche oder Bohrung anklicken. Für mehrere Stellen Strg gedrückt halten und die "
-    "gewünschten Flächen anklicken. Strg loslassen, um die Auswahl gemeinsam zu bearbeiten."
+    "Fläche oder Bohrung anklicken. Weitere Flächen lassen sich danach im Fenster dazuwählen."
 )
 
 TORSION_HINWEIS = "Eine Bohrung oder Welle anklicken, die sich um ihre eigene Achse verdrehen soll."
@@ -281,14 +288,31 @@ TORSION_HINWEIS = "Eine Bohrung oder Welle anklicken, die sich um ihre eigene Ac
 class Stelle:
     """Eine angeklickte Fläche oder Bohrung: was darunter liegt und die Auswahl dazu."""
 
-    ort: tuple[float, float, float]
-    normale: tuple[float, float, float]
+    ort: tuple[float, float, float] | None
+    """Der angeklickte Punkt; `None`: Eine Fläche aus der Datei, die am Bauteil nicht zu finden
+    ist."""
+    normale: tuple[float, float, float] | None
     fund: object
     """`Zylinderfund`, `Kegelfund`, `Ebenenfund`, `Flaechenstueckfund` (gewölbte CAD-Fläche)
     oder `None` (eine Fläche anderer Form, bei STL)."""
 
     auswahl: object
     """Die `AuswahlAngabe` für die Konfiguration."""
+
+
+@dataclass
+class OffeneAuswahl:
+    """Die Flächen eines offenen Markierdialogs, solange sie sich ändern lassen."""
+
+    art: str
+    """Markierart, nach der ein Klick gedeutet wird (`_stelle_aus_klick`)."""
+    stellen: list[Stelle]
+    pruefe: Callable[[list[Stelle]], None]
+    """Wirft `ValueError` mit einem Satz für den Nutzer, wenn diese Flächen nicht gehen."""
+    eine: bool = False
+    """Genau eine Fläche: Ein weiterer Klick ersetzt sie."""
+    wechsle: Callable[[list[Stelle]], None] = lambda _stellen: None
+    """Baut den offenen Dialog für andere Flächen um; die Eingaben bleiben."""
 
 
 BRAUCHT_BAUTEIL = (
@@ -451,6 +475,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Ringwinkel je Kraft (Name), damit ein zweites Drehen dort weiterzählt, wo man aufhörte
         self._kraftwinkel: dict[str, tuple] = {}
         self._symmetriefenster: Symmetriefenster | None = None
+        # Wartet im Markiermodus auf die erste Fläche
+        self._auswahlfenster: Auswahlfenster | None = None
+        # Die Flächen des offenen Markierdialogs
+        self._auswahl: OffeneAuswahl | None = None
         self._sammlung: list[Stelle] = []
         # Strg loslassen nach dem Sammeln öffnet das Fenster für die Definition (`eventFilter`)
         _app = QtWidgets.QApplication.instance()
@@ -1374,6 +1402,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     "verschoben mit der rechten Maustaste."
                 )
             )
+        self._zeige_auswahlfenster()
+
+    def _beende_markierung(self) -> None:
+        """Schaltet den Markiermodus ab, wenn einer an ist."""
+        if self._markierung != AUS:
+            self._setze_markierung(self._markierung, self._unterart)
 
     def _symmetrie_schliesst_aus(self, art: str) -> bool:
         """Drehsymmetrie und Symmetrieebene zugleich gibt es nicht: gleich sagen, nicht am Ende."""
@@ -1506,7 +1540,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # aufgehen. Kurz warten, bis die Taste los ist.
             QtCore.QTimer.singleShot(120, self._strg_losgelassen)
             return
-        self._schliesse_sammlung_ab(self._markierung)
+        if not self._schliesse_sammlung_ab(self._markierung):
+            self._beende_markierung()
+        self._zeige_auswahlfenster()
 
     def _farbe_der_art(self, art: str):
         from voxwerk.ui.qt import szene
@@ -1518,37 +1554,224 @@ class Hauptfenster(QtWidgets.QMainWindow):
         }[art]
 
     def _sammle_klick(self, art: str, ort, normale) -> None:
-        """Strg+Klick: die Fläche oder Bohrung wird gesammelt und in der Farbe der Art gezeigt."""
-        from voxwerk.ui.qt.szene import faerbe_flaechen
-
+        """Strg+Klick: die Fläche oder Bohrung kommt dazu; war sie schon dabei, geht sie weg."""
         stelle = self._stelle_aus_klick(ort, normale, art)
-        self._sammlung.append(stelle)
+        self._sammlung_ist(self._umgeschaltet(self._sammlung, stelle), art)
+
+    def _sammlung_ist(self, stellen: list[Stelle], art: str) -> None:
+        """Zeigt das Gesammelte im Bild (in der Farbe der Art) und im Auswahlfenster."""
+        from voxwerk.ui.qt.szene import faerbe_flaechen, setze_farben_zurueck
+
+        kleiner = len(stellen) < len(self._sammlung)
+        self._sammlung = stellen
         try:
+            if kleiner:
+                setze_farben_zurueck(self.ansicht)
+                self._zeige_markierungen()
             punkte, dreiecke = self._gedrehtes_netz()
-            zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(ort, dtype=np.float64))
             wissen = self._flaechenwissen(punkte, dreiecke)
-            faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), self._farbe_der_art(art))
+            for s in stellen if kleiner else stellen[-1:]:
+                zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(s.ort, dtype=np.float64))
+                faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), self._farbe_der_art(art))
             self._merke_grundfarben()
             self.ansicht.render()
         except (ValueError, RuntimeError, IndexError) as fehler:
             self._protokolliere(f"Markierung nicht eingefärbt: {fehler}")
-        self.statusBar().showMessage(
-            f"{uebersetze('Ausgewählte Stellen')}: {len(self._sammlung)}. "
-            + uebersetze("Strg loslassen, um die Auswahl gemeinsam zu bearbeiten.")
+        self._zeige_auswahlfenster()
+
+    def _dieselbe_flaeche(self, a: Stelle, b: Stelle) -> bool:
+        """Ob beide Klicks auf derselben Fläche liegen. Eine Bohrung ist im CAD oft in zwei Hälften
+        geteilt; dort entscheiden Achse, Radius und Lage."""
+        rund = ("zylinder", "kegel")
+        if a.auswahl.art in rund and a.auswahl.art == b.auswahl.art:
+            return all(
+                np.allclose(a.auswahl.werte[k], b.auswahl.werte[k], atol=1e-3)
+                for k in a.auswahl.werte
+            )
+        if a.ort is None or b.ort is None:
+            return False
+        netz = self._gedrehtes_netz()
+        marken = self._flaechenwissen(*netz).marken
+        zelle_a, zelle_b = (
+            self._dreieck_zu(*netz, np.asarray(s.ort, dtype=np.float64)) for s in (a, b)
+        )
+        return bool(marken[zelle_a] == marken[zelle_b])
+
+    def _umgeschaltet(self, stellen: list[Stelle], stelle: Stelle) -> list[Stelle]:
+        """Die Auswahl nach einem Klick: ohne diese Fläche, wenn sie schon dabei war."""
+        rest = [s for s in stellen if not self._dieselbe_flaeche(s, stelle)]
+        return rest if len(rest) < len(stellen) else [*stellen, stelle]
+
+    def _flaechentext(self, stelle: Stelle) -> str:
+        if stelle.fund is None and stelle.ort is None:
+            return lasten_modul.beschreibe_auswahl(stelle.auswahl)
+        return benenne(stelle.fund, self._einheiten)
+
+    def _zeige_auswahlfenster(self) -> None:
+        """Das kleine Fenster vor der ersten Fläche: da, solange ein Modus auf einen Klick wartet
+        und kein Fenster zu einer Definition offen ist."""
+        noetig = (
+            self._markierung in SAMMELNDE_ARTEN
+            and self._markierbild is None
+            and self._system is not None
+        )
+        titel = FENSTERTITEL[self._unterart][0] if noetig else ""
+        offen = self._auswahlfenster
+        if offen is not None and (not noetig or offen.windowTitle() != uebersetze(titel)):
+            self._auswahlfenster = None
+            offen.close()
+            offen.deleteLater()
+            offen = None
+        if not noetig:
+            return
+        if offen is None:
+            offen = Auswahlfenster(titel, self)
+            offen.rejected.connect(self._auswahl_abgebrochen)
+            offen.flaechen.entfernt.connect(self._aus_sammlung)
+            self._auswahlfenster = offen
+            offen.zeige([self._flaechentext(s) for s in self._sammlung])
+            offen.adjustSize()
+            lege_neben_bild(offen, self)
+            offen.show()
+        else:
+            offen.zeige([self._flaechentext(s) for s in self._sammlung])
+
+    def _aus_sammlung(self, nummer: int) -> None:
+        self._sammlung_ist(
+            [s for i, s in enumerate(self._sammlung) if i != nummer], self._markierung
         )
 
-    def _schliesse_sammlung_ab(self, art: str) -> None:
-        """Legt aus den gesammelten Stellen einen Eintrag der Art `art` an (Knopf, Moduswechsel)."""
-        stellen, self._sammlung = self._sammlung, []
-        if not stellen:
+    def _auswahl_abgebrochen(self) -> None:
+        """Abbrechen im Auswahlfenster: nichts anlegen, Modus aus."""
+        if self._auswahlfenster is not None:
+            self._sammlung = []
+            self._beende_markierung()
+
+    # ----------------------------------------------------------------- #
+    # Flächen im offenen Fenster dazuwählen oder wegnehmen
+    # ----------------------------------------------------------------- #
+
+    def _flaechenklick(self) -> None:
+        """Ein Klick ins Bild, während das Fenster zu einer Definition offen ist."""
+        bild, auswahl = self._markierbild, self._auswahl
+        if bild is None or auswahl is None or bild.ringe.gefasst:
+            return
+        if not bild.dialog.waehlt_flaechen():
+            return
+        treffer = self._picke()
+        if treffer is None:
             return
         try:
-            self._lege_an(art, stellen)
+            stelle = self._stelle_aus_klick(*treffer, auswahl.art)
+        except ValueError as fehler:
+            bild.dialog.flaechen.sage(str(fehler))
+            return
+        self._waehle(
+            [stelle] if auswahl.eine else self._umgeschaltet(auswahl.stellen, stelle), auswahl
+        )
+
+    def _waehle(self, stellen: list[Stelle], auswahl: OffeneAuswahl) -> None:
+        """Nimmt eine geänderte Auswahl an, oder sagt im Fenster, warum sie nicht geht."""
+        if self._markierbild is None:
+            return
+        dialog = self._markierbild.dialog
+        if not stellen:
+            dialog.flaechen.sage("Mindestens eine Fläche muss gewählt bleiben.")
+            return
+        try:
+            auswahl.pruefe(stellen)
+        except ValueError as fehler:
+            dialog.flaechen.sage(str(fehler))
+            return
+        auswahl.wechsle(stellen)
+        auswahl.stellen = stellen
+        self._nummeriere(auswahl)
+
+    def _nummeriere(self, auswahl: OffeneAuswahl) -> None:
+        """Die Nummern der Liste ins Bild; bei einer einzelnen Fläche keine."""
+        stellen = auswahl.stellen if len(auswahl.stellen) > 1 else []
+        zeichne_gewaehltes(
+            self.ansicht,
+            [
+                # an einer Bohrung in ihrer Mitte, nicht am Rand, wo geklickt wurde
+                (getattr(s.fund, "mittelpunkt_mm", s.ort), str(i + 1))
+                for i, s in enumerate(stellen)
+                if s.ort
+            ],
+            self._farbe_der_art(auswahl.art),
+        )
+        self.ansicht.render()
+
+    def _bereichsplan_zu(self, stellen: list[Stelle]) -> Bereichsplan:
+        return self._bereichsplan([s.fund for s in stellen], [s.ort for s in stellen])
+
+    @staticmethod
+    def _gemeinsamer_fund(stellen: list[Stelle], plan: Bereichsplan):
+        """Die Fläche, nach der sich das Fenster richtet (Kraftrichtung, Seite des Offsets);
+        `None` bei gemischten Flächen."""
+        eben = all(isinstance(s.fund, Ebenenfund) for s in stellen) and not plan.gemeinsame
+        return stellen[0].fund if len(stellen) == 1 or eben else None
+
+    def _pruefe_stellen(self, art: str, unterart: str, stellen: list[Stelle]) -> None:
+        """Ob diese Flächen zu der Definition passen.
+
+        Raises:
+            ValueError: mit einem Satz für den Nutzer.
+        """
+        if art == "geschuetzt" and any(s.fund is None for s in stellen):
+            raise ValueError(
+                "Unter dem Klick liegt weder eine Bohrung, eine Senkung noch eine ebene "
+                "Fläche, aus der sich ein Bereich ableiten ließe. Gewölbte Flächen lassen sich "
+                "nur bei einem STEP-Bauteil wählen."
+            )
+        if unterart == "torsion" and not (
+            len(stellen) == 1 and stellen[0].auswahl.art == "zylinder"
+        ):
+            # Die Datei nimmt eine Torsion nur auf einer einzelnen Zylinderauswahl an.
+            raise ValueError(
+                "Eine Torsion braucht genau eine Bohrung oder Welle: Sie verdreht um deren Achse. "
+                "Für ebene Flächen oder mehrere Stellen nimm ein Moment."
+            )
+        if unterart == "druck":
+            if any(isinstance(s.fund, Zylinderfund | Kegelfund) for s in stellen) or any(
+                getattr(s.auswahl, "art", None) in ("zylinder", "kegel") for s in stellen
+            ):
+                raise ValueError(
+                    "Der Druck auf eine ganze Bohrung hebt sich rundherum auf. Nimm für einen "
+                    "Bolzen oder eine Schraube eine Kraft."
+                )
+            self._druckkraft_je_MPa([s.auswahl for s in stellen])
+
+    @staticmethod
+    def _drehungen_nach(
+        drehungen: dict[int, float], alt: list[Stelle], neu: list[Stelle]
+    ) -> dict[int, float]:
+        """Die Drehungen der Bereiche unter den neuen Nummern ihrer Flächen."""
+        return {
+            i: drehungen[j]
+            for i, s in enumerate(neu)
+            for j, bisher in enumerate(alt)
+            if s is bisher and j in drehungen
+        }
+
+    def _schliesse_sammlung_ab(self, art: str) -> bool:
+        """Legt aus den gesammelten Stellen einen Eintrag der Art `art` an (Knopf, Moduswechsel).
+
+        Returns:
+            `False` nach „Abbrechen“.
+        """
+        stellen, self._sammlung = self._sammlung, []
+        angelegt = True
+        if not stellen:
+            return angelegt
+        try:
+            angelegt = self._lege_an(art, stellen)
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, uebersetze("Markieren"), str(fehler))
             self._stelle_grundfarben_her()
         self._zeige_markierungen()
         self.ansicht.render()
+        return angelegt
 
     def _markiermodus_geschuetzt(self) -> None:
         self._setze_markierung("geschuetzt")
@@ -1564,11 +1787,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _maus_bewegt(self, *_args) -> None:
         """Startet die Wartezeit neu -- gerechnet wird erst in der Ruhe."""
-        if self._markierung == AUS or self._system is None or self._markierbild is not None:
+        if not self._sucht_flaeche():
             return
         if self._markierung in SYMMETRIE_PUNKTMODI:
             return  # Punkte statt Flächen: Das Einfärben der Fläche unter dem Zeiger stört nur.
         self._hoverzeit.start()
+
+    def _sucht_flaeche(self) -> bool:
+        """Ob der nächste Klick im Bild eine Fläche wählt; dann leuchtet sie unter dem Zeiger."""
+        if self._system is None:
+            return False
+        if self._markierbild is not None:
+            return self._auswahl is not None and self._markierbild.dialog.waehlt_flaechen()
+        return self._markierung != AUS
 
     def _zeige_flaeche_unter_zeiger(self) -> None:
         """Färbt die Fläche unter dem Zeiger ein.
@@ -1583,7 +1814,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             faerbe_flaechen,
         )
 
-        if self._markierung == AUS or self._system is None or self._markierbild is not None:
+        if not self._sucht_flaeche():
             return
         treffer = self._picke()
         if treffer is None:
@@ -2165,6 +2396,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sammlung = []
         if self._symmetriefenster is not None:
             self._symmetrie_abgebrochen()
+        if self._auswahlfenster is not None:
+            self._auswahlfenster.zeige([])
         # Die Kalibrierung gilt für das Bauteil, an dem gemessen wurde (Audit B25, 04.12.2026).
         self._messpunkte = []
 
@@ -4581,7 +4814,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gerechnet.
         """
         if self._markierbild is not None:
-            return  # Der Markierdialog ist offen; im Bild wird gerade höchstens gedreht.
+            self._flaechenklick()
+            return
         art = self._markierung
         if art == AUS and self._messmodus is not None:
             self._messe_klick()
@@ -4700,8 +4934,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_symmetrie()
 
     def _symmetrie_abgebrochen(self) -> None:
-        if self._symmetriefenster is not None and self._markierung != AUS:
-            self._setze_markierung(self._markierung, self._unterart)  # schaltet den Modus ab
+        if self._symmetriefenster is not None:
+            self._beende_markierung()
 
     def _symmetrie_uebernehmen(self) -> None:
         fenster = self._symmetriefenster
@@ -4781,10 +5015,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Definition gilt für alle zugleich (`_lege_an`).
         """
         stelle = self._stelle_aus_klick(ort, normale, art)
-        stellen, self._sammlung = [*self._sammlung, stelle], []
-        self._lege_an(art, stellen)
+        if not any(self._dieselbe_flaeche(s, stelle) for s in self._sammlung):
+            self._sammlung = [*self._sammlung, stelle]
+        stellen, self._sammlung = self._sammlung, []
+        try:
+            if not self._lege_an(art, stellen):
+                self._beende_markierung()
+        finally:
+            self._zeige_auswahlfenster()  # nach OK wartet der Modus auf die nächste Definition
 
-    def _lege_an(self, art: str, stellen: list[Stelle]) -> None:
+    def _lege_an(self, art: str, stellen: list[Stelle]) -> bool:
         """Lager, Kraft oder geschützter Bereich auf einer oder mehreren Stellen zugleich.
 
         **Der Wunsch dahinter:** Wer ein Lager oder eine Kraft setzt, soll gleich sagen können, wie
@@ -4804,69 +5044,75 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         **Mehrere Stellen:** Lager und Kraft bekommen eine Auswahlliste (die Last verteilt sich
         nach Fläche, die eingegebene Gesamtkraft bleibt), jede Zone ist ein eigener Eintrag.
+
+        Im offenen Fenster lassen sich Flächen dazuwählen und wegnehmen. Welche Felder es gibt,
+        hängt an den Flächen; das Fenster geht deshalb mit den bisherigen Eingaben neu auf.
+
+        Returns:
+            `False` nach „Abbrechen“.
         """
-        if art == "geschuetzt" and any(s.fund is None for s in stellen):
-            raise ValueError(
-                "Unter dem Klick liegt weder eine Bohrung, eine Senkung noch eine ebene "
-                "Fläche, aus der sich ein Bereich ableiten ließe. Gewölbte Flächen lassen sich "
-                "nur bei einem STEP-Bauteil wählen."
-            )
-
         unterart = self._unterart if self._unterart in UNTERARTEN.get(art, {}) else art
-        if unterart == "torsion" and not (
-            len(stellen) == 1 and isinstance(stellen[0].fund, Zylinderfund)
-        ):
-            # Die Datei nimmt eine Torsion nur auf einer einzelnen Zylinderauswahl an.
-            raise ValueError(
-                "Eine Torsion braucht genau eine Bohrung oder Welle: Sie verdreht um deren Achse. "
-                "Für ebene Flächen oder mehrere Stellen nimm ein Moment."
-            )
-
-        if unterart == "druck" and any(
-            isinstance(s.fund, Zylinderfund | Kegelfund) for s in stellen
-        ):
-            raise ValueError(
-                "Der Druck auf eine ganze Bohrung hebt sich rundherum auf. Nimm für einen Bolzen "
-                "oder eine Schraube eine Kraft."
-            )
-        auswahlen = [s.auswahl for s in stellen]
+        self._pruefe_stellen(art, unterart, stellen)
         hoechster = max(self.aktuelle_konfiguration().lastfaelle, default=0)
-        rahmen = Rahmen(
-            lastfall=max(1, hoechster),
-            lastfaelle=hoechster,
-            nur_bohrungen=all(a.art == "zylinder" for a in auswahlen),
-            gleitachse=gleitachse(auswahlen),
-            druckkraft_N_je_MPa=(
-                self._druckkraft_je_MPa(auswahlen) if unterart == "druck" else None
-            ),
-            **(self._massenbezug(auswahlen) if unterart == "punktmasse" else {}),
-        )
+        vorher = list(self._neue)
+        plan = self._bereichsplan_zu(stellen)
 
-        plan = self._bereichsplan([s.fund for s in stellen], [s.ort for s in stellen])
-        rahmen = replace(rahmen, laengsachse=plan.laengsachse())
-        nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen) and not plan.gemeinsame
-        fund = stellen[0].fund if len(stellen) == 1 or nur_ebenen else None
+        def rahmen(lastfall: int) -> Rahmen:
+            auswahlen = [s.auswahl for s in stellen]
+            return Rahmen(
+                lastfall=lastfall,
+                lastfaelle=hoechster,
+                nur_bohrungen=all(a.art == "zylinder" for a in auswahlen),
+                gleitachse=gleitachse(auswahlen),
+                laengsachse=plan.laengsachse(),
+                druckkraft_N_je_MPa=(
+                    self._druckkraft_je_MPa(auswahlen) if unterart == "druck" else None
+                ),
+                flaechen=tuple(self._flaechentext(s) for s in stellen),
+                **(self._massenbezug(auswahlen) if unterart == "punktmasse" else {}),
+            )
+
         dialog = MarkierDialog(
             art,
             self._freier_name(unterart),
-            fund,
+            self._gemeinsamer_fund(stellen, plan),
             self,
             self._einheiten,
             anzahl=len(stellen),
             nach_cad=self._system.richtung_zurueck,
             unterart=unterart,
-            rahmen=rahmen,
+            rahmen=rahmen(max(1, hoechster)),
         )
-        vorher = list(self._neue)
 
         def setze() -> Gezeigt:
             eintraege, gezeigt = self._eintraege(art, stellen, dialog, plan)
             self._neue[:] = [*vorher, *eintraege]
             return gezeigt
 
-        if not self._frage_mit_bild(dialog, setze):
+        def wechsle(neue: list[Stelle]) -> None:
+            nonlocal stellen, plan
+            stand = dialog.stand(all(isinstance(s.fund, Ebenenfund) for s in neue))
+            stand = replace(stand, drehungen=self._drehungen_nach(stand.drehungen, stellen, neue))
+            stellen, plan = neue, self._bereichsplan_zu(neue)
+            neuer_rahmen = rahmen(dialog.lastfall())
+            if unterart == "punktmasse":
+                punkt = dialog.schwerpunkt_bei(neuer_rahmen.flaechenmitte_mm, neuer_rahmen.normale)
+                if punkt is not None:
+                    stand = replace(stand, werte=(stand.werte[0], *(float(x) for x in punkt)))
+            fund = self._gemeinsamer_fund(stellen, plan)
+            dialog.baue_neu(dialog.name(), fund, len(stellen), stand, neuer_rahmen)
+
+        auswahl = OffeneAuswahl(
+            art,
+            stellen,
+            lambda neue: self._pruefe_stellen(art, unterart, neue),
+            eine=unterart == "torsion",
+            wechsle=wechsle,
+        )
+        angenommen = self._frage_mit_bild(dialog, setze, auswahl)
+        if not angenommen:
             self._markieren_abgebrochen()
-            return
+            return False
         name = dialog.name()
         offset = dialog.offset_mm()
         eintraege, gezeigt = self._eintraege(art, stellen, dialog, plan)
@@ -4901,7 +5147,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 f"Offset {self._laenge_text(offset)}.",
                 8000,
             )
-            return
+            return True
         zusatz = ""
         if anzahl_zonen:
             zusatz = (
@@ -4914,6 +5160,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"(im CAD-System){zusatz}.",
             8000,
         )
+        return True
 
     def _druckkraft_je_MPa(self, auswahlen) -> float:
         """Die Gesamtkraft von 1 MPa auf den Auswahlen in N.
@@ -5021,28 +5268,48 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return ("lager", name, auswahl, dialog.richtungen())
         return (art, name, auswahl, (dialog.betrag_N(), dialog.richtung()), *fall)
 
-    def _frage_mit_bild(self, dialog, setze) -> bool:
+    def _frage_mit_bild(
+        self,
+        dialog,
+        setze,
+        auswahl: OffeneAuswahl | None = None,
+    ) -> bool:
         """Öffnet den Markierdialog neben dem Bild, mit Vorschau und Drehringen.
 
         `setze` schreibt den Stand des Dialogs zum Zeigen in das Fenster; danach gilt wieder, was
         vorher galt, und der Aufrufer übernimmt die Werte selbst.
+
+        Args:
+            dialog: Der Markierdialog.
+            setze: Siehe oben.
+            auswahl: Die gewählten Flächen und was geschieht, wenn der Nutzer sie ändert.
 
         Returns:
             Ob mit OK geschlossen wurde.
         """
         neue, konfiguration = list(self._neue), self.konfiguration
         bild = Markierbild(self, dialog, setze)
-        self._markierbild = bild
+        self._markierbild, self._auswahl = bild, auswahl
         dialog.vorschau = bild.zeige
+        dialog.lege_hin = bild.lege_hin
+        if auswahl is not None and auswahl.stellen and hasattr(dialog, "flaeche_entfernt"):
+            dialog.flaeche_entfernt.connect(
+                lambda i: self._waehle(
+                    [s for j, s in enumerate(auswahl.stellen) if j != i], auswahl
+                )
+            )
+            self._nummeriere(auswahl)
+        self._zeige_auswahlfenster()  # das wartende geht zu
         try:
             angenommen = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
             if angenommen and bild.kraftwinkel is not None:
                 self._kraftwinkel[dialog.name()] = bild.kraftwinkel
             return angenommen
         finally:
-            dialog.vorschau = None
-            self._markierbild = None
+            dialog.vorschau = dialog.lege_hin = None
+            self._markierbild = self._auswahl = None
             bild.schliesse()
+            zeichne_gewaehltes(self.ansicht, [])
             self._neue[:] = neue
             self.konfiguration = konfiguration
 
@@ -5138,8 +5405,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self._system is None:
             self._lasten_bearbeiten()  # ohne Bauteil im Bild gibt es nichts zu zeigen
             return
-        if self._markierung != AUS:
-            self._setze_markierung(self._markierung, self._unterart)  # schaltet den Modus ab
+        self._beende_markierung()
         ansicht = self._ansichtswahl.currentIndex()
         self._ansichtswahl.setCurrentIndex(max(0, self._ansichtswahl.findData("Entwurfsraum")))
         zonen = (
@@ -5202,6 +5468,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Fenster nicht zeigt (Lastfall, Verteilung, gesperrte Richtungen), bleibt, und die Prüfung
         beim Übernehmen gilt auch hier. Eine Zone wird nur neu gebaut, wenn sich Offset oder Seite
         ändern; sonst bleibt sie, wie sie war.
+
+        Kommen Flächen dazu oder fallen weg, geht das Fenster mit den bisherigen Eingaben neu auf;
+        die Zonen entstehen dann neu, wie beim Anlegen.
         """
         zeilen = lasten_modul.zeilen_aus(self.konfiguration)
         zeile = next((z for z in zeilen if z.art == wahl.art and z.name == wahl.name), None)
@@ -5291,27 +5560,32 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 else {}
             ),
         )
-        druckkraft = None
-        if unterart == "druck":
-            # Eine Datei kann Flächen enthalten, auf denen sich der Druck aufhebt. Das meldet der
-            # Aufbau; hier fehlt dann nur die Gesamtkraft, sonst ließe sich der Druck nicht ändern.
-            with contextlib.suppress(ValueError):
-                druckkraft = self._druckkraft_je_MPa(auswahlen_von(zeile.quelle))
-        rahmen = Rahmen(
-            lastfall=zeile.lastfall or 1,
-            lastfaelle=max(
-                replace(
-                    self.konfiguration,
-                    kraefte=tuple(k for k in self.konfiguration.kraefte if k is not zeile.quelle),
-                ).lastfaelle,
-                default=0,
-            ),
-            nur_bohrungen=zeile.ist_bohrungslager,
-            gleitachse=gleitachse(auswahlen_von(zeile.quelle)),
-            laengsachse=laengsachse,
-            druckkraft_N_je_MPa=druckkraft,
-            **(self._massenbezug(auswahlen_von(zeile.quelle)) if unterart == "punktmasse" else {}),
-        )
+        # Verschiedene Zonen oder eine unauffindbare Fläche: Sie ließen sich nicht neu bauen.
+        flaechen_aenderbar = not eigene or (aenderbar and all(f is not None for f in funde))
+        gewaehlt = [
+            Stelle(
+                *((None, None) if s is None else (tuple(map(float, t)) for t in s)),
+                fund=f,
+                auswahl=a,
+            )
+            for s, f, a in zip(stellen, funde, auswahlen_von(zeile.quelle), strict=True)
+        ]
+        alt, quelle = self.konfiguration, zeile.quelle
+
+        def rahmen(lastfall: int, waehlt: bool) -> Rahmen:
+            return replace(
+                self._bearbeitungsrahmen(alt, zeile, unterart, quelle),
+                lastfall=lastfall,
+                laengsachse=laengsachse,
+                flaechen=(
+                    ()
+                    if wahl.art == "geschuetzt"
+                    else tuple(self._flaechentext(s) for s in gewaehlt)
+                ),
+                flaechen_aenderbar=flaechen_aenderbar,
+                waehlt=waehlt,
+            )
+
         dialog = MarkierDialog(
             "lager" if wahl.art == "feder" else wahl.art,
             zeile.name,
@@ -5322,9 +5596,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             vorbelegung=vor,
             nach_cad=self._system.richtung_zurueck,
             unterart=unterart,
-            rahmen=rahmen,
+            rahmen=rahmen(zeile.lastfall or 1, False),
         )
-        alt = self.konfiguration
 
         def setze() -> Gezeigt:
             self.konfiguration, gezeigt = self._bearbeitet(
@@ -5332,7 +5605,43 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             return gezeigt
 
-        if not self._frage_mit_bild(dialog, setze):
+        def wechsle(neue: list[Stelle]) -> None:
+            """Die Zeile bekommt die Flächen, die alten Zonen fallen weg, und aus dem Offset
+            entstehen neue."""
+            nonlocal zeilen, zeile, eigene, plan, vor, laengsachse, gewaehlt
+            stand = dialog.stand()
+            vor = replace(
+                stand,
+                drehungen=self._drehungen_nach(stand.drehungen, gewaehlt, neue),
+                offset_aenderbar=all(s.fund is not None for s in neue),
+            )
+            erste, *weitere = (s.auswahl for s in neue)
+            mit_neuen = replace(
+                zeile,
+                quelle=replace(zeile.quelle, auswahl=erste, weitere_auswahlen=tuple(weitere)),
+            )
+            alte_zonen = {id(z) for z in eigene}
+            zeilen = [mit_neuen if z is zeile else z for z in zeilen if id(z) not in alte_zonen]
+            zeile, eigene, gewaehlt = mit_neuen, [], neue
+            plan = self._bereichsplan_zu(neue)
+            laengsachse = plan.laengsachse()
+            dialog.baue_neu(
+                dialog.name(),
+                self._gemeinsamer_fund(neue, plan),
+                len(neue),
+                vor,
+                rahmen(dialog.lastfall(), True),
+            )
+
+        auswahl = OffeneAuswahl(
+            "lager" if zeile.art == "feder" else zeile.art,
+            gewaehlt,
+            lambda neue: self._pruefe_stellen(zeile.art, unterart, neue),
+            eine=unterart == "torsion",
+            wechsle=wechsle,
+        )
+        angenommen = self._frage_mit_bild(dialog, setze, auswahl)
+        if not angenommen:
             self._markieren_abgebrochen()
             return
         try:
@@ -5352,6 +5661,28 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"'{name}' {uebersetze('geändert')}. {uebersetze(UEBERNEHMEN_RECHNET)}", 8000
         )
         self._protokolliere(f"Bearbeitet: {wahl.art} '{name}'.")
+
+    def _bearbeitungsrahmen(self, konfiguration, zeile, unterart: str, gespeichert) -> Rahmen:
+        """Was der Dialog zu den Flächen dieser Zeile wissen muss.
+
+        `konfiguration` ist die vor dem Bearbeiten, `gespeichert` die Last darin; ihr Lastfall
+        zählt nicht zu den übrigen.
+        """
+        auswahlen = auswahlen_von(zeile.quelle)
+        druckkraft = None
+        if unterart == "druck":
+            # Eine Datei kann Flächen enthalten, auf denen sich der Druck aufhebt. Das meldet der
+            # Aufbau; hier fehlt dann nur die Gesamtkraft, sonst ließe sich der Druck nicht ändern.
+            with contextlib.suppress(ValueError):
+                druckkraft = self._druckkraft_je_MPa(auswahlen)
+        uebrige = tuple(k for k in konfiguration.kraefte if k is not gespeichert)
+        return Rahmen(
+            lastfaelle=max(replace(konfiguration, kraefte=uebrige).lastfaelle, default=0),
+            nur_bohrungen=zeile.ist_bohrungslager,
+            gleitachse=gleitachse(auswahlen),
+            druckkraft_N_je_MPa=druckkraft,
+            **(self._massenbezug(auswahlen) if unterart == "punktmasse" else {}),
+        )
 
     def _bearbeitet(self, alt, zeilen, zeile, wahl, eigene, platz, plan, vor, dialog):
         """Die Konfiguration nach dem Bearbeiten, so wie der Dialog gerade steht.

@@ -26,7 +26,7 @@ die Markierung schon, und an Ringen dreht man Offset-Bereich und Kraft. Das mach
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -40,6 +40,7 @@ from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext
 from voxwerk.ui.qt.drehfelder import Drehfelder
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.flaechenwahl import Flaechenwahl
 from voxwerk.ui.qt.grenzfelder import Grenzfelder
 from voxwerk.ui.qt.lagerwahl import Lagerwahl
 from voxwerk.ui.sprache import uebersetze
@@ -93,6 +94,13 @@ kein Wert, der ungesehen gilt.
 
 def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
     """Was unter dem Klick liegt, in einem Satz, in den eingestellten Längeneinheiten."""
+    if fund is None:
+        return uebersetze("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer.")
+    return f"{uebersetze('Gefunden')}: {benenne(fund, einheiten)}"
+
+
+def benenne(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
+    """Eine Fläche mit ihren Maßen, für die Liste der gewählten Flächen."""
 
     def laenge(mm: float, aufloesung_mm: float) -> str:
         return eh.formatiere(mm, einheiten.einheit("laenge"), aufloesung_mm)
@@ -100,12 +108,12 @@ def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
     if isinstance(fund, Zylinderfund):
         was = uebersetze("Loch") if fund.loch else uebersetze("Zapfen")
         return (
-            f"{uebersetze('Gefunden')}: {was}, {uebersetze('Radius')} "
+            f"{was}, {uebersetze('Radius')} "
             f"{laenge(fund.radius_mm, 0.001)}, {uebersetze('Länge')} {laenge(fund.laenge_mm, 0.01)}"
         )
     if isinstance(fund, Kegelfund):
         return (
-            f"{uebersetze('Gefunden')}: {uebersetze('Senkung')} "
+            f"{uebersetze('Senkung')} "
             f"{2.0 * fund.halbwinkel_grad:.0f}°, {uebersetze('Radius')} "
             f"{laenge(fund.radius_anfang_mm, 0.001)} {uebersetze('bis')} "
             f"{laenge(fund.radius_ende_mm, 0.001)}, {uebersetze('Länge')} "
@@ -115,16 +123,13 @@ def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
         e = einheiten.einheit("laenge")
         flaeche = f"{zahl(fund.flaeche_mm2 / e.faktor**2, 1)} {e.name}²"
         return (
-            f"{uebersetze('Gefunden')}: {uebersetze('gewölbte Fläche')} {flaeche}, "
+            f"{uebersetze('gewölbte Fläche')} {flaeche}, "
             f"{uebersetze('Stich')} {laenge(fund.stich_mm, 0.01)}"
         )
     if isinstance(fund, Ebenenfund):
         kanten = 2.0 * fund.halbe_kanten_mm
-        return (
-            f"{uebersetze('Gefunden')}: {uebersetze('ebene Fläche')} "
-            f"{laenge(kanten[0], 0.01)} x {laenge(kanten[1], 0.01)}"
-        )
-    return uebersetze("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer.")
+        return f"{uebersetze('ebene Fläche')} {laenge(kanten[0], 0.01)} x {laenge(kanten[1], 0.01)}"
+    return uebersetze("Fläche")
 
 
 def _vorschlagsrichtung(fund, nach_cad=None) -> tuple[float, float, float]:
@@ -165,13 +170,15 @@ class Vorbelegung:
     """Was beim **Bearbeiten** schon feststeht: die gespeicherten Werte einer Definition.
 
     Mit einer Vorbelegung geht derselbe Dialog auf wie beim Anlegen (Nutzer, 16.11.2026), nur mit
-    den Werten von damals.
+    den Werten von damals. Dasselbe trägt die Eingaben weiter, wenn sich beim Anlegen oder
+    Bearbeiten die Flächen ändern (`MarkierDialog.stand`).
     """
 
     betrag_N: float | None
     """Betrag einer Kraft in N; `None` bei Lager und geschütztem Bereich."""
     richtung: tuple[float, float, float] | None
-    """Richtung einer Kraft (CAD); `None` bei Lager und geschütztem Bereich."""
+    """Richtung einer Kraft (CAD); `None` bei Lager und geschütztem Bereich, und wenn eine Kraft
+    der angeklickten Fläche folgen soll."""
     offset_mm: float
     """Offset der zugehörigen Zone; 0 heißt: keine Zone."""
     seite: str = "beidseitig"
@@ -196,6 +203,10 @@ class Vorbelegung:
     """Um wie viel mm der Bereich an beiden Enden länger ist als seine Flächen."""
     offset_aenderbar: bool = True
     """`False`, wenn der Offset hier nicht änderbar ist (verschiedene Zonen, unbekannte Form)."""
+    neu: bool = False
+    """Es wird noch angelegt; die Werte sind die Eingaben vor dem Ändern der Flächen."""
+    drehungen: dict[int, float] = field(default_factory=dict)
+    """Schon gedrehte Bereiche je Fläche, in Grad."""
 
 
 @dataclass(frozen=True)
@@ -219,6 +230,11 @@ class Rahmen:
     """Punktmasse: die Mitte der gewählten Flächen (CAD), zugleich der erste Schwerpunkt."""
     normale: np.ndarray | None = None
     """Punktmasse: nach außen (CAD), wenn alle Stellen eben und gleich gerichtet sind."""
+    flaechen: tuple[str, ...] = ()
+    """Die gewählten Flächen für das Auswahlfeld; leer: kein Auswahlfeld."""
+    flaechen_aenderbar: bool = True
+    waehlt: bool = True
+    """Ob das Auswahlfeld gleich auf Klicks im Bild wartet."""
 
 
 FENSTERTITEL = {
@@ -242,6 +258,9 @@ TIPP_RINGE = (
 class MarkierDialog(QtWidgets.QDialog):
     """Name, Betrag, Offset und Seite einer Markierung."""
 
+    flaeche_entfernt = QtCore.Signal(int)
+    """Das ✕ an dieser Stelle der Flächenliste."""
+
     def __init__(
         self,
         art: str,
@@ -258,12 +277,52 @@ class MarkierDialog(QtWidgets.QDialog):
         super().__init__(eltern)
         self.art = art
         self._einheiten = einheiten
+        self._nach_cad = nach_cad
+        self._unterart = art if unterart is None else unterart
+        self.vorschau: Callable[[], None] | None = None
+        """Wird bei jeder Eingabe gerufen, solange der Dialog neben dem Bild steht."""
+        self.lege_hin: Callable[[], None] | None = None
+        """Rückt den Dialog an seinen Platz, bevor er zu sehen ist."""
+        self._aussen = QtWidgets.QVBoxLayout(self)
+        self._aussen.setContentsMargins(0, 0, 0, 0)
+        self._inhalt: QtWidgets.QWidget | None = None
+        self._baue(vorschlag, fund, anzahl, vorbelegung, Rahmen() if rahmen is None else rahmen)
+
+    def baue_neu(
+        self, name: str, fund, anzahl: int, vorbelegung: Vorbelegung, rahmen: Rahmen
+    ) -> None:
+        """Andere Flächen: Der Inhalt wechselt, das Fenster bleibt stehen (Nutzer, 01.01.2027).
+
+        Welche Felder es gibt, hängt an den Flächen. Bis dahin ging das Fenster dafür zu und neu
+        auf; das flackerte mitten auf dem Bildschirm.
+        """
+        offen = [b.ist_offen() for b in self._bereiche]
+        self.setUpdatesEnabled(False)
+        try:
+            self._baue(name, fund, anzahl, vorbelegung, rahmen)
+            for bereich, war_offen in zip(self._bereiche, offen, strict=True):
+                bereich.klappe(war_offen)
+            self._aussen.activate()
+            self.adjustSize()
+        finally:
+            self.setUpdatesEnabled(True)
+        self._melde()
+
+    def _baue(
+        self, vorschlag: str, fund, anzahl: int, vorbelegung: Vorbelegung | None, rahmen: Rahmen
+    ) -> None:
+        """Alle Felder in einen neuen Behälter; der bisherige verschwindet."""
+        art, einheiten, nach_cad = self.art, self._einheiten, self._nach_cad
+        alt, self._inhalt = self._inhalt, QtWidgets.QWidget(self)
+        if alt is not None:
+            self._aussen.removeWidget(alt)
+            alt.hide()
+            alt.deleteLater()
+        self._im_bau = True
         self.fund = fund
         self.anzahl = anzahl
         self._vor = vorbelegung
-        self.vorschau: Callable[[], None] | None = None
-        """Wird bei jeder Eingabe gerufen, solange der Dialog neben dem Bild steht."""
-        self._drehungen: dict[int, float] = {}
+        self._drehungen = {} if vorbelegung is None else dict(vorbelegung.drehungen)
         self._komponenten: list[EinheitenFeld] = []
         self._ringknopf: QtWidgets.QPushButton | None = None
         self._bezug: np.ndarray | None = None
@@ -273,13 +332,12 @@ class MarkierDialog(QtWidgets.QDialog):
         """Einheitsvektor der Kraft (CAD), ungerundet; die Felder zeigen nur ihre Stellen."""
         # Ganze Titel statt "Art + bearbeiten": "geschuetzt".capitalize() verlor das ü, und auf
         # Englisch stand "Support edit" (Audit 3.2/3.4, 05.12.2026).
-        self._unterart = art if unterart is None else unterart
-        rahmen = Rahmen() if rahmen is None else rahmen
         werte = () if vorbelegung is None else vorbelegung.werte
         titel, bearbeiten = FENSTERTITEL[self._unterart]
-        self.setWindowTitle(uebersetze(bearbeiten if vorbelegung else titel))
+        neu = vorbelegung is None or vorbelegung.neu
+        self.setWindowTitle(uebersetze(titel if neu else bearbeiten))
 
-        anordnung = QtWidgets.QVBoxLayout(self)
+        anordnung = QtWidgets.QVBoxLayout(self._inhalt)
         # Bei mehreren Stellen gilt die Definition für alle; die Beschreibung einer einzelnen
         # Fläche stünde dort falsch.
         mehrere = (
@@ -291,11 +349,25 @@ class MarkierDialog(QtWidgets.QDialog):
         self._kopf = QtWidgets.QLabel(kopftext)
         self._kopf.setWordWrap(True)
         self._kopf.setProperty("rolle", "hinweis")
+        # Bei einer einzelnen Fläche steht dasselbe schon im Auswahlfeld.
+        self._kopf.setVisible(anzahl > 1 or not rahmen.flaechen)
         anordnung.addWidget(self._kopf)
 
         # **Vier Bereiche statt einer langen Liste** (Nutzer, 31.12.2026): die Last selbst, ob sie
         # sich bewegt, der geschützte Bereich, die erlaubte Verformung.
         oben = QtWidgets.QFormLayout()
+        self.flaechen: Flaechenwahl | None = None
+        if rahmen.flaechen:
+            self.flaechen = Flaechenwahl(
+                rahmen.flaechen,
+                wartet=rahmen.waehlt,
+                aenderbar=rahmen.flaechen_aenderbar,
+                eine=self._unterart == "torsion",
+            )
+            self.flaechen.umgestellt.connect(self._groesse_anpassen)
+            self.flaechen.entfernt.connect(self.flaeche_entfernt)
+            beschriftung = "Bohrung" if self._unterart == "torsion" else "Flächen"
+            oben.addRow(uebersetze(beschriftung), self.flaechen)
         self._name = QtWidgets.QLineEdit(vorschlag)
         oben.addRow(uebersetze("Name"), self._name)
         anordnung.addLayout(oben)
@@ -595,9 +667,14 @@ class MarkierDialog(QtWidgets.QDialog):
         knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
             uebersetze("Abbrechen")
         )
+        # Ausdrücklich: In einem schon offenen Fenster (`baue_neu`) setzt Qt das nicht selbst.
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setDefault(True)
         knoepfe.accepted.connect(self._annehmen)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
+        self._aussen.addWidget(self._inhalt)
+        self._inhalt.show()
+        self._im_bau = False
 
     def _neuer_bereich(self, titel: str, *, offen: bool = True, zusammenfassung=None):
         """Ein aufklappbarer Bereich; das Fenster passt sich beim Klappen an."""
@@ -677,6 +754,51 @@ class MarkierDialog(QtWidgets.QDialog):
             ungueltig = self._drehfelder.fehler() is not None
             felder["drehbereich"] = None if ungueltig else self._drehfelder.wert()
         return felder
+
+    def waehlt_flaechen(self) -> bool:
+        """Ob ein Klick im Bild eine Fläche wählt."""
+        return self.flaechen is not None and self.flaechen.wartet()
+
+    def stand(self, nur_ebene_flaechen: bool = False) -> Vorbelegung:
+        """Alle Eingaben, um das Fenster mit anderen Flächen neu zu öffnen.
+
+        Args:
+            nur_ebene_flaechen: Die neuen Flächen sind eben. Beim Anlegen folgt eine noch nicht
+                gedrehte Kraft dann der ersten von ihnen; sonst bleibt die Richtung, wie sie steht.
+        """
+        vor = Vorbelegung(None, None, 0.0, neu=True) if self._vor is None else self._vor
+        werte: tuple[float, ...] = ()
+        if self._druck is not None:
+            werte = (self._druck.intern(),)
+        elif self._torsion is not None:
+            werte = (self._torsion.intern(),)
+        elif self._masse is not None:
+            masse, punkt = self.punktmasse()
+            werte = (masse, *(float(x) for x in punkt))
+        elif self._momentfelder or self._federfelder:
+            zahlen = self.moment_Nmm() if self._momentfelder else self.steifigkeit_N_mm()
+            werte = tuple(float(x) for x in zahlen)
+        richtung = winkel = None
+        if self._richtung is not None:
+            folgt = vor.neu and nur_ebene_flaechen and not any(self._kraftwinkel)
+            if not folgt:
+                x, y, z = (float(w) for w in self._richtung)
+                richtung, winkel = (x, y, z), self.kraftwinkel()
+        return replace(
+            vor,
+            betrag_N=self.betrag_N(),
+            richtung=richtung,
+            kraftwinkel=winkel,
+            offset_mm=self.offset_mm(),
+            seite=vor.seite if self._symmetrisch is None else self.seite(),
+            werte=werte,
+            verbindet_starr=self.verbindet_starr(),
+            richtungen=self.richtungen() or vor.richtungen,
+            gegenanteil=self.gegenanteil(),
+            zusatz=self.zusatzfelder(),
+            verlaengerung=self.verlaengerung() if self._laengsfelder else vor.verlaengerung,
+            drehungen=dict(self._drehungen),
+        )
 
     def _baue_punktmasse(self, maske: QtWidgets.QFormLayout, werte: tuple[float, ...]) -> None:
         """Masse und Schwerpunkt; bei ebenen Flächen dazu der Abstand (Nutzer, 21.12.2026)."""
@@ -768,6 +890,27 @@ class MarkierDialog(QtWidgets.QDialog):
     def richtungen(self) -> tuple[str, ...]:
         """Die gesperrten Richtungen eines Lagers."""
         return () if self._lagerwahl is None else self._lagerwahl.richtungen()
+
+    def schwerpunkt_bei(self, mitte_mm, normale) -> np.ndarray | None:
+        """Der Schwerpunkt einer neuen Punktmasse, wenn ihre Flächen jetzt diese Mitte haben.
+
+        Liegt er senkrecht vor der bisherigen Mitte, wandert er mit und behält seinen Abstand;
+        einen woanders eingetippten lässt das Ändern der Flächen stehen (`None`).
+        """
+        mitte = self._rahmen.flaechenmitte_mm
+        if self._masse is None or mitte is None or mitte_mm is None:
+            return None
+        weg = np.array([f.intern() for f in self._schwerpunkt], dtype=float) - mitte
+        alt = self._rahmen.normale
+        abstand = 0.0 if alt is None else float(weg @ alt)
+        seitlich = weg if alt is None else weg - abstand * np.asarray(alt)
+        if np.linalg.norm(seitlich) > LAENGE_AUFLOESUNG_MM:
+            return None
+        if abs(abstand) <= LAENGE_AUFLOESUNG_MM:
+            return np.asarray(mitte_mm, dtype=float)
+        if normale is None:
+            return None
+        return np.asarray(mitte_mm, dtype=float) + abstand * np.asarray(normale, dtype=float)
 
     def _groesse_anpassen(self) -> None:
         """Erst nach dem Umstellen: Dann kennt das Layout die ein- oder ausgeblendeten Haken."""
@@ -939,7 +1082,7 @@ class MarkierDialog(QtWidgets.QDialog):
     def _baue_verlaengerung(self, maske, achse: str | None, vor: Vorbelegung | None) -> None:
         """Zwei Felder: wie weit der Bereich über die Enden der Bohrung hinausgeht."""
         self._laengsfelder: list[EinheitenFeld] = []
-        self._laengszeile = QtWidgets.QWidget(self)
+        self._laengszeile = QtWidgets.QWidget(self._inhalt)
         self._laengszeile.hide()
         if achse is None:
             return
@@ -974,7 +1117,7 @@ class MarkierDialog(QtWidgets.QDialog):
     def _zeige_verlaengerung(self) -> None:
         """Ohne Offset gibt es keinen Bereich, also auch nichts zu verlängern."""
         an = self._offset.intern() > 0.0
-        if self._laengsfelder and (not self.isVisible() or self._laengszeile.isHidden() == an):
+        if self._laengsfelder and (self._im_bau or self._laengszeile.isHidden() == an):
             self._bereichsmaske.setRowVisible(self._laengszeile, an)
             self._groesse_anpassen()
 
@@ -1006,6 +1149,9 @@ class MarkierDialog(QtWidgets.QDialog):
         self.setModal(False)
         schleife = QtCore.QEventLoop()
         self.finished.connect(schleife.quit)
+        if self.lege_hin is not None:
+            self.adjustSize()
+            self.lege_hin()
         self.show()
         self._melde()
         schleife.exec()

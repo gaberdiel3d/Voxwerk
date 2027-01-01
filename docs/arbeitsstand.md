@@ -15501,3 +15501,24 @@ Rad Ø 80 mm, 5 Bohrungen, 1 mm, 65 % Reduktion, Kraft nur an einer Bohrung:
   Feld je Auswahl, für Drehsymmetrie und alle drei Symmetrieebenen; Vorschau im Bild vor OK. Das alte Fenster, die Nachfragen nach Name
   und Winkel und das Vormerken von Ebenen sind entfernt. Danach alle Fenstertests: 2697 bestanden, 5 übersprungen.
 - **Stand.** Volle Suite: 7344 bestanden, 29 übersprungen, keiner fehlgeschlagen. Vom Nutzer nach dem Handtest zum Einchecken freigegeben. Vorgemerkt: runde Teile ohne Bohrung in der Mitte (Achse und 0°-Punkt aus anderen Formen).
+
+## Flächen auswählen bei Lagern und Lasten (31.12.2026)
+
+Wunsch des Nutzers („mach mit Lagern und Kräften weiter“): Auswahlfelder wie bei der Drehsymmetrie. Neu: `ui/qt/flaechenwahl.py` (Feld,
+Liste, wartendes Fenster vor der ersten Fläche). Gilt für alle Lagerarten, Lastarten und geschützten Bereiche, beim Anlegen und, außer bei
+einzelnen geschützten Bereichen, beim Bearbeiten. Beschreibung im Konzept.
+
+- **Analyse.** Welche Felder das Fenster hat, hängt an den Flächen; bei jeder Änderung wechselt deshalb sein Inhalt und bekommt die
+  Eingaben mit (`MarkierDialog.stand`, `baue_neu`). Zuerst ging dafür das ganze Fenster zu und neu auf; das flackerte mitten auf dem
+  Bildschirm (Handtest des Nutzers, 01.01.2027). Jetzt bleibt es stehen. Eine noch nicht gedrehte Kraft folgt beim Anlegen der ersten ebenen Fläche. Der Schwerpunkt einer
+  neuen Punktmasse wandert mit der Mitte der Flächen, wenn er senkrecht davor liegt; ein frei eingetippter bleibt. Geändert hat sich:
+  „Abbrechen“ schaltet den Markiermodus ab. Kein Eingriff in Rechnung oder Dateiformat.
+- **Aufräumen.** Prüfungen der Flächen stehen an einer Stelle (`_pruefe_stellen`), ebenso das Abschalten des Modus. Strg+Klick auf eine
+  schon gesammelte Fläche nimmt sie weg statt sie doppelt zu nehmen. Älterer Fehler behoben: Nach „Übernehmen“ blieb beim Markieren
+  der alte Kraftpfeil neben dem neuen stehen.
+- **Optimierung.** Keine; nichts gemessen.
+- **Richtigkeit.** `test_ui_flaechenwahl` (Anlegen, Wegnehmen, Eingaben bleiben, Bearbeiten, Torsion, Drehringe), Bilder am Rad geprüft.
+  Alle Fenstertests einmal vollständig: 2166 bestanden, 2 übersprungen, 1 Fehler (Abbrechen ohne Modus); er ist behoben, danach die
+  betroffenen Tests erneut grün.
+- **Stand.** Vom Nutzer nach dem Handtest zum Einchecken freigegeben. Zugesagt als Nächstes: im Auswahlfeld „Einzelne Fläche / Ganze
+  Form“ und „Gleiche dazu“, danach dasselbe Feld bei Symmetrie, Fliehkraft, Bettfläche und Messen.
