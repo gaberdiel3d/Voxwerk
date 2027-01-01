@@ -15620,3 +15620,35 @@ Zugesagt vom Nutzer, letzter Schritt von „Auswählen überall gleich“. Besch
 - **Optimierung.** Zwei gewölbte Flächen mit je 20.000 Dreiecken: 3,6 s, mit Obergrenze in der Baumsuche 1,1 s.
 - **Richtigkeit.** `test_ui_messfenster`, `test_messen`, `test_ui_abstand` (gegen dichtes Abtasten an Zufallsformen), Bilder geprüft, 203 Testdateien grün
   (4502 bestanden). Vom Nutzer zum Einchecken freigegeben.
+
+## Lose Krümel im Nachweisnetz, Knicken an Nutzerteilen (01.01.2027)
+
+**Fehler.** Am Wandwinkel brach die Knickprüfung ab („CG hat nicht konvergiert“). Ursache: fTetWild
+lieferte neben dem Bauteil vier bis sieben winzige Teile (zusammen rund 300 Tetraeder), die frei schweben
+oder nur an Ecke oder Kante hängen. Dort ist die Steifigkeitsmatrix singulär. Die Lastlösung ging
+durch, weil auf den Krümeln keine Kraft liegt; Knicken rechnet mit zufälligen rechten Seiten.
+
+**Abhilfe.** `ftetwild.ohne_kruemel` in `_vernetze_geprueft`, nach der Mangelprüfung. Weg kommt, was
+nicht über ganze Flächen am größten Teil hängt und höchstens `KRUEMEL_ANTEIL` = 1e-3 seines Volumens
+hat. Größere lose Teile bleiben im Netz. Beides steht im Hinweis.
+
+**Gemessen** (dasselbe Wandwinkel-Netz mit 3 mm Kante, mit und ohne Krümel): Nachgiebigkeit 53,3 N*mm,
+Auslastung 0,1911, Verformung 0,4557 mm, jeweils gleich. CG 255 statt 463 Schritte. Knickfaktor 7,84
+statt Abbruch. Größter Krümel 1e-4 des Volumens; Halter1 und Component7 haben keinen.
+
+| Teil (Kopie) | Grenze der Festigkeit (1/Auslastung) | Knickfaktor |
+|---|---|---|
+| Fontblock, 82 % | 1,5 | 38,1 |
+| Halter1, 50 % | 0,9 | 20,1 |
+| Component7, 40 % | 5,4 | über 100 |
+| Component7, 50 % | 0,3 | 5,27 |
+| Wandwinkel, 75 % | 4,5 bis 5,1 | 7,4 bis 7,8 (je nach Netz) |
+
+An keinem dieser Teile ist Knicken maßgebend; Empfehlung: nicht in die Optimierung einbauen.
+
+**Durchsicht.** *Angenommen:* Die Grenze 1e-3 ist gewählt [A]. Ein Lauf mit 2,5 mm Kante zeigte 3,36
+statt 0,45 mm Verformung bei gleicher Nachgiebigkeit; ein Krümel ist die wahrscheinliche Ursache, das
+Netz ist nicht gespeichert, also nicht belegt. *Frühere Befunde:* Verformung und Resonanz an Netzen
+mit Krümeln gelten nicht unbesehen. *Offen:* `KRUEMEL_ANTEIL` steht nicht im Konzept (wie
+`GUETE_MINDEST` und `ABWEICHUNG_HUELLEN`). Am Wandwinkel meldet `netzmangel` jedes Mal
+4 bis 5 mm Abstand und vernetzt deshalb doppelt; vermutlich die losen Stücke der STL. Nicht untersucht.

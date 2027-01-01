@@ -4712,6 +4712,14 @@ VORLAGEN: dict[str, str] = {
     "Das Nachweisnetz hat auch im {0}. Versuch einen Mangel: {1}.": (
         "The verification mesh still has a defect after attempt {0}: {1}."
     ),
+    "Winzige lose Teile im Nachweisnetz: {0}. Sie tragen nichts und wurden weggelassen.": (
+        "Tiny loose pieces in the verification mesh: {0}. They carry no load and were left out."
+    ),
+    "Größere lose Teile im Nachweisnetz: {0}. Ohne eigenes Lager sind Verformung und Knicken "
+    "dort nicht verlässlich.": (
+        "Larger loose pieces in the verification mesh: {0}. Without a fixture of their own, "
+        "deformation and buckling are not reliable there."
+    ),
     "{0} entartete Tetraeder": "{0} degenerate tetrahedra",
     "es liegt an einer Stelle {0} mm neben der Oberfläche des Bauteils": (
         "in one place it lies {0} mm off the surface of the part"

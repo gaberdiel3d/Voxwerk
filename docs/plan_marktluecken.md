@@ -13,7 +13,7 @@ Code, Messung, Durchsicht. Reihenfolge ist mein Vorschlag. Neue Prüfungen nur m
 | 4 | 3MF für den Slicer | STL, „Öffnen in“ | 3MF mit Drucklage; Einstellungen je Slicer prüfen | übersprungen (Nutzer, 31.12.2026): Bambu Studio meldet laut Forum jede fremde 3MF und übernimmt nur Form und Farbe; Vorteil nur die Dateigröße (2,6 statt 10,4 MB) |
 | 5 | Eigenfrequenz in der Optimierung | Prüfung am fertigen Teil | Knopf „Frequenzbereich“: Bereiche, in denen das Bauteil nicht mitschwingen soll | erledigt 31.12.2026 |
 | 6 | Symmetrie um eine Achse | halb, viertel, achtel | Drehsymmetrie auf dem Voxelgitter | erledigt 01.01.2027, auch an Teilen ohne Bohrung |
-| 7 | Maximale Wandstärke | Mindestdicke | Bedingung für die größte Dicke | offen |
+| 7 | Maximale Wandstärke | Mindestdicke | Bedingung für die größte Dicke | übersprungen (Nutzer, 01.01.2027): macht weicher, hilft beim Drucken mit vollem Infill kaum |
 | 8 | Knicken in der Optimierung | Prüfung am fertigen Teil | Bedingung mit Ableitung | offen |
 | 9 | Schwerpunkt begrenzen | -- | Bedingung (linear in der Dichte) | offen |
 | 10 | Wände und Infill | Teil rechnet als voll | Machbarkeit zuerst: Geht es ohne eigene Messwerte? | offen |

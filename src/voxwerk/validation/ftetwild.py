@@ -90,6 +90,13 @@ Gemessen am U-Halter: 23 brauchbare Netze ohne ein einziges unter 0,3; das eine,
 Loeser scheiterte, hatte 247 unter 0,1.
 """
 
+KRUEMEL_ANTEIL = 1e-3
+"""Bis zu diesem Anteil am Volumen des größten Teils gilt ein loses Netzteil als Krümel.
+
+Gemessen am Wandwinkel (01.01.2027): je Netz vier bis sieben Krümel, der größte 1e-4. [A] Die Grenze
+liegt zehnmal darüber. Größere lose Teile bleiben im Netz und stehen im Hinweis.
+"""
+
 ABWEICHUNG_HUELLEN = 2.0
 """So viele Huellen darf die Eingabehaut höchstens neben dem fertigen Netz liegen.
 
@@ -318,6 +325,44 @@ def netzmangel(
     if abstand > ABWEICHUNG_HUELLEN * huelle:
         return f"es liegt an einer Stelle {abstand:.2f} mm neben der Oberfläche des Bauteils"
     return ""
+
+
+def ohne_kruemel(
+    knoten: np.ndarray, tetraeder: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Nimmt winzige lose Teile aus dem Netz; was nicht über ganze Flächen hält, ist lose.
+
+    An einer Ecke oder Kante allein hängt ein Teil wie an einem Gelenk. Ohne Lager ist die
+    Steifigkeitsmatrix dort singulär: Knicken brach ab, und die Verschiebung eines Krümels ist
+    beliebig. Weg kommt nur, was höchstens `KRUEMEL_ANTEIL` vom Volumen des größten Teils hat.
+
+    Returns:
+        Knoten (lückenlos nummeriert), Tetraeder, Zahl der weggelassenen Krümel und Zahl der
+        größeren losen Teile neben dem größten (sie bleiben im Netz).
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    anzahl = len(tetraeder)
+    seiten = np.sort(tetraeder[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]], axis=2)
+    _einzeln, flaeche = np.unique(seiten.reshape(-1, 3), axis=0, return_inverse=True)
+    flaeche = anzahl + flaeche.ravel()
+    graph = coo_matrix(
+        (np.ones(len(flaeche)), (np.repeat(np.arange(anzahl), 4), flaeche)),
+        shape=(int(flaeche.max()) + 1,) * 2,
+    )
+    teile, marke = connected_components(graph, directed=False)
+    if teile == 1:
+        return knoten, tetraeder, 0, 0
+    marke = marke[:anzahl]
+    a, b, c = (knoten[tetraeder[:, i]] - knoten[tetraeder[:, 0]] for i in (1, 2, 3))
+    volumen = np.bincount(marke, np.abs(np.einsum("ij,ij->i", a, np.cross(b, c))), teile)
+    kruemel = volumen <= KRUEMEL_ANTEIL * volumen.max()
+    weg = int(np.count_nonzero(kruemel))
+    if weg == teile:  # kein Teil hat Volumen; das beanstandet `netzmangel`
+        return knoten, tetraeder, 0, 0
+    benutzt, neu = np.unique(tetraeder[~kruemel[marke]], return_inverse=True)
+    return knoten[benutzt], neu.reshape(-1, 4).astype(np.int64), weg, teile - weg - 1
 
 
 def vernetze_tetraeder_ftetwild(

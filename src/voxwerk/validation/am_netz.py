@@ -1138,6 +1138,7 @@ def _vernetze_geprueft(
 
     fTetWild gibt jedes Mal ein anderes Netz, ein Mangel (`ftetwild.netzmangel`) trifft deshalb
     meist nicht zweimal. Bleibt er, gilt das letzte Netz, und der Hinweis nennt den Mangel.
+    Erst das geprüfte Netz verliert seine Krümel (`ftetwild.ohne_kruemel`).
     """
     from voxwerk.validation import ftetwild
 
@@ -1154,11 +1155,26 @@ def _vernetze_geprueft(
             continue
         mangel = ftetwild.netzmangel(*netz, haut_knoten, haut_flaechen, groesse)
         if not mangel:
-            return *netz, ""
+            break
     assert netz is not None  # sonst hätte der letzte Versuch geworfen
-    return *netz, (
-        f"Das Nachweisnetz hat auch im {VERNETZUNGEN_HOECHSTENS}. Versuch einen Mangel: {mangel}."
-    )
+    hinweise = []
+    if mangel:
+        hinweise.append(
+            f"Das Nachweisnetz hat auch im {VERNETZUNGEN_HOECHSTENS}. Versuch einen Mangel: "
+            f"{mangel}."
+        )
+    knoten, tetraeder, kruemel, lose = ftetwild.ohne_kruemel(*netz)
+    if kruemel:
+        hinweise.append(
+            f"Winzige lose Teile im Nachweisnetz: {kruemel}. Sie tragen nichts und wurden "
+            "weggelassen."
+        )
+    if lose:
+        hinweise.append(
+            f"Größere lose Teile im Nachweisnetz: {lose}. Ohne eigenes Lager sind Verformung und "
+            "Knicken dort nicht verlässlich."
+        )
+    return knoten, tetraeder, " ".join(hinweise)
 
 
 def _knicken_am_netz(

@@ -40,6 +40,7 @@ from voxwerk.validation.ftetwild import (
     _groessenfeld,
     ftetwild_benutzbar,
     netzmangel,
+    ohne_kruemel,
     vernetze_tetraeder_ftetwild,
 )
 
@@ -355,6 +356,99 @@ class TestNeuVernetzenBeiMangel:
             sprache.setze_sprache(vorher)
         assert "attempt 2" in text
         assert "degenerate" in text and "Tetraeder" not in text
+
+
+class TestKruemel:
+    """Winzige lose Netzteile machen die Steifigkeitsmatrix singulär und kommen weg."""
+
+    @staticmethod
+    def _quadernetz(masse=(20.0, 10.0, 8.0), teilung=(4, 2, 2), ort=(0.0, 0.0, 0.0)):
+        from skfem import MeshTet
+
+        achsen = [np.linspace(0, m, n + 1) + o for m, n, o in zip(masse, teilung, ort, strict=True)]
+        netz = MeshTet.init_tensor(*achsen)
+        return netz.p.T.copy(), netz.t.T.astype(np.int64)
+
+    @staticmethod
+    def _dazu(netz, knoten, tetraeder):
+        return np.vstack([netz[0], knoten]), np.vstack([netz[1], tetraeder])
+
+    def test_ein_heiles_netz_bleibt_unveraendert(self):
+        netz = self._quadernetz()
+        knoten, tets, weg, lose = ohne_kruemel(*netz)
+        assert knoten is netz[0] and tets is netz[1] and (weg, lose) == (0, 0)
+
+    @pytest.mark.parametrize("geteilt", [0, 1, 2])
+    def test_kruemel_frei_an_ecke_oder_kante(self, geteilt):
+        """`geteilt` gemeinsame Knoten: frei schwebend, an einer Ecke, an einer Kante."""
+        netz = self._quadernetz()
+        gemeinsam = netz[1][0, :geteilt]
+        mitte = netz[0][gemeinsam].mean(axis=0) if geteilt else np.full(3, 30.0)
+        neu = mitte + 0.1 * np.eye(4, 3)[: 4 - geteilt] + 0.2
+        ecken = np.concatenate([gemeinsam, len(netz[0]) + np.arange(4 - geteilt)])
+        # Der Krümel steht vorn: Die Nummern dahinter müssen nachrücken.
+        mit = np.vstack([netz[0], neu]), np.vstack([ecken[None], netz[1]])
+        knoten, tets, weg, lose = ohne_kruemel(*mit)
+        assert (weg, lose) == (1, 0)
+        np.testing.assert_array_equal(knoten[tets], netz[0][netz[1]])
+        assert np.array_equal(np.unique(tets), np.arange(len(knoten)))
+
+    def test_ein_grosses_loses_teil_bleibt_und_wird_gezaehlt(self):
+        netz = self._quadernetz()
+        zweites = self._quadernetz((5.0, 5.0, 5.0), (1, 1, 1), (40.0, 0.0, 0.0))
+        mit = self._dazu(netz, zweites[0], zweites[1] + len(netz[0]))
+        knoten, tets, weg, lose = ohne_kruemel(*mit)
+        assert (weg, lose) == (0, 1)
+        np.testing.assert_array_equal(knoten[tets], mit[0][mit[1]])
+
+    def test_knicken_rechnet_wieder(self):
+        """Mit Krümel bricht das Knicken ab, ohne ihn kommt der alte Faktor heraus."""
+        from voxwerk.material import OrthotropeKennwerte, steifigkeit
+        from voxwerk.validation import tetraeder_fe as T
+        from voxwerk.validation.knicken import rechne_knicken
+
+        c = steifigkeit(
+            OrthotropeKennwerte(
+                E1_MPa=2000.0, E3_MPa=2000.0, nu12=0.3, nu13=0.3, G13_MPa=2000.0 / 2.6
+            )
+        )
+
+        def faktor(knoten, tets):
+            basis = T.baue_basis(knoten, tets, 2, leicht=True)
+            x = T.doflagen(basis)[::3, 0]
+            fest = np.flatnonzero(np.repeat(x == 0.0, 3))
+            ende = np.flatnonzero(x == 60.0)
+            last = np.zeros(int(basis.N))
+            last[3 * ende] = -1.0 / len(ende)
+            u = T.loese_tetraeder_mehrere(basis, c, fest, [last], loeser="iterativ")[0].verschiebung
+            return rechne_knicken(basis, c, 10.0 * u, fest)[0]
+
+        netz = self._quadernetz((60.0, 4.0, 2.0), (20, 2, 1))
+        mit = self._dazu(netz, 30.0 + 0.5 * np.eye(4, 3), len(netz[0]) + np.arange(4)[None])
+        knoten, tets, weg, _lose = ohne_kruemel(*mit)
+        assert weg == 1
+        assert faktor(knoten, tets) == pytest.approx(faktor(*netz), rel=1e-6)
+
+    @pytest.mark.parametrize(
+        ("masse", "teil"), [((0.5, 0.5, 0.5), "Winzige"), ((5.0, 5.0, 5.0), "Größere")]
+    )
+    def test_der_hinweis_nennt_lose_teile_in_beiden_sprachen(self, monkeypatch, masse, teil):
+        from voxwerk.ui import sprache
+        from voxwerk.validation import am_netz, ftetwild
+
+        netz = self._quadernetz()
+        zweites = self._quadernetz(masse, (1, 1, 1), (40.0, 0.0, 0.0))
+        mit = self._dazu(netz, zweites[0], zweites[1] + len(netz[0]))
+        monkeypatch.setattr(ftetwild, "vernetze_tetraeder_ftetwild", lambda *_a: mit)
+        monkeypatch.setattr(ftetwild, "netzmangel", lambda *_a: "")
+        hinweis = am_netz._vernetze_geprueft(netz[0], netz[1][:, :3], 2.0)[2]
+        assert hinweis.startswith(f"{teil} lose Teile im Nachweisnetz: 1.")
+        vorher = sprache.sprache()
+        sprache.setze_sprache("en")
+        try:
+            assert "loose pieces in the verification mesh: 1." in sprache.uebersetze(hinweis)
+        finally:
+            sprache.setze_sprache(vorher)
 
 
 class TestOhnePytetwild:
