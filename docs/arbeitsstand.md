@@ -15580,3 +15580,15 @@ Bauteil, `runde_N`/`round_N` darin, im Archiv `<Name>_ergebnisse/lauf_NNN` / `<N
 - **Aufräumen.** Ordnernamen stehen an einer Stelle. **Optimierung.** Keine.
 - **Richtigkeit.** `test_ordnernamen`, dazu alle betroffenen Tests (105 Dateien, 2330 bestanden). Zwei Tests in `test_einzelinstanz` waren
   seit der Startkorrektur (9fb056a) rot und unbemerkt geblieben; ihre Attrappe ist angepasst. Vom Nutzer zum Einchecken freigegeben.
+
+## Namen „Kraft 1“ und „Force 1“ (01.01.2027)
+
+Wunsch des Nutzers: vorgeschlagene Namen mit großem Anfang, Leerzeichen und in der Sprache des Programms, statt `kraft1`.
+
+- **Analyse.** `uebersichtsnamen.neuer_name` vergibt alle Namen, `bearbeiten.neuer_zonenname` die der Schutzbereiche („Kraft 1 -
+  Schutzbereich 1“ statt `kraft1_zone1`), `ausrichtung.naechster_name` die der Bauteillagen („Part orientation 1“). Die Zugehörigkeit
+  eines Schutzbereichs steht weiter im Namen; erkannt werden alte und neue Formen in beiden Sprachen. Gespeicherte Namen älterer
+  Projekte bleiben; die Übersicht zeigt sie lesbar und in der jetzigen Sprache.
+- **Aufräumen.** Drei Stellen, die Namen zusammensetzten, sind eine je Art. **Optimierung.** Keine.
+- **Richtigkeit.** `test_namensvergabe`, dazu 200 Testdateien (4462 bestanden; zwei Tests erwarteten noch den alten Namen, angepasst).
+  Vom Nutzer zum Einchecken freigegeben.

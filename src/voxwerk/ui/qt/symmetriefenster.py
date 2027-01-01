@@ -108,7 +108,7 @@ class Symmetriefenster(QtWidgets.QDialog):
         art: str,
         eltern: QtWidgets.QWidget | None = None,
         bei_aenderung: Callable[[], None] | None = None,
-        name: str = "symmetrie1",
+        name: str = "Symmetrie 1",
         belegt: Collection[str] = (),
         dreh: DrehsymmetrieAngabe | None = None,
     ) -> None:

@@ -286,7 +286,7 @@ class TestAlleModi:
         _klicke(f, monkeypatch, OBEN, strg=True)
         _klicke(f, monkeypatch, RECHTS)
         zonen = f.aktuelle_konfiguration().geschuetzt
-        assert [z.name for z in zonen] == ["auflage_1", "auflage_2"]
+        assert [z.name for z in zonen] == ["auflage.1", "auflage.2"]
 
     def test_ein_offset_auf_einer_ebene_nutzt_die_gewaehlte_seite(self, mit_bauteil, monkeypatch):
         import voxwerk.ui.bereiche as modul
@@ -313,7 +313,10 @@ class TestAlleModi:
         _klicke(f, monkeypatch, RECHTS)
         konfig = f.aktuelle_konfiguration()
         assert len(konfig.kraefte) == 1
-        assert [z.name for z in konfig.geschuetzt] == ["auflage_zone1", "auflage_zone2"]
+        assert [z.name for z in konfig.geschuetzt] == [
+            "auflage - Schutzbereich 1",
+            "auflage - Schutzbereich 2",
+        ]
 
 
 def _kein_textfenster(monkeypatch) -> None:

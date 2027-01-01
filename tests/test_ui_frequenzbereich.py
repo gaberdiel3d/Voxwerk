@@ -47,9 +47,9 @@ def test_der_knopf_legt_bereiche_an_und_aendert_sie(fenster, monkeypatch):  # no
     assert "einwirkung.frequenzbereich" in fenster._knoepfe
     _lege_an(fenster, monkeypatch, 45.0, 55.0)
     _lege_an(fenster, monkeypatch, 0.0, 120.5, neuer_name="Motor")
-    _lege_an(fenster, monkeypatch, 44.0, 55.0, name="frequenzbereich1")
+    _lege_an(fenster, monkeypatch, 44.0, 55.0, name="Frequenzbereich 1")
     assert fenster.aktuelle_konfiguration().frequenzbereiche == (
-        Frequenzbereich("frequenzbereich1", 44.0, 55.0),
+        Frequenzbereich("Frequenzbereich 1", 44.0, 55.0),
         Frequenzbereich("Motor", 0.0, 120.5),
     )
     assert [e.text(0) for e in _eintraege(fenster)] == [

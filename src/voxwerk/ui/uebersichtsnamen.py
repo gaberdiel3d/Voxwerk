@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Voxwerk contributors
-"""Lesbare Namen für die Projektübersicht: „Kraft 4 · 250 N“ statt „kraft4“ (Nutzer, 27.12.2026).
+"""Lesbare Namen: „Kraft 4“, in der Übersicht mit Wert „Kraft 4 · 250 N“ (Nutzer, 27.12.2026).
 
-Nur Anzeige: In der Projektdatei, im Bericht und in Meldungen bleibt der gespeicherte Name.
+Neue Einträge heißen von Anfang an so, in der Sprache des Programms (Nutzer, 01.01.2027). Ältere
+Projekte tragen noch „kraft4“; die Übersicht zeigt jede dieser Formen in der jetzigen Sprache. In
+der Projektdatei, im Bericht und in Meldungen bleibt der gespeicherte Name.
 """
 
 from __future__ import annotations
 
+import functools
 import re
+from collections.abc import Iterable
 
 import numpy as np
 
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
+from voxwerk.ui.bearbeiten import zonennummer
 from voxwerk.ui.lagerung import NAMEN, gleitachse, vorwahl_von
 from voxwerk.ui.lasten import Zeile
-from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui.sprache import fassungen, uebersetze
 
 VERGEBENE = {
     "kraft": "Kraft",
@@ -30,19 +35,44 @@ VERGEBENE = {
     "beschleunigung": "Beschleunigung",
     "frequenzbereich": "Frequenzbereich",
 }
-"""Was das Fenster als Namen vorschlägt (`_freier_name`), und wie es in der Übersicht steht."""
+"""Die Arten von Einträgen und das Wort in ihrem Namen (`neuer_name`)."""
 
-_VERGEBEN = re.compile(rf"({'|'.join(VERGEBENE)})(\d+)")
+_NUMMER = r"(\d+)(?:[._](\d+))?"
+"""Die Nummer; mehrere Schutzbereiche aus einer Festlegung heißen 1.1, 1.2 (früher 1_1)."""
 
 NACHKOMMASTELLEN = 2
 
 
 def anzeigename(name: str) -> str:
     """Ein vom Programm vergebener Name in Worten; ein eigener Name bleibt, wie er ist."""
-    treffer = _VERGEBEN.fullmatch(name)
-    if treffer is None:
-        return name
-    return f"{uebersetze(VERGEBENE[treffer[1]])} {treffer[2]}"
+    for basis, wort in VERGEBENE.items():
+        treffer = _muster(basis).fullmatch(name)
+        if treffer is not None:
+            stelle = f".{treffer[2]}" if treffer[2] else ""
+            return f"{uebersetze(wort)} {treffer[1]}{stelle}"
+    return name
+
+
+@functools.cache
+def _muster(basis: str) -> re.Pattern[str]:
+    """Alle Formen eines vergebenen Namens: „kraft1“ (bis 0.12.0), „Kraft 1“, „Force 1“."""
+    worte = "|".join(re.escape(w) for w in sorted(fassungen(VERGEBENE[basis])))
+    return re.compile(rf"(?:{basis}|(?:{worte}) ){_NUMMER}", re.IGNORECASE)
+
+
+def neuer_name(basis: str, belegt: Iterable[str]) -> str:
+    """„Kraft 1“ in der jetzigen Sprache, mit der kleinsten Nummer, die noch frei ist.
+
+    Jede Form eines Namens belegt seine Nummer, sonst stünden in der Übersicht zwei gleiche.
+    """
+    namen = list(belegt)
+    wort = uebersetze(VERGEBENE[basis])
+    nummern = {int(t[1]) for n in namen if (t := _muster(basis).fullmatch(n)) is not None}
+    vorhanden = {n.casefold() for n in namen}
+    n = 1
+    while n in nummern or f"{wort} {n}".casefold() in vorhanden:
+        n += 1
+    return f"{wort} {n}"
 
 
 def beschriftung(zeile: Zeile, einheiten: eh.Einheitenwahl) -> str:
@@ -51,8 +81,8 @@ def beschriftung(zeile: Zeile, einheiten: eh.Einheitenwahl) -> str:
 
 
 def zonenname(zone: Zeile, besitzer: str, einheiten: eh.Einheitenwahl) -> str:
-    """Ein Schutzbereich unter seinem Lager oder seiner Kraft (`<besitzer>_zone<n>`)."""
-    nummer = zone.name.removeprefix(f"{besitzer}_zone")
+    """Ein Schutzbereich unter seinem Lager oder seiner Kraft (`zonen_zu`)."""
+    nummer = zonennummer(besitzer, zone.name)
     return _mit_wert(f"{uebersetze('Schutzbereich')} {nummer}".rstrip(), _wert(zone, einheiten))
 
 

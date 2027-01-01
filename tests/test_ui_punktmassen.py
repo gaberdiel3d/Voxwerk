@@ -58,7 +58,7 @@ class TestPunktmasse:
         assert _gedrueckt(fenster) == {"markieren.punktmasse"}
         fenster._markiermodus_punktmasse()
         ((titel, name, abstand, _),) = _setze_masse(fenster, monkeypatch, abstand=20.0)
-        assert (titel, name, abstand) == ("Punktmasse", "punktmasse1", True)
+        assert (titel, name, abstand) == ("Punktmasse", "Punktmasse 1", True)
         (masse,) = fenster.aktuelle_konfiguration().kraefte
         assert masse.masse_g == pytest.approx(60.0) and masse.lastfall == ALLE_LASTFAELLE
         bezug = fenster._massenbezug(masse.auswahlen)
@@ -105,7 +105,7 @@ class TestBeschleunigung:
         assert _beschleunige(fenster, monkeypatch) == [(1, 1)]
         k = fenster.aktuelle_konfiguration()
         (b,) = k.beschleunigungen
-        assert (b.name, b.wert_g, b.lastfall, b.gegenanteil) == ("beschleunigung1", 10.0, 1, None)
+        assert (b.name, b.wert_g, b.lastfall, b.gegenanteil) == ("Beschleunigung 1", 10.0, 1, None)
         np.testing.assert_allclose(b.richtung, [0.0, 0.0, -1.0])
         assert k.lastfaelle == (1,)
 
@@ -118,7 +118,7 @@ class TestBeschleunigung:
         _setze_masse(fenster, monkeypatch)
         _beschleunige(fenster, monkeypatch)
         _beschleunige(
-            fenster, monkeypatch, 12.0, "beschleunigung1", lambda d: d._name.setText("abfangen")
+            fenster, monkeypatch, 12.0, "Beschleunigung 1", lambda d: d._name.setText("abfangen")
         )
         (b,) = fenster.aktuelle_konfiguration().beschleunigungen
         assert (b.name, b.wert_g) == ("abfangen", 12.0)
@@ -166,7 +166,7 @@ class TestUebersicht:
         namen = [e.text(0) for e in eintraege]
         assert "Punktmasse 1 · 60 g" in namen and "Beschleunigung 1 · 10 g" in namen
         (b,) = [e for e in eintraege if e.data(0, ROLLE_ALLGEMEIN)]
-        assert b.data(0, ROLLE_ALLGEMEIN) == BESCHLEUNIGUNG + "beschleunigung1"
+        assert b.data(0, ROLLE_ALLGEMEIN) == BESCHLEUNIGUNG + "Beschleunigung 1"
         assert "10 g" in b.toolTip(0)
         a.baum.setCurrentItem(b)
         a._auswahl_loeschen()
@@ -185,7 +185,7 @@ class TestUebersicht:
         for e in eintraege:
             a.baum.itemClicked.emit(e, 0)
             QtTest.QTest.qWait(20)
-        assert sorted(offen) == [("beschleunigung1",), ("kraft", "punktmasse1")]
+        assert sorted(offen) == [("Beschleunigung 1",), ("kraft", "Punktmasse 1")]
 
     def test_die_liste_laesst_massen_in_ruhe(self, fenster, monkeypatch):  # noqa: F811
         from voxwerk.ui.qt.lastendialog import LastenDialog
@@ -253,7 +253,7 @@ def test_kurzbericht_nennt_masse_und_beschleunigung(fenster, monkeypatch):  # no
         fenster.aktuelle_konfiguration(), None, _angabe(name="abfangen", gegenanteil=0.5)
     )
     assert lastzeilen(k) == (
-        "punktmasse1: Punktmasse 60 g",
+        "Punktmasse 1: Punktmasse 60 g",
         "abfangen (Lastfall 1): Beschleunigung 10 g, in Gegenrichtung 50 %",
     )
 

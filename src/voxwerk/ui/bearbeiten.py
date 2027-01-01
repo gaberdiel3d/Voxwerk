@@ -16,10 +16,10 @@ Das Fenster (`ui/qt/fenster.py`) fragt, ändert über `ui/lasten.py` und baut Zo
 ## Zonen gehören zu Lager und Kraft
 
 Beim Anlegen entsteht zu einem Lager oder einer Kraft mit Offset ein geschützter Bereich namens
-`<Name>_zone` (bei mehreren Stellen `<Name>_zone1`, `_zone2`, ...). Diese Bereiche sind eigene
-Einträge, gehören aber zum Lager: Ein Klick darauf meint das Lager, nicht „einen geschützten
-Bereich“. Die Zuordnung steht im Namen; wer den Namen von Hand ändert, löst sie -- dann ist die
-Zone ein eigener geschützter Bereich.
+`<Name> - Schutzbereich 1` (`neuer_zonenname`; bis 0.12.0 `<Name>_zone1`). Diese Bereiche
+sind eigene Einträge, gehören aber zum Lager: Ein Klick darauf meint das Lager, nicht „einen
+geschützten Bereich“. Die Zuordnung steht im Namen; wer den Namen von Hand ändert, löst sie --
+dann ist die Zone ein eigener geschützter Bereich.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ import numpy as np
 from voxwerk.config.lesen import AuswahlAngabe, auswahlen_von
 from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
 from voxwerk.ui.klick import BEGRENZUNG_DICKE_MM, BEGRENZUNG_RAND_MM, SEITEN
+from voxwerk.ui.sprache import fassungen, uebersetze
 
 SCHRITT_ZONE = 0.5
 """Wie weit (in Voxelkanten) neben den Klickpunkt gesucht wird, ob er in einer Zone liegt.
@@ -56,16 +57,36 @@ class Treffer:
     """Namen der geschützten Bereiche, die zu diesem Lager oder dieser Kraft gehören."""
 
 
+ZONENWORT = "Schutzbereich"
+
+
 def zonen_zu(name: str, zonennamen) -> tuple[str, ...]:
-    """Die Zonen, die beim Anlegen von `name` entstanden: `name_zone`, `name_zone1`, ..."""
-    muster = re.compile(rf"^{re.escape(name)}_zone\d*$")
-    return tuple(z for z in zonennamen if muster.match(z))
+    """Die Zonen, die beim Anlegen von `name` entstanden; auch alte Namen wie `name_zone1`."""
+    muster = _zonenmuster(name)
+    return tuple(z for z in zonennamen if muster.fullmatch(z))
+
+
+def _zonenmuster(name: str) -> re.Pattern[str]:
+    worte = "|".join(re.escape(w) for w in sorted(fassungen(ZONENWORT)))
+    return re.compile(rf"{re.escape(name)}(?:_zone| - (?:{worte}) ?)(\d*)")
+
+
+def neuer_zonenname(name: str, stelle: int, anzahl: int) -> str:
+    """„Kraft 1 - Schutzbereich 2“: der Schutzbereich an der `stelle` (ab 0) von `name`."""
+    nummer = "" if anzahl == 1 else f" {stelle + 1}"
+    return f"{name} - {uebersetze(ZONENWORT)}{nummer}"
+
+
+def zonennummer(name: str, zonenname: str) -> str:
+    """Die Nummer einer Zone von `name` als Text; leer, wenn sie die einzige ist."""
+    treffer = _zonenmuster(name).fullmatch(zonenname)
+    return treffer[1] if treffer else ""
 
 
 def zonenplatz(name: str, zonenname: str) -> int:
-    """An welcher Stelle (ab 0) von `name` eine zugehörige Zone liegt: `_zone` und `_zone1` an der
-    ersten, `_zone2` an der zweiten."""
-    return max(int(zonenname.removeprefix(f"{name}_zone") or 1) - 1, 0)
+    """An welcher Stelle (ab 0) von `name` eine zugehörige Zone liegt: ohne Nummer und mit 1 an der
+    ersten, mit 2 an der zweiten."""
+    return max(int(zonennummer(name, zonenname) or 1) - 1, 0)
 
 
 def flaechen_der_zone(zone: AuswahlAngabe) -> tuple[AuswahlAngabe, ...]:

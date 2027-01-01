@@ -251,8 +251,8 @@ def test_vorgeschlagene_namen_sind_frei(fenster):
     fenster.konfiguration = replace(k, lager=(erstes, *k.lager[1:]))
     vorschlag = fenster._freier_name("lager")
     vorhanden = {e.name for e in fenster.aktuelle_konfiguration().lager}
-    assert vorschlag.startswith("lager") and vorschlag not in vorhanden
-    assert fenster._freier_name("symmetrie") == "symmetrie1"
+    assert vorschlag.startswith("Lager ") and vorschlag not in vorhanden
+    assert fenster._freier_name("symmetrie") == "Symmetrie 1"
 
 
 def test_profil_speichern_prueft_den_namen(fenster, monkeypatch):

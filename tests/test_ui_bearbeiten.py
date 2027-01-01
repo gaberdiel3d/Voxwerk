@@ -304,11 +304,11 @@ class TestAendern:
     def test_umbenennen_nimmt_die_zone_mit(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
-        assert [z.name for z in f.konfiguration.geschuetzt] == ["last_zone"]
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["last - Schutzbereich"]
         _Bearbeiten.antwort = {"name": "druckplatte"}
         _klicke(f, monkeypatch, OBEN)
         assert [k.name for k in f.konfiguration.kraefte] == ["druckplatte"]
-        assert [z.name for z in f.konfiguration.geschuetzt] == ["druckplatte_zone"]
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["druckplatte - Schutzbereich"]
 
     def test_ein_neuer_offset_baut_die_zone_neu(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
@@ -351,7 +351,7 @@ class TestAendern:
         _Bearbeiten.antwort = {"offset": 1.5}
         _klicke(f, monkeypatch, OBEN)
         (zone,) = f.konfiguration.geschuetzt
-        assert zone.name == "last_zone"
+        assert zone.name == "last - Schutzbereich"
         assert zone.auswahl.werte["kanten_mm"][2] == pytest.approx(3.0)
 
     def test_abbrechen_aendert_nichts(self, mit_bauteil, monkeypatch):
@@ -402,7 +402,10 @@ class TestMehrereStellen:
     def test_der_offset_gilt_fuer_alle_zonen(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         self._zwei(f, monkeypatch)
-        assert [z.name for z in f.konfiguration.geschuetzt] == ["paar_zone1", "paar_zone2"]
+        assert [z.name for z in f.konfiguration.geschuetzt] == [
+            "paar - Schutzbereich 1",
+            "paar - Schutzbereich 2",
+        ]
         vorher = [z.auswahl.werte["mittelpunkt_mm"] for z in f.konfiguration.geschuetzt]
         _Bearbeiten.antwort = {"offset": 3.0}
         _klicke(f, monkeypatch, OBEN)
@@ -416,7 +419,7 @@ class TestMehrereStellen:
         f = mit_bauteil
         self._zwei(f, monkeypatch)
         _Bearbeiten.antwort = {"offset": 4.0}
-        f._bearbeite_aus_liste("geschuetzt", "paar_zone2")  # einzeln geht es
+        f._bearbeite_aus_liste("geschuetzt", "paar - Schutzbereich 2")  # einzeln geht es
         dicken = [z.auswahl.werte["kanten_mm"][2] for z in f.konfiguration.geschuetzt]
         assert dicken == pytest.approx([3.0, 8.0])
         _Bearbeiten.antwort = {}
@@ -431,14 +434,20 @@ class TestMehrereStellen:
         assert f.konfiguration.geschuetzt == ()
         _Bearbeiten.antwort = {"offset": 2.0}
         f._bearbeite_aus_liste("kraft", "paar")
-        assert [z.name for z in f.konfiguration.geschuetzt] == ["paar_zone1", "paar_zone2"]
+        assert [z.name for z in f.konfiguration.geschuetzt] == [
+            "paar - Schutzbereich 1",
+            "paar - Schutzbereich 2",
+        ]
 
     def test_umbenennen_nimmt_alle_zonen_mit(self, mit_bauteil, monkeypatch):
         f = mit_bauteil
         self._zwei(f, monkeypatch)
         _Bearbeiten.antwort = {"name": "beide"}
         _klicke(f, monkeypatch, RECHTS)
-        assert [z.name for z in f.konfiguration.geschuetzt] == ["beide_zone1", "beide_zone2"]
+        assert [z.name for z in f.konfiguration.geschuetzt] == [
+            "beide - Schutzbereich 1",
+            "beide - Schutzbereich 2",
+        ]
         (kraft,) = f.konfiguration.kraefte
         assert kraft.name == "beide" and len(kraft.auswahlen) == 2
 
@@ -463,7 +472,7 @@ class TestAusDerListe:
         _Bearbeiten.antwort = {}
         _klicke(f, monkeypatch, OBEN)
         f._bearbeite_aus_liste("kraft", "last")
-        f._bearbeite_aus_liste("geschuetzt", "last_zone")
+        f._bearbeite_aus_liste("geschuetzt", "last - Schutzbereich")
         _, klick, liste, zone = _Bearbeiten.gesehen
         assert liste["vorbelegung"] == klick["vorbelegung"]
         assert klick["vorbelegung"].seite == seite and liste["fund"] is not None

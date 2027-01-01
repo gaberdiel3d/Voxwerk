@@ -240,7 +240,7 @@ class BeschleunigungDialog(QtWidgets.QDialog):
         angabe: BeschleunigungAngabe | None,
         lastfaelle: int,
         eltern=None,
-        vorschlag: str = "beschleunigung1",
+        vorschlag: str = "Beschleunigung 1",
     ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(
@@ -405,7 +405,7 @@ class FrequenzbereichDialog(QtWidgets.QDialog):
     """Ein Bereich, in dem das Bauteil nicht mitschwingen soll: Name, von, bis."""
 
     def __init__(
-        self, angabe: Frequenzbereich | None, eltern=None, vorschlag: str = "frequenzbereich1"
+        self, angabe: Frequenzbereich | None, eltern=None, vorschlag: str = "Frequenzbereich 1"
     ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(

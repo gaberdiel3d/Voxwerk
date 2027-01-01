@@ -99,7 +99,7 @@ def zonenfarbe(konfiguration, zonenname: str) -> str:
     """Die Farbe einer geschützten Zone: die ihres Lagers oder ihrer Kraft, sonst Grün.
 
     Der Offset eines Lagers soll blau sein, der einer Kraft rot (Nutzer, 24.11.2026). Die
-    Zuordnung steht im Namen (`<Name>_zone`, `<Name>_zone1`, ...), siehe `ui/bearbeiten.py`;
+    Zuordnung steht im Namen (`neuer_zonenname`), siehe `ui/bearbeiten.py`;
     ein anders benannter Bereich ist ein eigener geschützter Bereich.
     """
     from voxwerk.ui.bearbeiten import zonen_zu

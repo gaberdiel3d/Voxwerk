@@ -58,7 +58,7 @@ class TestDirekt:
 
     def test_druck_legt_einen_druck_an(self, fenster, monkeypatch):  # noqa: F811
         def tun(dialog, _bild):
-            assert dialog.windowTitle() == "Druck" and dialog.name() == "druck1"
+            assert dialog.windowTitle() == "Druck" and dialog.name() == "Druck 1"
             dialog._druck.setze_intern(2.0)
 
         fenster._markiermodus_druck()

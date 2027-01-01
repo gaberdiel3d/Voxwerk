@@ -114,6 +114,7 @@ from voxwerk.ui.bearbeiten import (
     Treffer,
     finde_unter_klick,
     flaechen_der_zone,
+    neuer_zonenname,
     zonen_zu,
     zonenmass,
     zonenplatz,
@@ -206,6 +207,7 @@ from voxwerk.ui.sprache import (
     uebersetze,
     vorlage,
 )
+from voxwerk.ui.uebersichtsnamen import neuer_name
 from voxwerk.validation import netzspeicher
 
 FELDGLAETTUNG_JE_VOXEL = 10
@@ -5088,7 +5090,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.ansicht.render()
 
     def _freier_name(self, basis: str) -> str:
-        """`<basis><n>` mit dem kleinsten n, das noch keinen Eintrag benennt.
+        """„Kraft 1“, mit der kleinsten Nummer, die noch keinen Eintrag benennt (`neuer_name`).
 
         Gezählt wurden nur die neuen Markierungen; vorhandene in der Konfiguration bekamen so
         denselben Vorschlag, und erst später kam „Doppelte Namen“ (Audit B19, 04.12.2026).
@@ -5107,10 +5109,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 k.frequenzbereiche,
             ):
                 belegt.update(e.name for e in eintraege)
-        n = 1
-        while f"{basis}{n}" in belegt:
-            n += 1
-        return f"{basis}{n}"
+        return neuer_name(basis, belegt)
 
     def _markiere_mit_zone(self, art: str, ort, normale) -> None:
         """Ein Klick ohne Strg: Lager, Kraft oder geschützter Bereich -- samt Offset.
@@ -5330,15 +5329,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # ohne Last.
             if not zonen:
                 raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
-            basis, trenner = name, "_"
+            namen = {i: name if len(zonen) == 1 else f"{name}.{i + 1}" for i, _ in zonen}
         else:
             eintrag = self._lasteintrag(art, name, [s.auswahl for s in stellen], dialog)
             eintraege.append(eintrag)
             if eintrag[0] == "kraft":
                 gezeigt.kraft = name
-            basis, trenner = f"{name}_zone", ""
+            namen = {i: neuer_zonenname(name, i, len(zonen)) for i, _ in zonen}
         for i, zone in zonen:
-            zname = basis if len(zonen) == 1 else f"{basis}{trenner}{i + 1}"
+            zname = namen[i]
             eintraege.append(("geschuetzt", zname, zone, None))
             gezeigt.zonen.append((i, zname))
         return eintraege, gezeigt
@@ -5867,7 +5866,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             elif not eigene and neuer_offset > 0.0:
                 neue = plan.zonen(neuer_offset, neue_seite, weiter)
                 for i, auswahl in neue:
-                    zname = f"{name}_zone" if len(neue) == 1 else f"{name}_zone{i + 1}"
+                    zname = neuer_zonenname(name, i, len(neue))
                     zusatz.append(
                         lasten_modul.Zeile(
                             art="geschuetzt",

@@ -138,7 +138,7 @@ def test_was_nicht_dazugehoert_bleibt_einzeln(fenster, monkeypatch):
     _lege_an(fenster, monkeypatch, "geschuetzt", [*_orte(), oben, unten])
     zonen = fenster.aktuelle_konfiguration().geschuetzt
     assert [z.auswahl.art for z in zonen] == ["vertiefung", "quader", "quader"]
-    assert [z.name for z in zonen] == ["mutter_1", "mutter_14", "mutter_15"]
+    assert [z.name for z in zonen] == ["mutter.1", "mutter.14", "mutter.15"]
 
 
 def test_vier_aussenseiten_bleiben_vier_bereiche(fenster, monkeypatch):
@@ -155,7 +155,7 @@ def test_eine_bohrung_verlaengern_und_wieder_aendern(fenster, monkeypatch):
     assert gesehen["felder"] == 2
     fenster._vorgemerktes_uebernehmen()
     k = fenster.konfiguration
-    assert [z.name for z in k.geschuetzt] == ["lager1_zone"]
+    assert [z.name for z in k.geschuetzt] == ["lager1 - Schutzbereich"]
     zone = k.geschuetzt[0].auswahl
     assert zone.art == "vertiefung"
     probe = np.array([[20.0, 24.2, -2.9], [20.0, 24.2, -3.1], [20.0, 24.2, 15.9]])
@@ -166,7 +166,7 @@ def test_eine_bohrung_verlaengern_und_wieder_aendern(fenster, monkeypatch):
     from voxwerk.ui.bearbeiten import Treffer
 
     dialoge = _lege_an(fenster, monkeypatch, None, [], offset=1.5, weiter=(1.0, 0.5), name="lager1")
-    fenster._bearbeite(Treffer("lager", "lager1", ("lager1_zone",)))
+    fenster._bearbeite(Treffer("lager", "lager1", ("lager1 - Schutzbereich",)))
     werte = fenster.konfiguration.geschuetzt[0].auswahl.werte
     assert dialoge["felder"] == 2
     assert (werte["offset_mm"], werte["verlaengern_vor_mm"], werte["verlaengern_zurueck_mm"]) == (

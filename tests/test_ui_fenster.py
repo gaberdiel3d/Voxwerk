@@ -1093,7 +1093,7 @@ class TestDerOffsetBeimMarkieren:
         mit_bohrung._markiere_mit_zone(
             "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
         )
-        assert mit_bohrung._neue[1][1] == "schraube_zone"
+        assert mit_bohrung._neue[1][1] == "schraube - Schutzbereich"
 
     def test_ohne_offset_entsteht_keine_zone(self, mit_bohrung, monkeypatch):
         """Null heisst null -- und nicht "nimm einen Vorgabewert"."""
@@ -1163,7 +1163,7 @@ class TestDerOffsetBeimMarkieren:
 
         k = mit_bohrung.aktuelle_konfiguration()
         assert [lager.name for lager in k.lager][-1] == "schraube"
-        assert [zone.name for zone in k.geschuetzt][-1] == "schraube_zone"
+        assert [zone.name for zone in k.geschuetzt][-1] == "schraube - Schutzbereich"
 
 
 class TestDieListeDerLagerUndKraefte:

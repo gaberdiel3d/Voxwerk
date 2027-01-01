@@ -16,6 +16,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from voxwerk.config.lesen import lastfehler
+from voxwerk.ui.sprache import fassungen, uebersetze
 
 STAMM = "Bauteillage"
 """Der Anfang des vorgegebenen Namens einer neuen Bettfläche."""
@@ -33,15 +34,15 @@ LAGEN_FARBEN: tuple[str, ...] = (
 
 
 def naechster_name(vorhandene: Iterable[str]) -> str:
-    """Der erste freie Name "Bauteillage N" (N ab 1), Groß- und Kleinschreibung egal.
+    """Der erste freie Name "Bauteillage N" in der jetzigen Sprache (N ab 1), Groß/klein egal.
 
     Fremde Namen aus einer Datei (zum Beispiel "flach") zählen nicht mit; eine Lücke wird gefüllt.
     """
     belegt = {str(n).strip().lower() for n in vorhandene}
     nummer = 1
-    while f"{STAMM} {nummer}".lower() in belegt:
+    while any(f"{wort} {nummer}".lower() in belegt for wort in fassungen(STAMM)):
         nummer += 1
-    return f"{STAMM} {nummer}"
+    return f"{uebersetze(STAMM)} {nummer}"
 
 
 def farbe_der_lage(stelle: int) -> str:

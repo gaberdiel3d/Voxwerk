@@ -357,7 +357,10 @@ class TestBearbeiten:
         _ablauf(f, lambda: f._bearbeite_aus_liste("kraft", "last"), dazu, pruefe)
         k = f.konfiguration
         assert len(k.kraefte[0].auswahlen) == 2
-        assert [z.name for z in k.geschuetzt] == ["last_zone1", "last_zone2"]
+        assert [z.name for z in k.geschuetzt] == [
+            "last - Schutzbereich 1",
+            "last - Schutzbereich 2",
+        ]
         assert np.allclose(k.kraefte[0].kraft_N, [0.0, 0.0, -100.0])
 
     def test_abbrechen_laesst_alles_wie_es_war(self, mit_kraft, klick):

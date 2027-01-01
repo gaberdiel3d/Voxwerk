@@ -130,7 +130,7 @@ class TestAuswahlfelder:
         assert _eintraege(f) == () and not w._ok.isEnabled()
         _klicke(f, monkeypatch, RECHTS)
         assert _felder(f) == [("✓ Fläche", False), ("✓ Fläche", False)]
-        assert "symmetrie_symmetrie1" in f.ansicht.actors  # schon vor OK im Bild
+        assert "symmetrie_Symmetrie 1" in f.ansicht.actors  # schon vor OK im Bild
         assert not [n for n in f.ansicht.actors if n.startswith("gewaehlt_")]
         _klicke(f, monkeypatch, SEITE)  # kein Feld wartet: nichts ändert sich
         assert w.ergebnis is not None
