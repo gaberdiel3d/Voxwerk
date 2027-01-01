@@ -7950,6 +7950,10 @@ def starte(pfad: Path | None = None) -> int:
     _installiere_fehlerhaken()
     if pfad is not None and Path(pfad).suffix.lower() == pdatei.ENDUNG and Instanzwache.melde(pfad):
         return 0  # Das Projekt ist schon offen; sein Fenster ist nach vorn geholt, kein zweites.
-    fenster = Hauptfenster(pfad)
+    fenster = Hauptfenster()
     fenster.show()
+    if pfad is not None:
+        # Erst das Fenster, dann die Datei: Beim Öffnen kann eine Frage kommen (Herstellung bei
+        # STEP). Ohne Hauptfenster lag sie unbemerkt hinter anderen Programmen (01.01.2027).
+        QtCore.QTimer.singleShot(0, fenster, lambda: fenster.oeffne(Path(pfad)))
     return app.exec()
