@@ -587,12 +587,11 @@ KATALOG: dict[str, str] = {
     "Drehzahl": "Rotational speed",
     (
         "Der Körper dreht sich um die Achse. Die Fliehkraft hängt von Drehzahl, "
-        "Abstand zur Drehachse und Materialverteilung im Entwurf ab. Punkt und "
-        "Richtung der Achse stehen in CAD-Koordinaten."
+        "Abstand zur Drehachse und Materialverteilung im Entwurf ab."
     ): (
         "The body rotates about the axis. The centrifugal load depends on rotational "
         "speed, distance from the rotation axis and the material distribution of the "
-        "design. Point and direction of the axis are in CAD coordinates."
+        "design."
     ),
     "WERKZEUGE": "TOOLS",
     "Anleitung": "Guide",
@@ -2709,8 +2708,8 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Gemessen wird am Bauteil (Entwurfsraum oder Original), nicht am Ergebnis.": (
         "Measurement is taken on the part (design space or original), not on the result."
     ),
-    "Im Ordner 'ergebnis' liegt schon ein Lauf. Soll er überschrieben werden?": (
-        "There is already a run in the folder 'ergebnis'. Overwrite it?"
+    "Im Ordner '{ordner}' liegt schon ein Lauf. Soll er überschrieben werden?": (
+        "There is already a run in the folder '{ordner}'. Overwrite it?"
     ),
     "Lage": "Orientation",
     "Längeneinheit": "Length unit",
@@ -2869,10 +2868,10 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ): "The part's own weight as a load. It acts on the whole part; nothing is clicked.",
     (
         "Das Bauteil dreht sich um eine Achse. Die Fliehkraft wirkt auf das ganze "
-        "Bauteil, angeklickt wird nichts."
+        "Bauteil; angeklickt wird nur die Drehachse."
     ): (
-        "The part rotates about an axis. The centrifugal force acts on the whole part; nothing "
-        "is clicked."
+        "The part rotates about an axis. The centrifugal force acts on the whole part; you only "
+        "click the axis."
     ),
     "Eine Bohrung oder Welle anklicken, die sich um ihre eigene Achse verdrehen soll.": (
         "Click a hole or shaft that is to be twisted about its own axis."
@@ -2900,6 +2899,15 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "eigene Werte": "custom values",
     "Bohrung oder Welle": "Hole or shaft",
     "Drehachse": "Axis of rotation",
+    "Achse in Zahlen (CAD)": "Axis as numbers (CAD)",
+    "Etwas Rundes im Bild anklicken, das um die Drehachse liegt: Bohrung, runde Außenfläche, Kegel "
+    "oder runde Kante.": (
+        "Click something round in the view that lies around the axis: a hole, round outer face, "
+        "cone or round edge."
+    ),
+    "Das Feld anklicken, um die Drehachse neu auszuwählen.": (
+        "Click the field to select the axis again."
+    ),
     "Übernimmt die Achse einer Bohrung oder Welle, die schon markiert ist.": (
         "Takes the axis of a hole or shaft that is already marked."
     ),

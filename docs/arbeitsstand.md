@@ -15545,3 +15545,38 @@ Wunsch des Nutzers: Runde Teile haben nicht immer eine Bohrung. Neu ist `ui/bezu
 - **Richtigkeit.** `test_ui_bezug`, `test_ui_drehsymmetrie`, Bilder geprüft, alle Fenstertests grün (1551). Handtest des
   Nutzers bestanden. Danach: Fliehkraft, Bettfläche,
   Messen mit demselben Auswahlfeld.
+
+## Fliehkraft: Drehachse im Bild anklicken (01.01.2027)
+
+Zugesagt vom Nutzer, damit das Auswählen überall gleich geht. Beschreibung im Konzept bei „Flächen auswählen“.
+
+- **Analyse.** Gemessen am Knauf ohne Bohrung (runde Außenfläche und runde Kante). Geändert hat sich: Eine neue Fliehkraft hatte still
+  eine Achse durch den Nullpunkt; jetzt gibt es ohne gewählte Achse kein OK. Ist schon eine Bohrung markiert, ist sie wie bisher
+  vorgewählt. Kein Eingriff in Rechnung oder Dateiformat. Keine neue Annahme.
+- **Aufräumen.** „Zeigen und warten neben dem Bild“ steht für Markierfenster und Fliehkraft an einer Stelle (`bausteine.zeige_neben_bild`),
+  ebenso die Frage, welches Fenster das Hauptfenster sperrt (`_dialog_am_bild`).
+- **Optimierung.** Keine; nichts gemessen.
+- **Richtigkeit.** `test_ui_fliehkraft_klick`, Bilder geprüft; dabei gefunden: Der Hinweis war abgeschnitten (jetzt `Umbruchtext`).
+
+## Erstes Speichern verlor das Ergebnis (01.01.2027)
+
+Meldung eines Nutzers im Discord (0.12.0, Windows 11): neues Bauteil, rechnen, speichern, Ergebnis weg.
+
+- **Analyse.** Ohne Projektdatei rechnet das Fenster in `ergebnis` neben dem Bauteil. Das erste Speichern packte nur die Aufgabe und
+  öffnete dann die neue Datei. Die Daten lagen noch im Ordner, das Projekt kannte sie nicht. Jetzt merkt sich das Fenster die Läufe
+  des Entwurfs und nimmt sie beim ersten Speichern auf (`pdatei.nimm_laeufe_auf`). Ein Lauf, der schon vorher im Ordner lag, kommt
+  nicht mit: Er kann zu einem anderen Bauteil gehören. Solche Läufe haben kein `werte/`; ihre Angaben stehen in `konfiguration.yaml`.
+- **Aufräumen.** Nichts. **Optimierung.** Keine.
+- **Richtigkeit.** Fünf Tests in `test_ui_laeufe`, drei davon schlugen vorher fehl; dazu ein echter Lauf mit Speichern.
+
+## Ordnernamen in der Sprache des Programms (01.01.2027)
+
+Wunsch des Nutzers: Wer bei der Installation Englisch wählt, bekommt englische Ordner. `ordnernamen.py`: `ergebnis`/`results` neben dem
+Bauteil, `runde_N`/`round_N` darin, im Archiv `<Name>_ergebnisse/lauf_NNN` / `<Name>_results/run_NNN`.
+
+- **Analyse.** Angelegt wird in der eingestellten Sprache, gelesen werden beide (Archiv von anderen, umgestellte Sprache, Fortsetzen auf
+  der Kommandozeile; die rechnet weiter in `ergebnis`, weil sie nur beim Bericht eine Sprache kennt). Unverändert: Ordner im
+  Arbeitsordner und in der `.sopt`. Offen: Die **Dateien** darin heißen weiter deutsch (`ergebnis.stl`, `bericht.html`).
+- **Aufräumen.** Ordnernamen stehen an einer Stelle. **Optimierung.** Keine.
+- **Richtigkeit.** `test_ordnernamen`, dazu alle betroffenen Tests (105 Dateien, 2330 bestanden). Zwei Tests in `test_einzelinstanz` waren
+  seit der Startkorrektur (9fb056a) rot und unbemerkt geblieben; ihre Attrappe ist angepasst. Vom Nutzer zum Einchecken freigegeben.

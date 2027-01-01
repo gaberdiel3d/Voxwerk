@@ -24,6 +24,32 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from voxwerk.ui.sprache import uebersetze
 
 
+def zeige_neben_bild(
+    dialog: QtWidgets.QDialog, lege_hin: Callable[[], None] | None, gezeigt: Callable[[], None]
+) -> int:
+    """Zeigt den Dialog, ohne das Bild zu sperren, und wartet auf OK oder Abbrechen.
+
+    Ein modaler Dialog sperrte das ganze Hauptfenster, auch das Bild. Hier wartet eine eigene
+    Ereignisschleife, und das Hauptfenster sperrt selbst alles außer dem Bild
+    (`fenster.eventFilter`).
+
+    Args:
+        lege_hin: Rückt den Dialog an seinen Platz, noch ehe er zu sehen ist.
+        gezeigt: Läuft, sobald er zu sehen ist.
+    """
+    dialog.setWindowFlag(QtCore.Qt.WindowType.Tool, True)
+    dialog.setModal(False)
+    schleife = QtCore.QEventLoop()
+    dialog.finished.connect(schleife.quit)
+    if lege_hin is not None:
+        dialog.adjustSize()
+        lege_hin()
+    dialog.show()
+    gezeigt()
+    schleife.exec()
+    return dialog.result()
+
+
 class Umbruchtext(QtWidgets.QLabel):
     """Ein Text mit Zeilenumbruch, der im Formular seine ganze Höhe behält.
 

@@ -230,7 +230,7 @@ class TestOeffnen:
         """Die Läufe stecken in der Datei (14.11.2026); `ergebnisordner` ist ihre Arbeitskopie."""
         projekt = tmp_path / "Mein Teil.sopt"
         assert pd.ergebnisordner(projekt).parent != tmp_path
-        assert pd.alter_ergebnisordner(projekt) == tmp_path / "Mein Teil_ergebnisse"
+        assert tmp_path / "Mein Teil_ergebnisse" in pd.alte_ergebnisordner(projekt)
         assert pd.ergebnisordner(projekt) != pd.ergebnisordner(tmp_path / "Anderes.sopt")
 
 

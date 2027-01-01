@@ -420,6 +420,90 @@ class TestImFenster:
         fenster._lauf_fertig(0, str(lauf))
         assert not (lauf / "werte").exists()
 
+    def _ohne_projekt(self, fenster, projekt: Path, monkeypatch) -> Path:
+        """Eine Aufgabe, die noch keine Projektdatei hat; gibt ihren Ordner zurück."""
+        _dialoge(monkeypatch)
+        monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: None)
+        monkeypatch.setattr(fenster, "_zeige_bericht", lambda datei: None)
+        ordner = projekt.parent / "alt"
+        fenster.oeffne(ordner / "lauf.yaml")
+        assert fenster._projektdatei is None
+        return ordner
+
+    def _gerechnet(self, ordner: Path, inhalt: bytes = b"solid x\nendsolid x\n") -> Path:
+        ordner.mkdir(parents=True, exist_ok=True)
+        (ordner / "ergebnis.stl").write_bytes(inhalt)
+        (ordner / "status.json").write_text('{"urteil": "bestanden"}', encoding="utf-8")
+        return ordner
+
+    def _speichere_als(self, fenster, ziel: Path, monkeypatch) -> None:
+        monkeypatch.setattr(
+            qt.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(ziel), ""))
+        )
+        assert fenster._speichern_jetzt()
+
+    def test_das_erste_speichern_nimmt_das_ergebnis_mit(
+        self, fenster, projekt: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Meldung aus dem Discord, 01.01.2027: Nach dem Speichern war das Ergebnis weg."""
+        ordner = self._ohne_projekt(fenster, projekt, monkeypatch)
+        fenster._lauf_fertig(0, str(self._gerechnet(ordner / "ergebnis")))
+        ziel = tmp_path / "Neu.sopt"
+        self._speichere_als(fenster, ziel, monkeypatch)
+        with zipfile.ZipFile(ziel) as z:
+            assert "ergebnisse/lauf_001/ergebnis.stl" in z.namelist()
+        assert fenster._projektdatei == ziel
+        assert fenster._ergebnisnetz == pd.ergebnisordner(ziel) / "lauf_001" / "ergebnis.stl"
+        fenster._speichern_jetzt()  # noch einmal: kein zweiter Lauf
+        assert [x.nummer for x in pd.lies_laeufe(ziel)] == [1]
+
+    def test_ein_fremder_alter_lauf_im_ordner_kommt_nicht_mit(
+        self, fenster, projekt: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        ordner = self._ohne_projekt(fenster, projekt, monkeypatch)
+        self._gerechnet(ordner / "ergebnis")  # liegt da, gehört aber nicht zu diesem Fenster
+        self._speichere_als(fenster, tmp_path / "Neu.sopt", monkeypatch)
+        assert pd.lies_laeufe(tmp_path / "Neu.sopt") == []
+
+    def test_ein_anderes_bauteil_bekommt_den_lauf_nicht(
+        self, fenster, projekt: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        ordner = self._ohne_projekt(fenster, projekt, monkeypatch)
+        fenster._lauf_fertig(0, str(self._gerechnet(ordner / "ergebnis")))
+        fenster._geaendert = False
+        fenster.oeffne(ordner / "lauf.yaml")
+        self._speichere_als(fenster, tmp_path / "Neu.sopt", monkeypatch)
+        assert pd.lies_laeufe(tmp_path / "Neu.sopt") == []
+
+    def test_mehrere_laeufe_kommen_mit_und_der_gezeigte_bleibt_sichtbar(
+        self, fenster, projekt: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Runden von „So leicht wie möglich“; gezeigt wird die beste, nicht die letzte."""
+        wurzel = self._ohne_projekt(fenster, projekt, monkeypatch) / "ergebnis"
+        runden = [
+            self._gerechnet(wurzel / f"runde_{n}", f"solid r{n}\nendsolid r{n}\n".encode())
+            for n in (1, 2, 3)
+        ]
+        self._gerechnet(wurzel, b"solid einzeln\nendsolid einzeln\n")
+        fenster._uebernimm_in_projekt(runden)
+        fenster._uebernimm_in_projekt([wurzel])
+        fenster._zeige_ergebnis(runden[1])
+        ziel = tmp_path / "Neu.sopt"
+        self._speichere_als(fenster, ziel, monkeypatch)
+        laeufe = pd.lies_laeufe(ziel)
+        assert len(laeufe) == 4
+        assert b"r2" in Path(fenster._ergebnisnetz).read_bytes()
+        assert not any((x.ordner / "runde_1").exists() for x in laeufe)
+
+    def test_ein_neuer_lauf_ersetzt_den_alten_im_selben_ordner(
+        self, fenster, projekt: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        ordner = self._ohne_projekt(fenster, projekt, monkeypatch)
+        for _ in range(2):
+            fenster._lauf_fertig(0, str(self._gerechnet(ordner / "ergebnis")))
+        self._speichere_als(fenster, tmp_path / "Neu.sopt", monkeypatch)
+        assert len(pd.lies_laeufe(tmp_path / "Neu.sopt")) == 1
+
     def test_ein_lauf_oeffnen_zeigt_sein_ergebnis(
         self, fenster, projekt: Path, monkeypatch
     ) -> None:

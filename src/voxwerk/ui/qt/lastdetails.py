@@ -13,8 +13,10 @@ Lastfalls.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from voxwerk.config.lesen import (
     ALLE_LASTFAELLE,
@@ -26,12 +28,24 @@ from voxwerk.core.frequenz import FREQUENZ_MAX_HZ, Frequenzbereich
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
 from voxwerk.ui.lasten import Zeile
+from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext, zeige_neben_bild
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.sprache import uebersetze
 
 ACHSEN = ("x", "y", "z")
 NORMFALL_M_S2 = 9.80665
 """Normfallbeschleunigung (DIN 1305); wie `fem.lasten.ERDBESCHLEUNIGUNG_M_S2`."""
+
+
+ACHSE_ANKLICKEN = (
+    "Etwas Rundes im Bild anklicken, das um die Drehachse liegt: Bohrung, runde Außenfläche, Kegel "
+    "oder runde Kante."
+)
+ACHSE_NEU = "Das Feld anklicken, um die Drehachse neu auszuwählen."
+NICHTS_RUNDES = (
+    "Hier ist nichts Rundes. Die Drehachse geben eine Bohrung, eine runde Außenfläche, ein Kegel "
+    "oder eine runde Kante."
+)
 
 
 class KraftDetailDialog(QtWidgets.QDialog):
@@ -482,7 +496,17 @@ def _nebeneinander(*felder: QtWidgets.QWidget) -> QtWidgets.QWidget:
 
 
 class FliehkraftDialog(QtWidgets.QDialog):
-    """Die Fliehkraft als Last: Lastfall, Drehachse (Punkt, Richtung) und Drehzahl."""
+    """Die Fliehkraft als Last: Lastfall, Drehachse (Punkt, Richtung) und Drehzahl.
+
+    Neben dem Bild (`bei_aenderung` angegeben) steht für die Drehachse ein Auswahlfeld wie bei der
+    Drehsymmetrie: Es wartet auf einen Klick, den das Hauptfenster mit `nimm` weitergibt (Nutzer,
+    01.01.2027). In der Lastentabelle gibt es kein Bild; dort wählt man eine markierte Bohrung oder
+    tippt die Zahlen ein.
+
+    Args:
+        bei_aenderung: Wird nach jeder Änderung der Achse gerufen; das Bild zeigt dann `achse`.
+        lege_hin: Rückt den Dialog neben das Bild.
+    """
 
     def __init__(
         self,
@@ -492,15 +516,17 @@ class FliehkraftDialog(QtWidgets.QDialog):
         einheiten: eh.Einheitenwahl = eh.METRISCH,
         einschalten: bool = False,
         achsen: list[tuple[str, np.ndarray, np.ndarray]] | None = None,
+        bei_aenderung: Callable[[], None] | None = None,
+        lege_hin: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(eltern)
+        self._bei_aenderung, self._lege_hin = bei_aenderung, lege_hin
         self.setWindowTitle(uebersetze("Fliehkraft"))
         anordnung = QtWidgets.QVBoxLayout(self)
         hinweis = QtWidgets.QLabel(
             uebersetze(
                 "Der Körper dreht sich um die Achse. Die Fliehkraft hängt von Drehzahl, Abstand "
-                "zur Drehachse und Materialverteilung im Entwurf ab. Punkt und Richtung der Achse "
-                "stehen in CAD-Koordinaten."
+                "zur Drehachse und Materialverteilung im Entwurf ab."
             )
         )
         hinweis.setWordWrap(True)
@@ -529,19 +555,37 @@ class FliehkraftDialog(QtWidgets.QDialog):
             uebersetze("Übernimmt die Achse einer Bohrung oder Welle, die schon markiert ist.")
         )
         self._achswahl.setEnabled(bool(self._achsen))
-        form.addRow(uebersetze("Drehachse"), self._achswahl)
+        # Was im Auswahlfeld steht; `None`: Es ist noch keine Achse gewählt.
+        self._gewaehlt: str | None = None if fliehkraft is None else "festgelegt"
+        self.achsknopf: QtWidgets.QToolButton | None = None
+        self._achshinweis = Umbruchtext()
+        if bei_aenderung is None:
+            form.addRow(uebersetze("Drehachse"), self._achswahl)
+        else:
+            self.achsknopf = QtWidgets.QToolButton()
+            self.achsknopf.setObjectName("menuepunkte")
+            self.achsknopf.setCheckable(True)
+            self.achsknopf.setMinimumWidth(170)
+            self.achsknopf.setChecked(fliehkraft is None)
+            self.achsknopf.setToolTip(uebersetze(ACHSE_ANKLICKEN))
+            self.achsknopf.clicked.connect(self._zeige_achse)
+            form.addRow(uebersetze("Drehachse"), self.achsknopf)
+            form.addRow("", self._achshinweis)
 
         punkt = (
             (0.0, 0.0, 0.0)
             if fliehkraft is None
             else tuple(float(x) for x in fliehkraft.achse_punkt_mm)
         )
+        # Neben dem Bild braucht man die Zahlen selten: Dort wird angeklickt.
+        self._handfelder = Klappbereich("Achse in Zahlen (CAD)", offen=bei_aenderung is None)
+        zahlenform = self._handfelder.innen
         self._punkt: list[EinheitenFeld] = []
         for achse, wert in zip(ACHSEN, punkt, strict=True):
             feld = EinheitenFeld("laenge", einheiten.einheit("laenge"), 0.01, -1e6, 1e6)
             feld.setze_intern(wert)
             self._punkt.append(feld)
-            form.addRow(f"{uebersetze('Punkt der Achse')} {achse}", feld)
+            zahlenform.addRow(f"{uebersetze('Punkt der Achse')} {achse}", feld)
 
         richtung = (
             (0.0, 0.0, 1.0)
@@ -556,7 +600,7 @@ class FliehkraftDialog(QtWidgets.QDialog):
             kasten.setKeyboardTracking(False)
             kasten.setValue(wert)
             self._richtung.append(kasten)
-            form.addRow(f"{uebersetze('Richtung der Achse')} {achse}", kasten)
+            zahlenform.addRow(f"{uebersetze('Richtung der Achse')} {achse}", kasten)
 
         self._drehzahl = QtWidgets.QDoubleSpinBox()
         self._drehzahl.setRange(0.001, 1e9)
@@ -566,10 +610,15 @@ class FliehkraftDialog(QtWidgets.QDialog):
         self._drehzahl.setValue(1000.0 if fliehkraft is None else float(fliehkraft.drehzahl_U_min))
         form.addRow(uebersetze("Drehzahl"), self._drehzahl)
         anordnung.addLayout(form)
+        anordnung.addWidget(self._handfelder)
         _felder_folgen(self._an, [self._lastfall, *self._punkt, *self._richtung, self._drehzahl])
         self._achswahl.currentIndexChanged.connect(self._achse_gewaehlt)
+        self._ok: QtWidgets.QPushButton | None = None
         if fliehkraft is None and self._achsen:
             self._achswahl.setCurrentIndex(1)
+        for feld in (*self._punkt, *self._richtung):
+            feld.valueChanged.connect(self._von_hand)
+        self._handfelder.umgeklappt.connect(lambda _offen: self.adjustSize())
 
         knoepfe = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
@@ -581,15 +630,83 @@ class FliehkraftDialog(QtWidgets.QDialog):
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
+        self._ok = knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Ok)
+        self._an.toggled.connect(self._zeige_achse)
+        self._zeige_achse()
+
+    def exec(self) -> int:
+        """Neben dem Bild (`zeige_neben_bild`), in der Lastentabelle modal."""
+        if self._bei_aenderung is None:
+            return super().exec()
+        return zeige_neben_bild(self, self._lege_hin, self._bei_aenderung)
 
     def _achse_gewaehlt(self, nummer: int) -> None:
         if nummer < 1:
             return
-        _name, punkt, richtung = self._achsen[nummer - 1]
+        name, punkt, richtung = self._achsen[nummer - 1]
+        self._setze_achse(punkt, richtung, name)
+
+    def _setze_achse(self, punkt: np.ndarray, richtung: np.ndarray, name: str) -> None:
         for feld, wert in zip(self._punkt, punkt, strict=True):
-            feld.setze_intern(float(wert))
+            with QtCore.QSignalBlocker(feld):
+                feld.setze_intern(float(wert))
         for kasten, wert in zip(self._richtung, richtung, strict=True):
-            kasten.setValue(float(wert))
+            with QtCore.QSignalBlocker(kasten):
+                kasten.setValue(float(wert))
+        self._gewaehlt = name
+
+    def _von_hand(self, *_wert) -> None:
+        """Eingetippte Zahlen gelten genauso."""
+        self._gewaehlt = "eigene Werte"
+        self._zeige_achse()
+
+    # ----------------------------------------------------------------- #
+    # Auswählen im Bild
+    # ----------------------------------------------------------------- #
+
+    def wartet(self) -> bool:
+        """Ob ein Klick im Bild die Drehachse wählt."""
+        return self.achsknopf is not None and self._an.isChecked() and self.achsknopf.isChecked()
+
+    def nimm(self, name: str | None, punkt: np.ndarray, richtung: np.ndarray | None) -> None:
+        """Ein Klick im Bild: was dort liegt, mit Mitte und Achse (CAD); ohne Achse eine Absage."""
+        if not self.wartet() or self.achsknopf is None:
+            return
+        if name is None or richtung is None:
+            self._sage(NICHTS_RUNDES, warnung=True)
+            return
+        # Für die Fliehkraft ist es gleich, wie herum die Achse zeigt; positiv liest es sich besser.
+        vorn = np.sign(richtung[int(np.argmax(np.abs(richtung)))])
+        self._setze_achse(punkt, vorn * richtung, name)
+        self.achsknopf.setChecked(False)
+        self._zeige_achse()
+
+    def achse(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Punkt und Richtung (CAD) zum Zeigen; `None`, solange keine gilt."""
+        angabe = self.ergebnis()
+        if angabe is None or self._gewaehlt is None or not np.any(angabe.achse_richtung):
+            return None
+        return angabe.achse_punkt_mm, angabe.achse_richtung
+
+    def _sage(self, text: str, warnung: bool = False) -> None:
+        self._achshinweis.setText(uebersetze(text))
+        self._achshinweis.setProperty("rolle", "warnung" if warnung else "hinweis")
+        self._achshinweis.style().unpolish(self._achshinweis)
+        self._achshinweis.style().polish(self._achshinweis)
+        self._achshinweis.updateGeometry()
+
+    def _zeige_achse(self, *_an) -> None:
+        if self.achsknopf is None or self._ok is None or self._bei_aenderung is None:
+            return
+        an = self._an.isChecked()
+        self.achsknopf.setEnabled(an)
+        self.achsknopf.setText(
+            uebersetze("Auswählen") if self._gewaehlt is None else f"✓ {uebersetze(self._gewaehlt)}"
+        )
+        self._sage(ACHSE_ANKLICKEN if self.wartet() else ACHSE_NEU)
+        # Ohne gewählte Achse gälte still eine durch den Nullpunkt.
+        self._ok.setEnabled(not an or self._gewaehlt is not None)
+        self._bei_aenderung()
 
     def ergebnis(self) -> FliehkraftAngabe | None:
         """Die Angabe der Maske; `None`, wenn die Fliehkraft ausgeschaltet ist.

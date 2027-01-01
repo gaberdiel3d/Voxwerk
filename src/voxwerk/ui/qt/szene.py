@@ -38,6 +38,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from voxwerk.ui.sprache import uebersetze
+
 if TYPE_CHECKING:
     from voxwerk.geometry_in.aufbau import Aufbau
 
@@ -900,6 +902,47 @@ def zeichne_kante_unter_zeiger(ansicht, segmente: np.ndarray | None) -> None:
         ansicht.add_mesh(
             pv.line_segments_from_points(segmente.reshape(-1, 3)), line_width=7, **gemeinsam
         )
+
+
+def zeichne_drehachse(
+    ansicht, punkte: np.ndarray, achse: tuple[np.ndarray, np.ndarray] | None
+) -> None:
+    """Die Drehachse der Fliehkraft als Linie durch das Bauteil, mit Schild; `None` nimmt sie weg.
+
+    `achse` sind Punkt und Richtung in Druckkoordinaten.
+    """
+    for name in [n for n in list(ansicht.actors) if str(n).startswith("drehachse")]:
+        ansicht.remove_actor(name, render=False)
+    if achse is None or len(punkte) == 0:
+        return
+    import pyvista as pv
+
+    ort, richtung = (np.asarray(w, dtype=np.float64) for w in achse)
+    richtung = richtung / np.linalg.norm(richtung)
+    laengs = (punkte - ort) @ richtung
+    ueber = 0.15 * float(np.linalg.norm(punkte.max(axis=0) - punkte.min(axis=0)))
+    enden = ort + np.outer([laengs.min() - ueber, laengs.max() + ueber], richtung)
+    ansicht.add_mesh(
+        pv.Line(enden[0], enden[1]),
+        name="drehachse",
+        color=FARBE_KRAFT,
+        line_width=4,
+        pickable=False,
+        reset_camera=False,
+        render=False,
+    )
+    ansicht.add_point_labels(
+        enden[1:],
+        [uebersetze("Drehachse")],
+        name="drehachse_schild",
+        font_size=15,
+        text_color="#ffffff",
+        shape_color=FARBE_KRAFT,
+        show_points=False,
+        always_visible=True,
+        pickable=False,
+        reset_camera=False,
+    )
 
 
 def zeichne_gewaehltes(

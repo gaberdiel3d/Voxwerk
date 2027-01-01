@@ -49,12 +49,14 @@ import os
 import shutil
 import time
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from voxwerk import ordnernamen
 from voxwerk.config import bibliothek as bib
 from voxwerk.core import DruckerVorgaben
 
@@ -140,10 +142,11 @@ def ergebnisordner(projekt: Path | str) -> Path:
     return _arbeitswurzel() / f"{_kennung(Path(projekt))}_ergebnisse"
 
 
-def alter_ergebnisordner(projekt: Path | str) -> Path:
-    """Der Ordner der Läufe im alten Stil: `<Name>_ergebnisse` neben der Projektdatei."""
+def alte_ergebnisordner(projekt: Path | str) -> tuple[Path, ...]:
+    """Ordner mit Läufen neben der Projektdatei: `<Name>_ergebnisse` im alten Stil oder aus einem
+    ausgepackten Archiv, in jeder Sprache."""
     p = Path(projekt)
-    return p.with_name(f"{p.stem}_ergebnisse")
+    return tuple(p.with_name(f"{p.stem}_{n}") for n in ordnernamen.ARCHIV.values())
 
 
 def _arbeitswurzel() -> Path:
@@ -888,8 +891,8 @@ def bereite_laeufe_vor(projekt: Path | str) -> None:
         return
     wurzel = ergebnisordner(datei)
     marke = _lies_marke(wurzel)
-    alt = alter_ergebnisordner(datei)
-    alte_laeufe_offen = alt.is_dir() and not marke.get("alte_uebernommen")
+    alte = [o for o in alte_ergebnisordner(datei) if o.is_dir()]
+    alte_laeufe_offen = bool(alte) and not marke.get("alte_uebernommen")
     if marke.get("stand") == _stand(datei) and not alte_laeufe_offen:
         # Die Datei ist unverändert. Fehlt ihr ein Lauf des Arbeitsordners (Programm vor dem
         # Übernehmen beendet), wird er jetzt nachgetragen.
@@ -902,9 +905,13 @@ def bereite_laeufe_vor(projekt: Path | str) -> None:
     lies_projekt(datei)  # prüft die Pfade im Archiv, bevor etwas entpackt wird
     _entpacke_laeufe(datei, wurzel)
     if alte_laeufe_offen:
-        for lauf in _lauf_ordner(alt):
-            if not (wurzel / lauf.name).exists():
-                shutil.copytree(lauf, wurzel / lauf.name)
+        for lauf in (x for alt in alte for x in alt.iterdir() if x.is_dir()):
+            nummer = ordnernamen.laufnummer(lauf.name)
+            if nummer is None:
+                continue
+            ziel = wurzel / f"lauf_{nummer:03d}"
+            if not ziel.exists():
+                shutil.copytree(lauf, ziel)
     uebernimm_laeufe(datei)
     _schreibe_marke(wurzel, datei, alte_uebernommen=True)
 
@@ -921,6 +928,31 @@ def kopiere_laeufe(von: Path | str, nach: Path | str) -> bool:
     for lauf in _lauf_ordner(ergebnisordner(quelle)):
         shutil.copytree(lauf, ergebnisordner(ziel) / lauf.name, dirs_exist_ok=True)
     return uebernimm_laeufe(ziel)
+
+
+def nimm_laeufe_auf(projekt: Path | str, ordner: Sequence[Path]) -> None:
+    """Nimmt fertige Läufe, die außerhalb liegen, als neue Läufe in das Projekt auf.
+
+    Gebraucht beim ersten Speichern: Ohne Projektdatei rechnet das Fenster in einen Ordner neben dem
+    Bauteil. Die Ordner bleiben dort liegen; die Reihenfolge wird zur Reihenfolge der Nummern.
+
+    Raises:
+        OSError: wenn das Kopieren oder Schreiben scheitert; das Projekt hat dann keinen der Läufe.
+    """
+    datei = Path(projekt)
+    neu: list[Path] = []
+    muster = [f"{n}_*" for n in ordnernamen.RUNDE.values()]
+    try:
+        for quelle in ordner:
+            ziel = naechster_lauf(datei)
+            neu.append(ziel)
+            # Die Runden einer Suche liegen im Ordner eines Einzellaufs und sind eigene Läufe.
+            shutil.copytree(quelle, ziel, ignore=shutil.ignore_patterns(*muster))
+        uebernimm_laeufe(datei)
+    except BaseException:
+        for ziel in neu:
+            shutil.rmtree(ziel, ignore_errors=True)
+        raise
 
 
 def _lauf_nummern(projekt: Path) -> list[int]:
@@ -1090,21 +1122,20 @@ def packe_archiv(
     hilfe = ziel.with_name(ziel.name + ".tmp")
     ohne = ziel.with_name(ziel.name + ".ohne.tmp")
     try:
-        # Die Läufe kommen als Ordner `<Name>_ergebnisse` ins Archiv (mit allem, auch Checkpoint und
-        # STEP, und nur die gewählten); die Projektdatei darin trägt sie nicht noch einmal.
+        # Die Läufe kommen als Ordner `<Name>_ergebnisse` (je nach Sprache) ins Archiv, mit allem,
+        # auch Checkpoint und STEP, und nur die gewählten; die Projektdatei darin trägt sie nicht
+        # noch einmal.
         _schreibe_zip_ohne_laeufe(p, ohne)
         with zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(ohne, p.name)
             if mit_ergebnissen:
-                wurzel = ergebnisordner(p)
                 for lauf in lies_laeufe(p):
                     if laeufe is not None and lauf.nummer not in laeufe:
                         continue
+                    vorn = f"{ordnernamen.archiv(p.stem)}/{ordnernamen.lauf(lauf.nummer)}"
                     for datei in sorted(lauf.ordner.rglob("*")):
                         if datei.is_file():
-                            z.write(
-                                datei, f"{p.stem}_ergebnisse/{datei.relative_to(wurzel).as_posix()}"
-                            )
+                            z.write(datei, f"{vorn}/{datei.relative_to(lauf.ordner).as_posix()}")
         os.replace(hilfe, ziel)
     finally:
         for rest in (hilfe, ohne):

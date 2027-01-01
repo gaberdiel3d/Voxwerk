@@ -22,6 +22,7 @@ from voxwerk.config.lesen import DrehsymmetrieAngabe, SymmetrieAngabe
 from voxwerk.core.problem import TEILUNGEN_MAX
 from voxwerk.geometry_in.symmetrieebene import ebene_durch_linie, mittelebene, senkrechte_ebene
 from voxwerk.ui import zahlen
+from voxwerk.ui.qt.lastdetails import NICHTS_RUNDES
 from voxwerk.ui.sprache import uebersetze
 
 DREH = "symmetrie.dreh"
@@ -238,10 +239,7 @@ class Symmetriefenster(QtWidgets.QDialog):
         if self._wartet is None:
             return
         if self.wartet_auf_achse() and klick.achse is None:
-            self._sage(
-                "Hier ist nichts Rundes. Die Drehachse geben eine Bohrung, eine runde Außenfläche, "
-                "ein Kegel oder eine runde Kante."
-            )
+            self._sage(NICHTS_RUNDES)
             return
         text = "Fläche" if self.art == "symmetrie.mitte" else klick.name
         self._wahl[self._wartet] = _Wahl(uebersetze(text), klick)

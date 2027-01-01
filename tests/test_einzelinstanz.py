@@ -325,19 +325,25 @@ class TestStart:
         p = tmp_path / "frei.sopt"
         p.write_bytes(b"x")
         monkeypatch.setattr(Instanzwache, "melde", staticmethod(lambda projekt, *a, **k: False))
-        gebaut: list[Path | None] = []
+        geoeffnet: list[Path | None] = []
 
-        class Attrappe:
+        class Attrappe(qt.QWidget):
             def __init__(self, pfad=None, *, oberflaeche="klassisch"):
-                gebaut.append(pfad)
+                super().__init__()
 
             def show(self):
                 pass
 
+            def oeffne(self, pfad):
+                geoeffnet.append(pfad)
+
         monkeypatch.setattr(modul, "Hauptfenster", Attrappe)
-        monkeypatch.setattr(qt.QApplication, "exec", lambda *a, **k: 0)
+        # Geöffnet wird erst, wenn das Fenster steht (`starte`): die Ereignisse laufen lassen.
+        monkeypatch.setattr(
+            qt.QApplication, "exec", lambda *a, **k: qt.QApplication.processEvents() or 0
+        )
         assert modul.starte(p) == 0
-        assert gebaut == [p]
+        assert geoeffnet == [p]
 
     def test_eine_yaml_datei_fragt_gar_nicht_erst_nach(self, tmp_path: Path, monkeypatch) -> None:
         pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
@@ -350,11 +356,14 @@ class TestStart:
             Instanzwache, "melde", staticmethod(lambda projekt, *a, **k: fragen.append(projekt))
         )
 
-        class Attrappe:
+        class Attrappe(qt.QWidget):
             def __init__(self, pfad=None, *, oberflaeche="klassisch"):
-                pass
+                super().__init__()
 
             def show(self):
+                pass
+
+            def oeffne(self, pfad):
                 pass
 
         monkeypatch.setattr(modul, "Hauptfenster", Attrappe)

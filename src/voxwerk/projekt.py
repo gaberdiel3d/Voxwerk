@@ -37,6 +37,7 @@ from typing import Any
 
 import numpy as np
 
+from voxwerk import ordnernamen
 from voxwerk.config.lesen import (
     ALLE_LASTFAELLE,
     KURZSIMULATION,
@@ -295,7 +296,7 @@ def _pruefe_lage(konfiguration, gewaehlt: str | None) -> None:
 
 
 def _ausgabeordner(ausgabe, pfad: Path) -> Path:
-    return Path(ausgabe) if ausgabe else pfad.parent / "ergebnis"
+    return Path(ausgabe) if ausgabe else pfad.parent / ordnernamen.ergebnis()
 
 
 def _alte_ueberhangregel(

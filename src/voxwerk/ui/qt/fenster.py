@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk import ordnernamen
 from voxwerk.analyse.ablauf import analyse_schluessel
 from voxwerk.analyse.schnell import ziel_warnung
 from voxwerk.config import bibliothek as bib
@@ -163,6 +164,7 @@ from voxwerk.ui.qt.einzelinstanz import Instanzwache
 from voxwerk.ui.qt.farbskala import Farbskala
 from voxwerk.ui.qt.flaechenwahl import Auswahlfenster
 from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
+from voxwerk.ui.qt.lastdetails import FliehkraftDialog
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk, Suchwerk, VollWerk
@@ -187,6 +189,7 @@ from voxwerk.ui.qt.szene import (
     glaette_linien,
     stelle_auf,
     zeichne,
+    zeichne_drehachse,
     zeichne_ergebnis,
     zeichne_gewaehltes,
     zeichne_original_netz,
@@ -474,6 +477,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._neue: list[tuple] = []
         # Vorschau und Drehringe, solange der Markierdialog offen ist (`_frage_mit_bild`)
         self._markierbild: Markierbild | None = None
+        self._achsdialog: FliehkraftDialog | None = None
+        """Das Fenster der Fliehkraft, solange es neben dem Bild auf die Drehachse wartet."""
         # Ringwinkel je Kraft (Name), damit ein zweites Drehen dort weiterzählt, wo man aufhörte
         self._kraftwinkel: dict[str, tuple] = {}
         self._symmetriefenster: Symmetriefenster | None = None
@@ -498,6 +503,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # auf die entpackte Konfiguration im Arbeitsordner.
         self._projektdatei: Path | None = None
         self._projekt: pdatei.Geoeffnet | None = None
+        self._lose_laeufe: list[Path] = []
+        """Läufe dieses Entwurfs, solange er keine Projektdatei hat; das Speichern nimmt sie mit."""
         self._maschine_name: str | None = None
         self._optimierung_name: str | None = None
         # Ungespeicherte Aenderungen (Stern im Titel, Frage beim Schliessen).
@@ -1507,7 +1514,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         modal (sonst ließe sich im Bild nichts ziehen); Leiste, Menüs, Felder und Kürzel des
         Hauptfensters sind deshalb hier gesperrt.
         """
-        if self._markierbild is not None and self._gesperrt(objekt, ereignis):
+        if self._dialog_am_bild() is not None and self._gesperrt(objekt, ereignis):
             return True
         if (
             ereignis.type() == QtCore.QEvent.Type.KeyRelease
@@ -1520,6 +1527,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtCore.QTimer.singleShot(0, self._strg_losgelassen)
         return False
 
+    def _dialog_am_bild(self) -> QtWidgets.QDialog | None:
+        """Der Dialog, der neben dem Bild auf OK oder Abbrechen wartet; solange ist nur das Bild
+        bedienbar."""
+        return self._achsdialog if self._markierbild is None else self._markierbild.dialog
+
     def _gesperrt(self, objekt, ereignis) -> bool:
         """Ob das Ereignis dem gesperrten Teil des Hauptfensters gilt (siehe `eventFilter`)."""
         art = ereignis.type()
@@ -1529,9 +1541,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             bild = self.ansicht.interactor
             if objekt.window() is not self or objekt is bild or bild.isAncestorOf(objekt):
                 return False
-            if art == QtCore.QEvent.Type.MouseButtonPress and self._markierbild is not None:
-                self._markierbild.dialog.raise_()
-                self._markierbild.dialog.activateWindow()
+            dialog = self._dialog_am_bild()
+            if art == QtCore.QEvent.Type.MouseButtonPress and dialog is not None:
+                dialog.raise_()
+                dialog.activateWindow()
             return True
         return art == QtCore.QEvent.Type.Shortcut and isinstance(
             objekt, QtGui.QAction | QtGui.QShortcut
@@ -1812,6 +1825,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Ob der nächste Klick im Bild eine Fläche wählt; dann leuchtet sie unter dem Zeiger."""
         if self._system is None:
             return False
+        if self._achsdialog is not None:
+            return self._achsdialog.wartet()
         if self._markierbild is not None:
             return self._auswahl is not None and self._markierbild.dialog.waehlt_flaechen()
         return self._markierung != AUS
@@ -1836,9 +1851,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if treffer is None:
             self._ohne_hervorhebung()
             return
-        if self._markierung == DREH and self._markierbild is None:
+        wer = self._symmetriefenster if self._achsdialog is None else self._achsdialog
+        if self._achsdialog is not None or (self._markierung == DREH and self._markierbild is None):
             # Hier wählt ein Klick auch Kanten und Ecken, und nicht jede Fläche passt.
-            offen = self._symmetriefenster is not None and self._symmetriefenster.wartet()
+            offen = wer is not None and wer.wartet()
             bezug = self._bezug_unter(treffer[0]) if offen else None
             if bezug is None:
                 self._ohne_hervorhebung()
@@ -2364,6 +2380,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Die Konfiguration gehört neben das Modell; geschrieben wird sie
         # erst beim Speichern, wenn Lager und Kraft stehen.
         self._projektdatei = None
+        self._lose_laeufe = []
         self._projekt = None
         self._maschine_name = None
         self._optimierung_name = None
@@ -2477,6 +2494,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
 
         self._projektdatei = pfad if offen is not None else None
+        self._lose_laeufe = []
         self._projekt = offen
         self._maschine_name = offen.daten.maschine_name if offen is not None else None
         self._optimierung_name = offen.daten.optimierung_name if offen is not None else None
@@ -4574,7 +4592,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ansicht = getattr(self, "ansicht", None)
         if ansicht is None:
             return
-        if self._markierung != AUS or self._messmodus is not None:
+        if self._markierung != AUS or self._messmodus is not None or self._achsdialog is not None:
             ansicht.setCursor(QtCore.Qt.CursorShape.CrossCursor)
         else:
             ansicht.unsetCursor()
@@ -4835,6 +4853,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Umrechnung ins CAD-System macht `ui.klick` -- hier wird nicht
         gerechnet.
         """
+        if self._achsdialog is not None:
+            self._achsklick(self._achsdialog)
+            return
         if self._markierbild is not None:
             self._flaechenklick()
             return
@@ -4922,6 +4943,32 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._symmetriefenster.nimm(klick)
         self._ohne_hervorhebung()
 
+    def _achsklick(self, dialog: FliehkraftDialog) -> None:
+        """Ein Klick im Bild, während das Fenster der Fliehkraft offen ist."""
+        treffer = self._picke() if dialog.wartet() else None
+        if treffer is None or self._system is None:
+            return
+        bezug = self._bezug_unter(treffer[0])
+        if bezug is None or bezug.achse is None:
+            dialog.nimm(None, np.zeros(3), None)
+            return
+        dialog.nimm(
+            bezug.name,
+            np.asarray(self._system.punkt_zurueck(bezug.punkt_mm), float),
+            np.asarray(self._system.richtung_zurueck(bezug.achse), float),
+        )
+        self._ohne_hervorhebung()
+
+    def _zeige_drehachse(self) -> None:
+        """Die Drehachse aus dem offenen Fenster der Fliehkraft; ohne Fenster keine."""
+        if self._system is None:
+            return
+        achse = None if self._achsdialog is None else self._achsdialog.achse()
+        if achse is not None:
+            achse = (self._system.punkt_hin(achse[0]), self._system.richtung_hin(achse[1]))
+        zeichne_drehachse(self.ansicht, self._gedrehtes_netz()[0], achse)
+        self.ansicht.render()
+
     def _bezug_unter(self, ort) -> Bezug | None:
         """Was ein Klick an `ort` als Drehachse oder 0°-Punkt wählt (`ui/bezug.py`); `None`, wenn
         das wartende Feld dort nichts findet."""
@@ -4931,11 +4978,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._scharfe = scharfe_kanten(punkte, dreiecke, self._netzkanten(punkte, dreiecke))
             self._scharfe_fuer = wissen
         fenster = self._symmetriefenster
-        suche = (
-            achse_unter_klick
-            if fenster is not None and fenster.wartet_auf_achse()
-            else punkt_unter_klick
-        )
+        achse = self._achsdialog is not None or (fenster is not None and fenster.wartet_auf_achse())
+        suche = achse_unter_klick if achse else punkt_unter_klick
         return suche(
             punkte,
             dreiecke,
@@ -5456,7 +5500,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         Gezeichnet wird im Entwurfsraum; nach „Abbrechen“ steht wieder die Ansicht von vorher.
         """
-        if self.konfiguration is None or self._markierbild is not None:
+        offen = self._markierbild is not None or self._achsdialog is not None
+        if self.konfiguration is None or offen:
             return
         self._vorgemerktes_uebernehmen()
         if art == "symmetrie":
@@ -5883,9 +5928,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._allgemeine_uebernehmen(dialog, lasten_modul.mit_schwerkraft, "Schwerkraft")
 
     def _fliehkraft_festlegen(self) -> None:
-        """Knopf „Fliehkraft“: Drehachse und Drehzahl, ohne Klick ins Bild."""
-        from voxwerk.ui.qt.lastdetails import FliehkraftDialog
-
+        """Knopf „Fliehkraft“: Drehzahl und Drehachse; die Achse wird im Bild angeklickt."""
+        if self._dialog_am_bild() is not None:
+            return
+        self._beende_markierung()
+        if self._messmodus is not None:
+            self._setze_messmodus(self._messmodus)
         lastfaelle = self._lastfaelle_fuer_allgemeine()
         if lastfaelle is None or self.konfiguration is None:
             return
@@ -5896,8 +5944,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._einheiten,
             einschalten=True,
             achsen=lasten_modul.bohrungsachsen(self.konfiguration),
+            bei_aenderung=self._zeige_drehachse,
+            lege_hin=lambda: lege_neben_bild(dialog, self),
         )
-        self._allgemeine_uebernehmen(dialog, lasten_modul.mit_fliehkraft, "Fliehkraft")
+        ansicht = self._ansichtswahl.currentIndex()
+        self._ansichtswahl.setCurrentIndex(max(0, self._ansichtswahl.findData("Entwurfsraum")))
+        self._achsdialog = dialog
+        self._zeige_zeiger()
+        try:
+            angenommen = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
+        finally:
+            self._achsdialog = None
+            self._ohne_hervorhebung()
+            self._zeige_drehachse()
+            self._zeige_zeiger()
+        if angenommen:
+            self._allgemeine_setzen(dialog.ergebnis(), lasten_modul.mit_fliehkraft, "Fliehkraft")
+        else:
+            self._ansichtswahl.setCurrentIndex(ansicht)
 
     def _beschleunigung_festlegen(self, name: str | None = None) -> None:
         """Knopf „Beschleunigung“: eine neue, oder mit `name` eine vorhandene ändern."""
@@ -5968,9 +6032,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         return lastfaelle
 
     def _allgemeine_uebernehmen(self, dialog, setze, titel: str) -> None:
-        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-            return
-        angabe = dialog.ergebnis()
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._allgemeine_setzen(dialog.ergebnis(), setze, titel)
+
+    def _allgemeine_setzen(self, angabe, setze, titel: str) -> None:
+        """Eine allgemeine Einwirkung in die Konfiguration; `None` schaltet sie aus."""
         try:
             self.konfiguration = setze(self.konfiguration, angabe)
         except ValueError as fehler:
@@ -6611,9 +6677,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 return
             ziel = pdatei.naechster_lauf(self._projektdatei)
         else:
-            ziel = self.pfad.parent / "ergebnis"
+            ziel = self.pfad.parent / ordnernamen.ergebnis()
             if self._leicht():
-                ziel = ziel / "runde_1"
+                ziel = ziel / ordnernamen.runde(1)
         # **Nicht stillschweigend ueberschreiben.** Der Ablauf bricht
         # sonst ab; hier wird gefragt, weil ein Nutzer am Fenster den
         # vorigen Lauf meist wirklich ersetzen will -- aber eben
@@ -6623,8 +6689,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             antwort = QtWidgets.QMessageBox.question(
                 self,
                 uebersetze("Generieren"),
-                uebersetze(
-                    "Im Ordner 'ergebnis' liegt schon ein Lauf. Soll er überschrieben werden?"
+                vorlage(
+                    "Im Ordner '{ordner}' liegt schon ein Lauf. Soll er überschrieben werden?",
+                    ordner=ordnernamen.ergebnis(),
                 ),
             )
             if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
@@ -6659,6 +6726,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # Nur gesetzt aus der Rückfrage nach einem Lauf, dessen Festigkeit nicht hielt.
             "warmstart_aus": self._warmstart_aus,
         }
+        # Was dieser Lauf überschreibt, gibt es gleich nicht mehr.
+        self._lose_laeufe = [
+            o
+            for o in self._lose_laeufe
+            if o != ziel and not (self._leicht() and o.parent == ziel.parent)
+        ]
         self._starte_laufwerk(speicher_ignorieren=False)
 
     def _zeige_analyse(self) -> None:
@@ -6754,7 +6827,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 return erste
             if projekt is not None:
                 return pdatei.naechster_lauf(projekt)
-            return erste.with_name(f"runde_{nummer}")
+            return erste.with_name(ordnernamen.runde(nummer))
 
         return ordner_fuer
 
@@ -6784,21 +6857,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._setze_bedienbar(True)
         ordner = [o for o in werk.ordner if o.is_dir()] if isinstance(werk, Suchwerk) else []
         bestes = ergebnis.bestes
-        if self._projektdatei is not None:
-            for befund in ergebnis.befunde:
-                if befund.ordner is None or not befund.ordner.is_dir():
-                    continue
-                muster = (
-                    "So leicht wie möglich: {n} %, Ergebnis"
-                    if befund is bestes
-                    else "Suche: {n} %, hält"
-                    if befund.haelt
-                    else "Suche: {n} %, hält nicht"
-                )
-                try:
-                    pdatei.benenne_lauf(befund.ordner, vorlage(muster, n=befund.reduktion))
-                except (OSError, ValueError) as fehler:
-                    self._protokolliere(f"Der Lauf ließ sich nicht benennen: {fehler}")
+        for befund in ergebnis.befunde:
+            if befund.ordner is None or not befund.ordner.is_dir():
+                continue
+            muster = (
+                "So leicht wie möglich: {n} %, Ergebnis"
+                if befund is bestes
+                else "Suche: {n} %, hält"
+                if befund.haelt
+                else "Suche: {n} %, hält nicht"
+            )
+            try:
+                pdatei.benenne_lauf(befund.ordner, vorlage(muster, n=befund.reduktion))
+            except (OSError, ValueError) as fehler:
+                self._protokolliere(f"Der Lauf ließ sich nicht benennen: {fehler}")
         self._uebernimm_in_projekt(ordner)
         text = (
             self._zeige_volles_teil(ergebnis.text)
@@ -6852,7 +6924,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gerechnet hat: So bleibt er nachvollziehbar, auch wenn sich Projekt oder Bibliotheken
         später ändern."""
         vorhanden = [o for o in ordner if o.is_dir()]
-        if self._projektdatei is None or not vorhanden:
+        if self._projektdatei is None:
+            self._lose_laeufe = [o for o in self._lose_laeufe if o not in vorhanden] + vorhanden
+            return
+        if not vorhanden:
             return
         try:
             for lauf in vorhanden:
@@ -7651,6 +7726,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             if self._projektdatei is not None and ziel != self._projektdatei:
                 pdatei.kopiere_laeufe(self._projektdatei, ziel)  # Speichern unter: Läufe mit
+            elif self._projektdatei is None and self._lose_laeufe:
+                # Der gezeigte Lauf zuletzt: Den letzten zeigt das Öffnen gleich wieder.
+                gezeigt = None if self._ergebnisnetz is None else Path(self._ergebnisnetz).parent
+                lose = [o for o in self._lose_laeufe if o.is_dir()]
+                pdatei.nimm_laeufe_auf(ziel, sorted(lose, key=lambda o: o == gezeigt))
+                self._lose_laeufe = []
         except (OSError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, uebersetze("Speichern"), str(fehler))
             return False
@@ -7778,9 +7859,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         os._exit(0)
 
     def closeEvent(self, ereignis) -> None:  # noqa: N802 -- Qt gibt den Namen vor
-        if self._markierbild is not None:
-            ereignis.ignore()  # Der Markierdialog wartet noch auf OK oder Abbrechen.
-            self._markierbild.dialog.raise_()
+        dialog = self._dialog_am_bild()
+        if dialog is not None:
+            ereignis.ignore()  # Der Dialog wartet noch auf OK oder Abbrechen.
+            dialog.raise_()
             return
         if self._laufende_vorgaenge():
             # Audit B2: Schließen zerstörte den laufenden Rechenthread („QThread: Destroyed while

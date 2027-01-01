@@ -266,7 +266,7 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "einwirkung.fliehkraft",
                 "Fliehkraft",
                 "Das Bauteil dreht sich um eine Achse. Die Fliehkraft wirkt auf das ganze "
-                "Bauteil, angeklickt wird nichts.",
+                "Bauteil; angeklickt wird nur die Drehachse.",
                 "fliehkraft",
                 "_fliehkraft_festlegen",
                 farbe=FARBE_KRAFT,

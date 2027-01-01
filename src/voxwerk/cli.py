@@ -53,6 +53,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from voxwerk import ordnernamen
 from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, ZIEL_ELEMENTE, Kurzlaufplan
 from voxwerk.geometry_in.aufbau import baue_aufgabe
 from voxwerk.manufacturing.orientation import GROBFAKTOR, HINWEIS_VOLLER_BAUMRAUM, kurzrechnung
@@ -155,7 +156,7 @@ def _suche(args) -> int:
             ziel = naechster_lauf(projekt)
         else:
             wurzel = _ausgabeordner(args.ausgabe, Path(args.konfiguration))
-            ziel = wurzel / f"runde_{nummer}"
+            ziel = wurzel / ordnernamen.runde(nummer)
         ordner.append(ziel)
         return ziel
 
@@ -315,7 +316,12 @@ def fortsetze(args) -> int:
     Bequemlichkeit mehr, einen Lauf fortsetzen zu koennen.
     """
     pfad = Path(args.konfiguration)
-    datei = _ausgabeordner(getattr(args, "ausgabe", None), pfad) / CHECKPOINT_NPZ
+    ausgabe = getattr(args, "ausgabe", None)
+    datei = _ausgabeordner(ausgabe, pfad) / CHECKPOINT_NPZ
+    if not ausgabe and not datei.is_file():
+        # Gerechnet wurde vielleicht im Fenster mit einer anderen Sprache.
+        andere = (pfad.parent / n / CHECKPOINT_NPZ for n in ordnernamen.ERGEBNIS.values())
+        datei = next((d for d in andere if d.is_file()), datei)
     if not datei.is_file():
         raise FileNotFoundError(
             f"Im Ordner '{datei.parent}' liegt kein '{CHECKPOINT_NPZ}'. Entweder ist dort kein "

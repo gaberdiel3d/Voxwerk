@@ -37,7 +37,7 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui.bereiche import ENDNAMEN
 from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
-from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext
+from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext, zeige_neben_bild
 from voxwerk.ui.qt.drehfelder import Drehfelder
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.flaechenwahl import Flaechenwahl
@@ -1137,25 +1137,10 @@ class MarkierDialog(QtWidgets.QDialog):
     # ----------------------------------------------------------------- #
 
     def exec(self) -> int:
-        """Zeigt den Dialog neben dem Bild und wartet auf OK oder Abbrechen.
-
-        Ein modaler Dialog sperrte das ganze Hauptfenster, auch das Bild. Hier wartet eine eigene
-        Ereignisschleife, und das Hauptfenster sperrt selbst alles außer dem Bild
-        (`fenster.eventFilter`). Ohne `vorschau` ist es ein gewöhnlicher modaler Dialog.
-        """
+        """Neben dem Bild (`zeige_neben_bild`); ohne `vorschau` ein gewöhnlicher modaler Dialog."""
         if self.vorschau is None:
             return super().exec()
-        self.setWindowFlag(QtCore.Qt.WindowType.Tool, True)
-        self.setModal(False)
-        schleife = QtCore.QEventLoop()
-        self.finished.connect(schleife.quit)
-        if self.lege_hin is not None:
-            self.adjustSize()
-            self.lege_hin()
-        self.show()
-        self._melde()
-        schleife.exec()
-        return self.result()
+        return zeige_neben_bild(self, self.lege_hin, self._melde)
 
     def kraftringe_an(self) -> bool:
         """Ob im Bild die Ringe der Kraft stehen statt der des Bereichs (Nutzer, 31.12.2026)."""
