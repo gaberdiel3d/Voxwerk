@@ -15652,3 +15652,29 @@ Netz ist nicht gespeichert, also nicht belegt. *Frühere Befunde:* Verformung un
 mit Krümeln gelten nicht unbesehen. *Offen:* `KRUEMEL_ANTEIL` steht nicht im Konzept (wie
 `GUETE_MINDEST` und `ABWEICHUNG_HUELLEN`). Am Wandwinkel meldet `netzmangel` jedes Mal
 4 bis 5 mm Abstand und vernetzt deshalb doppelt; vermutlich die losen Stücke der STL. Nicht untersucht.
+
+## Ansicht „Bruchgefahr“ (01.01.2027)
+
+Nutzer: nach der Optimierung farbig zeigen, wo das Bauteil am ehesten bricht. Ein
+Spannungs-Dehnungs-Diagramm ist verworfen (gilt für ein Material; die Rechnung ist linear).
+
+**Gebaut.** `strength/bruchgefahr.py` (Feld, Datei, Übertragung), `nachweis_am_netz(bruchfeld=...)`,
+`szene.zeichne_bruchgefahr`. „Spannung optimiert“ bleibt. Der Hinweis der Leichtsuche verweist jetzt auf
+die neue Ansicht.
+
+**Gemessen** an gespeicherten Netzen (Kopien): Die markierte Stelle hat genau die Auslastung des
+Nachweises. Halter1 1,069 (Schichten zusammengedrückt), Component7 0,173 und Wandwinkel 0,191 (Riss in der
+Schicht). Datei 0,7 bis 1,2 MB. Die vorhandene Rechnung wird genutzt, keine neue Lösung.
+
+**Nach dem Handtest** (Nutzer: 0,94 unverständlich, Text unschön): Statt „hält das 0,94-Fache, Sicherheitsfaktor
+eingerechnet“ steht in `ui/qt/bruchkarte.py` das Urteil in drei Stufen, der rechnerische Sicherheitsfaktor (1,87)
+neben dem Zielwert (2,0) und die kritische Beanspruchung, im Wortlaut des Nutzers. Abgerundet, damit 1,999 nicht wie 2 aussieht.
+
+**Angenommen.** Das Vielfache der Last setzt lineares Verhalten voraus; bei einem Bolzen mit Kontakt
+gilt es nur näherungsweise [A]. „Bricht“ heißt: Die Grenze aus den Datenblattwerten ist erreicht.
+Knicken steht nicht darin, dafür gibt es die eigene Ansicht.
+
+**Grenzen.** Läufe von vorher haben die Datei nicht und zeigen die Ansicht nicht. Nahe Lagern und
+Lasten bleibt das Bild grau (am Wandwinkel viel, weil die ganze Anlagefläche ein Lager ist).
+
+**Tests.** 204 Testdateien (alle Fenstertests und die betroffenen), 4541 bestanden.

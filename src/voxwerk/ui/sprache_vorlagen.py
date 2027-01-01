@@ -1120,6 +1120,16 @@ VORLAGEN: dict[str, str] = {
     "im Lastfall {0}; so viel Mal die Last bis zum Knicken": (
         "in load case {0}; this many times the load until buckling"
     ),
+    "Rechnerischer Sicherheitsfaktor: {0} (Ziel: ≥ {1})": (
+        "Calculated safety factor: {0} (target: ≥ {1})"
+    ),
+    "Die Bruchgefahr ließ sich nicht ablegen: {0}": "The failure risk could not be saved: {0}",
+    "Die Datei der Bruchgefahr '{0}' gibt es nicht.": (
+        "The file of the failure risk '{0}' does not exist."
+    ),
+    "Die Datei der Bruchgefahr '{0}' ist nicht lesbar: {1}": (
+        "The file of the failure risk '{0}' cannot be read: {1}"
+    ),
     "Die Datei der Knickformen '{0}' gibt es nicht.": (
         "The file of the buckling shapes '{0}' does not exist."
     ),

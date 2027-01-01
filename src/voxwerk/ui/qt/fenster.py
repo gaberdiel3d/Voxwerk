@@ -88,6 +88,7 @@ from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
 from voxwerk.manufacturing.ueberhang import anzeigewinkel
 from voxwerk.projekt import SPUREN, original_schluessel
 from voxwerk.report import (
+    BRUCHGEFAHR_NPZ,
     ERGEBNIS_OPTIMIERT_STL,
     EXPORT_INFO_JSON,
     KNICKEN_NPZ,
@@ -99,6 +100,7 @@ from voxwerk.report import (
 from voxwerk.report.bericht import als_html
 from voxwerk.ressourcen import LINKS, NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
+from voxwerk.strength.bruchgefahr import Bruchgefahr, lies_bruchgefahr
 from voxwerk.strength.knickbild import Knickfeld, lies_knickformen
 from voxwerk.strength.netzspannung import lies_netzspannung
 from voxwerk.strength.resonanzbild import Schwingungsfeld, lies_schwingungen
@@ -167,6 +169,7 @@ from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.ausrichtungsdialog import AusrichtungsDialog
 from voxwerk.ui.qt.bausteine import Klappbereich, Umbruchtext, uebersetzter_eintrag
 from voxwerk.ui.qt.bettfenster import NICHT_EBEN, RAGT_DARUNTER, Bettfenster
+from voxwerk.ui.qt.bruchkarte import Bruchkarte
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
@@ -200,6 +203,7 @@ from voxwerk.ui.qt.szene import (
     stelle_auf,
     zeichne,
     zeichne_bettflaechen,
+    zeichne_bruchgefahr,
     zeichne_drehachse,
     zeichne_ergebnis,
     zeichne_gewaehltes,
@@ -255,6 +259,7 @@ auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 # STEP-Export (`_ergebnisnetz_optimiert`).
 ANSICHT_SPANNUNG_ORIGINAL = "Spannung Original"
 ANSICHT_SPANNUNG_OPTIMIERT = "Spannung optimiert"
+ANSICHT_BRUCHGEFAHR = "Bruchgefahr"
 ANSICHT_VERFORMUNG = "Verformung"
 ANSICHT_RESONANZ = "Resonanzfrequenzen"
 ANSICHT_KNICKEN = "Knicken"
@@ -479,6 +484,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._verformungsfeld: Verformungsfeld | None = None
         self._schwingungsfeld: Schwingungsfeld | None = None
         self._knickfeld: Knickfeld | None = None
+        self._bruchgefahr: Bruchgefahr | None = None
         self._schwingungsbild: Schwingungsbild | None = None
         self._schwinger = Schwinger(self._schwingung_weiter, self)
         self._seiten: set[QtWidgets.QDialog] = set()
@@ -1275,6 +1281,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         kopf.addWidget(self._beschriftung_haken)
 
         anordnung.addLayout(kopf)
+        self._bruchkarte = Bruchkarte()
+        anordnung.addWidget(self._bruchkarte)
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
@@ -2264,6 +2272,43 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if not self._schwinger.laeuft:
                 self._schwingungsbild.zeige(1.0)
 
+    def _lade_bruchgefahr(self, ziel: Path) -> None:
+        """Die Ansicht „Bruchgefahr“ gibt es nur, wenn der Lauf ihre Datei hat (ältere nicht)."""
+        try:
+            self._bruchgefahr = lies_bruchgefahr(ziel / BRUCHGEFAHR_NPZ)
+        except ValueError:
+            self._bruchgefahr = None
+        vorhanden = self._ansichtswahl.findData(ANSICHT_BRUCHGEFAHR)
+        with QtCore.QSignalBlocker(self._ansichtswahl):
+            if self._bruchgefahr is not None and vorhanden < 0:
+                uebersetzter_eintrag(self._ansichtswahl, ANSICHT_BRUCHGEFAHR, ANSICHT_BRUCHGEFAHR)
+            elif self._bruchgefahr is None and vorhanden >= 0:
+                self._ansichtswahl.removeItem(vorhanden)
+
+    def _zeichne_bruchgefahr(self) -> None:
+        if self._bruchgefahr is None or self._ergebnisnetz is None:
+            return
+        self.gezeigt = zeichne_bruchgefahr(
+            self.ansicht,
+            self._bruchgefahr,
+            self._ergebnisnetz,
+            uebersetze("Bricht hier zuerst"),
+        )
+        self._bruchkarte.zeige(self._bruchgefahr)
+        self._farbskala_angaben = ()
+        titel = ("Auslastung [%]", "Rot: Grenze erreicht")
+        if self.gezeigt["grau"] > 0.0:
+            titel += ("Grau: nicht bewertet, nahe an Lager oder Last",)
+        self._farbskala.setze(100.0, "\n".join(uebersetze(t) for t in titel))
+        self._farbskala.show()
+
+    def _blicke_auf_bruchstelle(self) -> None:
+        """Die Kamera so, dass die schwächste Stelle vorn liegt."""
+        if self._ansichtswahl.currentData() == ANSICHT_BRUCHGEFAHR and "blick" in self.gezeigt:
+            self.ansicht.view_vector(self.gezeigt["blick"], viewup=(0.0, 0.0, 1.0))
+            self.ansicht.reset_camera()
+            self.ansicht.render()
+
     def _setze_farbskala(self, skala: float, quelle: str, spitze: float) -> None:
         """Die Skala neben der Spannungsansicht; `quelle` deutsch ("Tetraedernetz", "Voxelmodell").
 
@@ -2302,7 +2347,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_glaettungshinweis()
         angaben = getattr(self, "_farbskala_angaben", None)
         if angaben is not None and not self._farbskala.isHidden():
-            if len(angaben) == 2:
+            if not angaben:  # Bruchgefahr: auch der Text im Bild wechselt die Sprache
+                kamera = self.ansicht.camera_position
+                self._zeichne_bruchgefahr()
+                self.ansicht.camera_position = kamera
+            elif len(angaben) == 2:
                 self._setze_verformungsskala(*angaben)
             else:
                 self._setze_farbskala(*angaben)
@@ -4357,6 +4406,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ergebnisnetz = None
         self._ergebnisnetz_optimiert = None
         self._spannungsdatei = None
+        self._bruchgefahr = None
+        self._bruchkarte.hide()
         self._verformungsfeld = None
         self._verformungswahl.hide()
         self._schwingungen_weglegen()
@@ -4368,6 +4419,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 "Ergebnis",
                 ANSICHT_SPANNUNG_ORIGINAL,
                 ANSICHT_SPANNUNG_OPTIMIERT,
+                ANSICHT_BRUCHGEFAHR,
                 ANSICHT_VERFORMUNG,
                 ANSICHT_RESONANZ,
                 ANSICHT_KNICKEN,
@@ -6405,10 +6457,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._schwinger.halte()
         self._schwingungsbild = None
         self._verformungswahl.setVisible(name == ANSICHT_VERFORMUNG)
+        self._bruchkarte.setVisible(name == ANSICHT_BRUCHGEFAHR)
         self._resonanztafel.setVisible(name == ANSICHT_RESONANZ)
         self._knicktafel.setVisible(name == ANSICHT_KNICKEN)
         if name == ANSICHT_VERFORMUNG and self._verformungsfeld is not None:
             self._zeichne_verformung()
+        elif name == ANSICHT_BRUCHGEFAHR and self._bruchgefahr is not None:
+            self._zeichne_bruchgefahr()
+            QtCore.QTimer.singleShot(0, self, self._blicke_auf_bruchstelle)
+            return
         elif name == ANSICHT_RESONANZ and self._schwingungsfeld is not None:
             self._zeichne_schwingung(self._schwingungsfeld, self._resonanztafel)
         elif name == ANSICHT_KNICKEN and self._knickfeld is not None:
@@ -7142,6 +7199,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 )
             elif self._spannungsdatei is None and vorhanden >= 0:
                 self._ansichtswahl.removeItem(vorhanden)
+            self._lade_bruchgefahr(Path(ziel))
             self._lade_verformung(Path(ziel))
             self._lade_schwingungen(Path(ziel))
             # „Spannung Original“ gibt es nur mit der Netzrechnung des Originals (Lauf oder Knopf)

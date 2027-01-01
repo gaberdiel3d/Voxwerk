@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import re
 import weakref
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -2477,3 +2477,89 @@ def zeichne_verformung(
         "skala_max": float(groesste),
         "ueberhoehung": float(ueberhoehung),
     }
+
+
+def zeichne_bruchgefahr(ansicht, gefahr, netz, marke: str) -> dict[str, Any]:
+    """Das Ergebnis nach Auslastung gefärbt, die schwächste Stelle markiert.
+
+    Rot heißt Grenze erreicht oder überschritten, grau nicht bewertet. Die Skala ist fest, damit
+    dieselbe Farbe an jedem Bauteil dasselbe bedeutet.
+
+    Args:
+        ansicht: Der pyvista-Plotter.
+        gefahr: `strength.bruchgefahr.Bruchgefahr` des Laufs.
+        netz: Pfad des Ergebnisnetzes (`ergebnis.stl`, Druckkoordinaten wie das Feld).
+        marke: Steht kurz über der schwächsten Stelle, damit sie sichtbar bleibt.
+
+    Returns:
+        `dreiecke`, `grau` (Anteil der Punkte) und `blick`, die Richtung zur Kamera, aus der die
+        Stelle zu sehen ist.
+    """
+    import matplotlib
+    import pyvista as pv
+
+    from voxwerk.strength.bruchgefahr import auslastung_auf_punkte
+
+    knoten, flaechen = _feines_netz(netz, gefahr.knoten)
+    werte = auslastung_auf_punkte(knoten, gefahr)
+    grau = np.isnan(werte)
+    farben = matplotlib.colormaps["turbo"](np.clip(np.where(grau, 0.0, werte), 0.0, 1.0))[:, :3]
+    farben[grau] = _rgb(FARBE_UNVERFORMT) / 255.0
+    poly = pv.PolyData(knoten, _flaechen(flaechen))
+    poly.point_data["farbe"] = np.round(255.0 * farben).astype(np.uint8)
+    _leere(ansicht)
+    ansicht.add_mesh(
+        poly,
+        scalars="farbe",
+        rgb=True,
+        show_scalar_bar=False,
+        name="bruchgefahr",
+        **{**SCHATTIERUNG, "smooth_shading": False},
+    )
+    ort = np.asarray(gefahr.ort_mm, dtype=np.float64)
+    ansicht.add_point_labels(
+        ort[None],
+        [f"{marke}\n "],  # die leere Zeile hebt den Text über den Punkt
+        name="bruchstelle",
+        font_size=16,
+        text_color="#ffffff",
+        shape=None,  # VTK zeichnet den Kasten bei mittigem Text daneben
+        shadow=True,
+        show_points=True,
+        point_color="#ffffff",
+        point_size=16,
+        render_points_as_spheres=True,
+        always_visible=True,
+        pickable=False,
+        reset_camera=False,
+        justification_horizontal="center",
+        justification_vertical="bottom",
+    )
+    ansicht.add_axes(color=FARBE_ACHSEN)
+    return {
+        "dreiecke": int(len(flaechen)),
+        "grau": float(grau.mean()),
+        "blick": blick_auf(poly, ort),
+    }
+
+
+def blick_auf(poly, ort: np.ndarray) -> tuple[float, float, float]:
+    """Die der acht schrägen Blickrichtungen, aus der `ort` auf der Haut frei zu sehen ist.
+
+    Verdeckt keine den Ort nicht, gilt die, die am ehesten senkrecht auf die Fläche schaut.
+    """
+    mit = poly.compute_normals(
+        cell_normals=False, point_normals=True, split_vertices=False, auto_orient_normals=True
+    )
+    normale = np.asarray(mit.point_data["Normals"])[mit.find_closest_point(ort)]
+    # Von oben zuerst: Bei Gleichstand gewinnt die gewohnte Ansicht.
+    richtungen = np.array([(x, y, z) for z in (1, -1) for x in (1, -1) for y in (1, -1)])
+    guete = richtungen @ normale / np.sqrt(3.0)
+    weite = 2.0 * poly.length
+    start = ort + 1e-3 * poly.length * normale
+    frei = [
+        g > 0.0 and not len(poly.ray_trace(start, start + weite * r)[0])
+        for g, r in zip(guete, richtungen, strict=True)
+    ]
+    beste = richtungen[int(np.argmax(np.round(guete, 6) + 2.0 * np.array(frei)))]
+    return (float(beste[0]), float(beste[1]), float(beste[2]))

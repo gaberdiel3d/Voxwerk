@@ -147,6 +147,7 @@ from voxwerk.postprocess.streben import (
 from voxwerk.postprocess.ungenutzte_lager import nimm_ungenutzte_lager_weg
 from voxwerk.report import (
     BERICHT_HTML,
+    BRUCHGEFAHR_NPZ,
     DICHTEFELD_NPZ,
     ERGEBNIS_OPTIMIERT_STL,
     ERGEBNIS_STL,
@@ -168,6 +169,7 @@ from voxwerk.report import (
 )
 from voxwerk.report.bericht import grenzwert_text
 from voxwerk.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
+from voxwerk.strength.bruchgefahr import schreibe_bruchgefahr
 from voxwerk.strength.knickbild import schreibe_knickformen
 from voxwerk.strength.netzspannung import schreibe_netzspannung
 from voxwerk.strength.pruefung import PRUEFTOLERANZ
@@ -2597,6 +2599,7 @@ def rechne_projekt(
     feld_verformung: dict = {}
     feld_resonanz: dict = {}
     feld_knicken: dict = {}
+    feld_bruch: dict = {}
     original_fertig = None
     if _original_zuerst(nachweis_vorab, original_vorab):
         original_fertig = _rechne_original(
@@ -2633,6 +2636,7 @@ def rechne_projekt(
             frequenzbereiche=aufgabe.frequenzbereiche,
             knicken=knicken,
             knickfeld=feld_knicken,
+            bruchfeld=feld_bruch,
             netz_vorab=nachweis_vorab,
             kontakt_anfang=kontakt_anfang,
         )
@@ -2648,6 +2652,11 @@ def rechne_projekt(
                 )
             except (OSError, ValueError) as fehler:
                 warnungen.append(f"Die Verformung ließ sich nicht ablegen: {fehler}")
+        if nachweis.gelaufen and feld_bruch:
+            try:
+                schreibe_bruchgefahr(ziel / BRUCHGEFAHR_NPZ, feld_bruch["bruchgefahr"])
+            except (OSError, ValueError) as fehler:
+                warnungen.append(f"Die Bruchgefahr ließ sich nicht ablegen: {fehler}")
         if nachweis.gelaufen and nachweis.resonanz is not None and feld_resonanz:
             schwingungen = nachweis.resonanz.schwingungen
             try:

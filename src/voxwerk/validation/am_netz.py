@@ -1369,6 +1369,7 @@ def nachweis_am_netz(
     frequenzbereiche: tuple[Frequenzbereich, ...] = (),
     knicken: bool = False,
     knickfeld: dict[str, Any] | None = None,
+    bruchfeld: dict[str, Any] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -1408,6 +1409,9 @@ def nachweis_am_netz(
     `knicken`: je Lastfall der Knickfaktor (`validation/knicken.py`). Scheitert er, bleibt der
     Nachweis stehen und der Grund steht in `Netznachweis.knicken`. `knickfeld` bekommt `knoten`,
     `tetraeder` und `formen` wie `resonanzfeld`, je Lastfall eine Form (null über „über 100“).
+
+    `bruchfeld`: bekommt unter `bruchgefahr` die Auslastung je Knoten und die schwächste Stelle
+    für die Ansicht „Bruchgefahr“ (`strength/bruchgefahr.py`).
 
     `netz_vorab`: ein Future aus `vernetze_fuer_nachweis` an derselben STL, schon im Hintergrund
     gestartet. Ohne Angabe wird hier vernetzt.
@@ -1470,8 +1474,9 @@ def nachweis_am_netz(
 
     from voxwerk.config.lesen import lastfallname
     from voxwerk.material import steifigkeit
+    from voxwerk.strength.bruchgefahr import Bruchgefahr, ergaenze
     from voxwerk.strength.spannungsbild import von_mises
-    from voxwerk.strength.versagen import auslastung
+    from voxwerk.strength.versagen import auslastung, versagensmoden
     from voxwerk.validation import festigkeit_netz
     from voxwerk.validation.festigkeit_netz import tetmittelpunkte
     from voxwerk.validation.tetraeder_fe import (
@@ -1530,6 +1535,7 @@ def nachweis_am_netz(
 
     nachgiebigkeit = 0.0
     hoechste = 0.0
+    gefahr: dict[str, Any] = {}
     verfahren: set[str] = set()
     iterationen: int | None = None
     residuum: float | None = None
@@ -1632,8 +1638,12 @@ def nachweis_am_netz(
                         "Randknoten zu bewerten."
                     )
                 )
-            je_knoten = auslastung(festigkeit_netz.knotenmittel(basis, ecken), aufgabe.material)
+            am_eck = festigkeit_netz.knotenmittel(basis, ecken)
+            je_knoten = auslastung(am_eck, aufgabe.material)
             dieser = float(np.max(je_knoten[am_knoten]))
+            if bruchfeld is not None:
+                moden = versagensmoden(am_eck, aufgabe.material.festigkeit)
+                ergaenze(gefahr, je_knoten, am_knoten, moden, namen[nummer])
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {namen[nummer]}: Auslastung {dieser:.4f} am Netz")
             sag(f"  Lastfall {namen[nummer]}: Verformung {verformungen[-1].groesste_mm:.3g} mm")
@@ -1655,6 +1665,21 @@ def nachweis_am_netz(
     except (ValueError, RuntimeError) as fehler:
         return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
 
+    if bruchfeld is not None:
+        zaehlt = np.ones(len(gefahr["auslastung"]), dtype=bool)
+        zaehlt[basis.mesh.t[:, ~bewertbar]] = False  # wie `bewertbare_randknoten`, auch innen
+        ort = basis.mesh.p[:, gefahr["stelle"]]
+        bruchfeld["bruchgefahr"] = Bruchgefahr(
+            knoten=np.asarray(basis.mesh.p.T),
+            tetraeder=np.asarray(basis.mesh.t.T),
+            auslastung=gefahr["auslastung"],
+            bewertet=zaehlt,
+            ort_mm=(float(ort[0]), float(ort[1]), float(ort[2])),
+            hoechste=gefahr["hoechste"],
+            mode=gefahr["mode"],
+            lastfall=gefahr["lastfall"] if len(nummern) > 1 else "",
+            sicherheitsfaktor=float(aufgabe.material.sicherheitsfaktor),
+        )
     if verformungsfeld is not None:
         ecken_dofs = basis.nodal_dofs  # (3, Ecken)
         verformungsfeld.update(

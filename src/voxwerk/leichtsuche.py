@@ -63,7 +63,7 @@ GRUND_TEXT = {
     "rand": "Weniger Gewichtsreduktion ist nicht einstellbar. Ändere Last, Werkstoff, Lager oder "
     "Entwurfsraum.",
     "haengt_nicht_am_material": "Die Auslastung sinkt mit mehr Material kaum. Eine einzelne "
-    "Stelle bestimmt die Festigkeit: Schau in der Ansicht „Spannung optimiert“ nach, wo sie "
+    "Stelle bestimmt die Festigkeit: Schau in der Ansicht „Bruchgefahr“ nach, wo sie "
     "liegt, und verstärke das Bauteil dort oder verteile Last und Lager auf eine größere Fläche.",
     "ungeprueft": "Die Suche hört auf, denn das letzte Ergebnis ließ sich nicht prüfen. Ob es "
     "hält, ist damit offen; mehr Material hilft dagegen nicht.",

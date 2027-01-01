@@ -320,7 +320,7 @@ class TestImLauf:
         tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)
         aufrufe: list[int] = []
 
-        def ersatz(*args, spannungsfeld=None, **kwargs):
+        def ersatz(*args, spannungsfeld=None, bruchfeld=None, **kwargs):
             aufrufe.append(1)
             original = Path(args[3]).name == "original.stl"
             if original and original_scheitert:
@@ -330,6 +330,21 @@ class TestImLauf:
                     knoten=knoten,
                     tetraeder=tetraeder,
                     werte=np.array([1.0, 4.0 if original else 2.0]),
+                )
+            if bruchfeld is not None:
+                from voxwerk.strength.bruchgefahr import Bruchgefahr
+
+                assert not original  # am vollen Bauraum fragt niemand danach
+                bruchfeld["bruchgefahr"] = Bruchgefahr(
+                    knoten,
+                    tetraeder,
+                    np.full(5, 0.1),
+                    np.ones(5, bool),
+                    (1, 1, 1),
+                    0.1,
+                    "schub",
+                    "",
+                    2.0,
                 )
             return Netznachweis(
                 nachgiebigkeit_netz=1.0,
@@ -356,6 +371,10 @@ class TestImLauf:
         assert n.hat("optimiert") and n.hat("original")
         assert n.feld("optimiert")[2].tolist() == [1.0, 2.0]
         assert n.feld("original")[2].tolist() == [1.0, 4.0]
+        from voxwerk.strength.bruchgefahr import lies_bruchgefahr
+
+        b = lies_bruchgefahr(pd.ergebnisordner(projekt) / "lauf_001" / "bruchgefahr.npz")
+        assert b.hoechste == 0.1 and b.mode == "schub"
 
     def test_scheitert_das_original_bleibt_das_optimierte_feld(self, tmp_path, monkeypatch) -> None:
         from voxwerk import projekt as modul

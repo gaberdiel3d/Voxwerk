@@ -4,6 +4,7 @@
 
 from voxwerk.report.ausgabe import (
     BERICHT_HTML,
+    BRUCHGEFAHR_NPZ,
     DICHTEFELD_NPZ,
     ERGEBNIS_OPTIMIERT_STL,
     ERGEBNIS_STL,
@@ -36,6 +37,7 @@ from voxwerk.report.bericht import (
 )
 
 __all__ = [
+    "BRUCHGEFAHR_NPZ",
     "BERICHT_HTML",
     "DICHTEFELD_NPZ",
     "ERGEBNIS_OPTIMIERT_STL",

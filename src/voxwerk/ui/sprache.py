@@ -1270,6 +1270,29 @@ KATALOG: dict[str, str] = {
     ),
     "Knicken prüfen": "Check buckling",
     "Knicken": "Buckling",
+    "Bruchgefahr": "Failure risk",
+    "Bricht hier zuerst": "Breaks here first",
+    "Sicherheitsfaktor erreicht": "Target safety factor met",
+    "Sicherheitsfaktor unter Zielwert": "Below target safety factor",
+    "Bauteil versagt unter der angegebenen Last": "Part fails under the given load",
+    "Kritische Beanspruchung": "Critical load mode",
+    "Gerechnet mit Datenblattwerten. Das ersetzt keinen eigenen Test.": (
+        "Calculated with data sheet values. This does not replace your own test."
+    ),
+    "Zug quer zu den Schichten (Z)": "Tension across layers (Z)",
+    "Druck quer zu den Schichten (Z)": "Compression across layers (Z)",
+    "Schub zwischen den Schichten (XZ, YZ)": "Shear between layers (XZ, YZ)",
+    "Zug in der Schichtebene (XY)": "In-plane tension (XY)",
+    "Druck in der Schichtebene (XY)": "In-plane compression (XY)",
+    "Vergleichsspannung nach von Mises": "Von Mises stress",
+    "Auslastung [%]": "Utilisation [%]",
+    "Rot: Grenze erreicht": "Red: limit reached",
+    "Grau: nicht bewertet, nahe an Lager oder Last": (
+        "Grey: not evaluated, close to a fixture or load"
+    ),
+    "Die Bruchgefahr braucht je Knoten einen Wert.": (
+        "The failure risk needs one value for each node."
+    ),
     "alle bis": "all up to",
     "Faktor": "Factor",
     (
@@ -5160,11 +5183,11 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     (
         "Die Auslastung sinkt mit mehr Material kaum. Eine einzelne Stelle bestimmt die "
-        "Festigkeit: Schau in der Ansicht „Spannung optimiert“ nach, wo sie liegt, und "
+        "Festigkeit: Schau in der Ansicht „Bruchgefahr“ nach, wo sie liegt, und "
         "verstärke das Bauteil dort oder verteile Last und Lager auf eine größere Fläche."
     ): (
         "The utilisation hardly drops with more material. A single spot governs the strength: "
-        "use the view “Optimised stress” to see where it is, and reinforce the part there or "
+        "use the view “Failure risk” to see where it is, and reinforce the part there or "
         "spread the load and fixtures over a larger area."
     ),
     "Du hast die Suche beendet.": "You ended the search.",
