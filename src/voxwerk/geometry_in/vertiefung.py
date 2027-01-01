@@ -305,7 +305,10 @@ def achse_der_flaechen(flaechen: Sequence[Flaeche]) -> np.ndarray:
         raise ValueError("Die Flächen liegen nicht rundherum um eine gemeinsame Achse.")
     # Die Normalen der Seitenflächen legen die Achse genauer fest als zwei von ihnen.
     seiten = np.abs(n @ achse) < 0.02
-    achse = np.linalg.svd(n[seiten] * np.sqrt(inhalt[seiten])[:, None])[2][-1]
+    # `full_matrices` nur bei weniger als drei Zeilen: Sonst legt numpy eine Matrix Dreiecke mal
+    # Dreiecke an (300.000 Dreiecke: 128 GB).
+    gewichtet = n[seiten] * np.sqrt(inhalt[seiten])[:, None]
+    achse = np.linalg.svd(gewichtet, full_matrices=len(gewichtet) < 3)[2][-1]
     return achse * np.sign(achse[int(np.argmax(np.abs(achse)))])
 
 

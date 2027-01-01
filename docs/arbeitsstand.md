@@ -15522,3 +15522,12 @@ einzelnen geschützten Bereichen, beim Bearbeiten. Beschreibung im Konzept.
   betroffenen Tests erneut grün.
 - **Stand.** Vom Nutzer nach dem Handtest zum Einchecken freigegeben. Zugesagt als Nächstes: im Auswahlfeld „Einzelne Fläche / Ganze
   Form“ und „Gleiche dazu“, danach dasselbe Feld bei Symmetrie, Fliehkraft, Bettfläche und Messen.
+
+## „Ganze Form“ und „Gleiche dazu“ verworfen (01.01.2027)
+
+Gebaut, vom Nutzer angesehen und wieder ausgebaut: In dieser Form kennt er es aus keinem anderen Programm, und an verwickelten Bauteilen kann
+die Erkennung leicht falsch liegen. Nicht wieder anbieten. Ausgewählt wird Fläche für Fläche wie bisher; das gemeinsame Auswahlfeld für
+Symmetrie, Fliehkraft, Bettfläche und Messen bleibt geplant.
+
+Geblieben ist eine Korrektur, die dabei auffiel: `achse_der_flaechen` legte bei feinen Netzen eine Matrix Dreiecke mal Dreiecke an
+(300.000 Dreiecke: 128 GB) und brach ab. Das traf auch gemeinsame Schutzbereiche. Bei 19.000 Dreiecken 2,1 s vorher, 0,03 s nachher.

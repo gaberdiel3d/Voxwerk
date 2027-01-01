@@ -258,3 +258,17 @@ class TestInDateiUndExport:
         assert len(linien) > 20 and linien.max() < len(punkte)
         for mitte, radius, laenge in zone.huellzylinder():
             assert abs(mitte[1]) < 1e-6 and 4.0 < radius < 8.0 and laenge > 0.9
+
+
+def test_ein_feines_netz_braucht_keine_riesige_matrix():
+    """300.000 Dreiecke verlangten 128 GB; gebraucht werden nur drei Richtungen (01.01.2027)."""
+    import trimesh
+
+    from voxwerk.geometry_in.vertiefung import achse_der_flaechen
+
+    rohr = trimesh.creation.annulus(r_min=4.0, r_max=10.0, height=10.0, sections=64)
+    p, d = np.asarray(rohr.vertices), np.asarray(rohr.faces)
+    for _ in range(4):
+        p, d = trimesh.remesh.subdivide(p, d)
+    assert len(d) > 100_000
+    assert np.allclose(np.abs(achse_der_flaechen([(p, d)])), [0.0, 0.0, 1.0], atol=1e-9)
