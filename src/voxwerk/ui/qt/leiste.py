@@ -327,7 +327,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
                     Befehl(
                         "symmetrie.dreh",
                         "Drehsymmetrie",
-                        "Für runde Teile: Bohrung in der Mitte anklicken, danach den 0°-Punkt. "
+                        "Für runde Teile: Bohrung oder etwas anderes Rundes anklicken, danach den "
+                        "0°-Punkt. "
                         "Der Entwurf wiederholt sich so oft um die Achse, wie du angibst.",
                         "symmetrie_dreh",
                         "_markiermodus_symmetrie_dreh",

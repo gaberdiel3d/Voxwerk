@@ -154,8 +154,83 @@ def test_eine_ebene_flaeche_gibt_keine_drehachse(rad, monkeypatch, gemeldet):
     rad._markiermodus_symmetrie_dreh()
     _klicke(rad, monkeypatch, MITTE + (12, 0, 8))
     w = rad._symmetriefenster
-    assert "keine Bohrung" in w._hinweis.text() and w.auswahlknoepfe[0].isChecked()
+    assert "nichts Rundes" in w._hinweis.text() and w.auswahlknoepfe[0].isChecked()
     assert not w._ok.isEnabled()
+
+
+@pytest.fixture
+def knauf(anwendung, monkeypatch, tmp_path):  # noqa: F811
+    """Ein rundes Teil ohne Bohrung, mit Kerbe bei 90° (`test_ui_bezug.py`)."""
+    from test_ui_bezug import baue_knauf
+
+    from voxwerk.ui.qt.fenster import Hauptfenster
+
+    pfad = baue_knauf(tmp_path / "knauf.step")
+    monkeypatch.setattr(
+        qt.QInputDialog,
+        "getItem",
+        staticmethod(lambda _e, _t, _x, items, *a, **k: (items[0], True)),
+    )
+    f = Hauptfenster()
+    f.oeffne(pfad)
+    yield f
+    f.close()
+
+
+KNAUF = np.array([30.0, 40.0, 0.0])
+AUSSEN = KNAUF + (20 * np.cos(np.radians(-60)), 20 * np.sin(np.radians(-60)), 5)
+
+
+@pytest.mark.parametrize(
+    ("achse", "name"),
+    [(AUSSEN, "Runde Außenfläche"), (KNAUF + (7.05, 2.57, 14), "Kegel")]
+    + [(AUSSEN - (0, 0, 5), "Runde Kante")],
+)
+def test_ein_rundes_teil_ohne_bohrung(knauf, monkeypatch, gemeldet, achse, name):
+    knauf._markiermodus_symmetrie_dreh()
+    _klicke(knauf, monkeypatch, achse)
+    w = knauf._symmetriefenster
+    assert w.auswahlknoepfe[0].text() == f"✓ {name}"
+    _klicke(knauf, monkeypatch, KNAUF + (1.5, 16, 10))  # obere Kante am Grund der Kerbe
+    assert w.auswahlknoepfe[1].text() == "✓ Kante"
+    assert w.ergebnis.winkel_grad == pytest.approx(90.0, abs=0.1)
+    assert np.allclose(w.ergebnis.achse_punkt_mm[:2], KNAUF[:2], atol=0.03)
+    w.auswahlknoepfe[1].click()
+    _klicke(knauf, monkeypatch, KNAUF + (3, 16, 10))
+    assert w.auswahlknoepfe[1].text() == "✓ Ecke"
+    assert w.ergebnis.winkel_grad == pytest.approx(np.degrees(np.arctan2(16, 3)), abs=0.1)
+    w.accept()
+    assert knauf.aktuelle_konfiguration().drehsymmetrie is not None and not gemeldet
+
+
+def test_liegt_die_mitte_auf_der_achse_zaehlt_der_klick(knauf, monkeypatch, gemeldet):
+    """Der Außenrand läuft um die Achse; seine Mitte gibt keine Richtung."""
+    knauf._markiermodus_symmetrie_dreh()
+    _klicke(knauf, monkeypatch, AUSSEN)
+    _klicke(knauf, monkeypatch, AUSSEN - (0, 0, 5))
+    w = knauf._symmetriefenster
+    assert w.auswahlknoepfe[1].text() == "✓ Punkt"
+    assert w.ergebnis.winkel_grad == pytest.approx(300.0, abs=0.1)
+
+
+def test_es_leuchtet_nur_was_das_feld_nimmt(knauf, monkeypatch):
+    def zeige(ort):
+        treffer = (knauf._system.punkt_hin(np.asarray(ort, float)), np.array([0.0, 0, 1]))
+        monkeypatch.setattr(type(knauf), "_picke", lambda _s, *a: treffer)
+        knauf._zeige_flaeche_unter_zeiger()
+        return knauf._hoverflaeche, "kante_unter_zeiger" in knauf.ansicht.actors
+
+    knauf._markiermodus_symmetrie_dreh()
+    assert zeige(KNAUF + (15, 0, 10)) == (None, False)  # eben: keine Achse
+    flaeche, kante = zeige(AUSSEN)
+    assert flaeche is not None and not kante
+    assert zeige(AUSSEN - (0, 0, 5))[1]
+    _klicke(knauf, monkeypatch, AUSSEN)
+    assert "kante_unter_zeiger" not in knauf.ansicht.actors
+    assert zeige(KNAUF + (3, 16, 10))[1]  # Ecke
+    assert zeige(KNAUF + (15, 0, 10))[0] is not None  # jetzt geht auch eine ebene Fläche
+    knauf._symmetriefenster.reject()
+    assert "kante_unter_zeiger" not in knauf.ansicht.actors
 
 
 def test_dieselbe_bohrung_als_nullpunkt_nimmt_den_klick(rad, monkeypatch, gemeldet):

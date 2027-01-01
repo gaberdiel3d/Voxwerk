@@ -51,10 +51,15 @@ AUSWAHLFELDER: dict[str, tuple[str, tuple[tuple[str, str], tuple[str, str]]]] = 
     DREH: (
         "Drehsymmetrie",
         (
-            ("Drehachse", "Bohrung in der Mitte anklicken. Eine runde Außenfläche geht auch."),
+            (
+                "Drehachse",
+                "Etwas Rundes anklicken, das um die Mitte liegt: Bohrung, runde Außenfläche, Kegel "
+                "oder runde Kante.",
+            ),
             (
                 "0°-Punkt",
-                "Hier beginnt die Teilung: zum Beispiel eine Schraubenbohrung am Rand anklicken.",
+                "Hier beginnt die Teilung: Bohrung, Kante, Ecke oder Fläche neben der Achse "
+                "anklicken. Es zählt ihre Mitte.",
             ),
         ),
     ),
@@ -62,15 +67,21 @@ AUSWAHLFELDER: dict[str, tuple[str, tuple[tuple[str, str], tuple[str, str]]]] = 
 """Je Markierart der Titel und die Auswahlfelder: Name und was zu tun ist, solange es wartet."""
 
 
+AUF_DER_ACHSE_MM = 0.2
+"""Näher an der Drehachse gibt eine Mitte keine Richtung an; im Netz liegt sie nie genau darauf.
+[A]"""
+
+
 @dataclass(frozen=True)
 class Klick:
-    """Ein Klick auf das Bauteil: Punkt, Flächennormale und, an einer runden Fläche, ihre Achse."""
+    """Ein Klick auf das Bauteil: Punkt, Flächennormale und, bei der Drehsymmetrie, was dort liegt
+    (`ui/bezug.py`): sein Name, seine Mitte und bei etwas Rundem die Achse."""
 
     punkt_mm: np.ndarray
     normale: np.ndarray
     mitte_mm: np.ndarray | None = None
     achse: np.ndarray | None = None
-    loch: bool = False
+    name: str = "Punkt"
 
 
 @dataclass(frozen=True)
@@ -226,20 +237,23 @@ class Symmetriefenster(QtWidgets.QDialog):
         """Ein Klick im Bild belegt das wartende Feld; danach wartet das nächste leere."""
         if self._wartet is None:
             return
-        rund = klick.achse is not None
-        if self.art == DREH and self._wartet == 0 and not rund:
+        if self.wartet_auf_achse() and klick.achse is None:
             self._sage(
-                "Hier ist keine Bohrung und keine runde Außenfläche. Klicke die Bohrung in der "
-                "Mitte an, damit die Drehachse feststeht."
+                "Hier ist nichts Rundes. Die Drehachse geben eine Bohrung, eine runde Außenfläche, "
+                "ein Kegel oder eine runde Kante."
             )
             return
-        if self.art == DREH and rund:
-            text = "Bohrung" if klick.loch else "Runde Außenfläche"
-        else:
-            text = "Fläche" if self.art == "symmetrie.mitte" else "Punkt"
+        text = "Fläche" if self.art == "symmetrie.mitte" else klick.name
         self._wahl[self._wartet] = _Wahl(uebersetze(text), klick)
         self._wartet = next((i for i, w in enumerate(self._wahl) if w is None), None)
         self._rechne()
+
+    def wartet_auf_achse(self) -> bool:
+        return self.art == DREH and self._wartet == 0
+
+    def wartet(self) -> bool:
+        """Ob ein Klick im Bild gerade etwas auswählt."""
+        return self._wartet is not None
 
     def _warte_auf(self, nummer: int) -> None:
         self._wartet = nummer
@@ -300,22 +314,23 @@ class Symmetriefenster(QtWidgets.QDialog):
 
     def _dreh(self) -> DrehsymmetrieAngabe:
         achse, null = (w.klick for w in self._wahl if w is not None)
-        # An einer Bohrung zählt ihre Mitte. Liegt die auf der Drehachse (dieselbe Bohrung noch
-        # einmal, etwa an ihrer Passfedernut), gibt nur der angeklickte Punkt eine Richtung an.
-        moegliche = [p for p in (null.mitte_mm, null.punkt_mm) if p is not None]
-        for i, punkt in enumerate(moegliche):
-            try:
-                angabe = DrehsymmetrieAngabe(
-                    achse_punkt_mm=achse.mitte_mm,
-                    achse_richtung=achse.achse,
-                    nullpunkt_mm=punkt,
-                    anzahl=self._anzahl.value(),
-                    gespiegelt=self._gespiegelt.isChecked(),
-                )
-                break
-            except ValueError:
-                if i == len(moegliche) - 1:
-                    raise
+        # Es zählt die Mitte des Angeklickten. Liegt sie auf der Drehachse (Oberseite, Außenrand,
+        # dieselbe Bohrung noch einmal), gibt nur der angeklickte Punkt eine Richtung an.
+        punkt = null.punkt_mm
+        if null.mitte_mm is not None:
+            weg = null.mitte_mm - achse.mitte_mm
+            weg = weg - (weg @ achse.achse) * achse.achse / float(achse.achse @ achse.achse)
+            if float(np.linalg.norm(weg)) > AUF_DER_ACHSE_MM:
+                punkt = null.mitte_mm
+            else:
+                self._wahl[1] = _Wahl(uebersetze("Punkt"), Klick(punkt, null.normale))
+        angabe = DrehsymmetrieAngabe(
+            achse_punkt_mm=achse.mitte_mm,
+            achse_richtung=achse.achse,
+            nullpunkt_mm=punkt,
+            anzahl=self._anzahl.value(),
+            gespiegelt=self._gespiegelt.isChecked(),
+        )
         with QtCore.QSignalBlocker(self._winkel):
             self._winkel.setValue(angabe.winkel_grad)
         return angabe

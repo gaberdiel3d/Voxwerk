@@ -15531,3 +15531,17 @@ Symmetrie, Fliehkraft, Bettfläche und Messen bleibt geplant.
 
 Geblieben ist eine Korrektur, die dabei auffiel: `achse_der_flaechen` legte bei feinen Netzen eine Matrix Dreiecke mal Dreiecke an
 (300.000 Dreiecke: 128 GB) und brach ab. Das traf auch gemeinsame Schutzbereiche. Bei 19.000 Dreiecken 2,1 s vorher, 0,03 s nachher.
+
+## Drehsymmetrie an Teilen ohne Bohrung (01.01.2027)
+
+Wunsch des Nutzers: Runde Teile haben nicht immer eine Bohrung. Neu ist `ui/bezug.py` (ohne Qt): was ein Klick als Drehachse oder als
+0°-Punkt liefert, auch Kanten und Ecken. Die Kanten kommen aus `ui/messen.py`, wie beim Messen.
+
+- **Analyse.** Gemessen an einem runden Teil ohne Bohrung, STEP und STL. Angenommen: `SCHARF_GRAD` und `ECKE_GRAD` (30°, damit Nähte
+  geteilter Bohrungen keine Kanten und Kreisstücke keine Ecken sind), `AUF_DER_ACHSE_MM` (0,2 mm; näher an der Achse zählt der angeklickte
+  Punkt statt der Mitte). Geändert hat sich: Bei einer ebenen Fläche neben der Achse zählt ihre Mitte, nicht mehr der Klick.
+- **Aufräumen.** Kantensuche und Kantennähe stehen für Messen und Symmetrie an einer Stelle.
+- **Optimierung.** Keine. An 524.000 Dreiecken braucht ein Klick 0,2 bis 0,5 s, an einer Kante 0,003 s; einmal je Bauteil 0,4 s.
+- **Richtigkeit.** `test_ui_bezug`, `test_ui_drehsymmetrie`, Bilder geprüft, alle Fenstertests grün (1551). Handtest des
+  Nutzers bestanden. Danach: Fliehkraft, Bettfläche,
+  Messen mit demselben Auswahlfeld.

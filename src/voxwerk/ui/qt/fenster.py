@@ -126,6 +126,7 @@ from voxwerk.ui.bereiche import (
     verlaengerung_von,
     zone_aus_fund,
 )
+from voxwerk.ui.bezug import Bezug, achse_unter_klick, punkt_unter_klick, scharfe_kanten
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
     massenbild,
@@ -149,6 +150,7 @@ from voxwerk.ui.klick import (
 )
 from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.materialwerte import weicht_ab
+from voxwerk.ui.messen import Kanten, baue_kanten, messe_merkmal
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.aktualisieren import Aktualisierer
@@ -1348,7 +1350,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._hoverzeit.setInterval(HOVER_RUHE_MS)
         self._hoverzeit.timeout.connect(self._zeige_flaeche_unter_zeiger)
         self.ansicht.iren.add_observer("MouseMoveEvent", self._maus_bewegt)
-        self._hoverflaeche: int | None = None
+        self._hoverflaeche: object = None
+        """Was gerade leuchtet: die Nummer der Fläche oder die Lage einer Kante."""
+        self._scharfe: Kanten | None = None
+        self._scharfe_fuer: object = None
         return rahmen
 
     def _setze_markierung(self, art: str, unterart: str | None = None) -> None:
@@ -1384,8 +1389,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if neu == AUS:
             from voxwerk.ui.qt.szene import setze_farben_zurueck
 
+            self._ohne_hervorhebung()
             setze_farben_zurueck(self.ansicht)
-            self._hoverflaeche = None
             self._zeige_markierungen()
             self.ansicht.render()
         elif neu in AUSWAHLFELDER:
@@ -1793,6 +1798,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return  # Punkte statt Flächen: Das Einfärben der Fläche unter dem Zeiger stört nur.
         self._hoverzeit.start()
 
+    def _ohne_hervorhebung(self) -> None:
+        """Unter dem Zeiger ist nichts zum Auswählen."""
+        if self._hoverflaeche is not None:
+            from voxwerk.ui.qt.szene import zeichne_kante_unter_zeiger
+
+            self._stelle_grundfarben_her()
+            zeichne_kante_unter_zeiger(self.ansicht, None)
+            self._hoverflaeche = None
+            self.ansicht.render()
+
     def _sucht_flaeche(self) -> bool:
         """Ob der nächste Klick im Bild eine Fläche wählt; dann leuchtet sie unter dem Zeiger."""
         if self._system is None:
@@ -1812,17 +1827,30 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from voxwerk.ui.qt.szene import (
             FARBE_UNTER_ZEIGER,
             faerbe_flaechen,
+            zeichne_kante_unter_zeiger,
         )
 
         if not self._sucht_flaeche():
             return
         treffer = self._picke()
         if treffer is None:
-            if self._hoverflaeche is not None:
-                self._stelle_grundfarben_her()
-                self._hoverflaeche = None
-                self.ansicht.render()
+            self._ohne_hervorhebung()
             return
+        if self._markierung == DREH and self._markierbild is None:
+            # Hier wählt ein Klick auch Kanten und Ecken, und nicht jede Fläche passt.
+            offen = self._symmetriefenster is not None and self._symmetriefenster.wartet()
+            bezug = self._bezug_unter(treffer[0]) if offen else None
+            if bezug is None:
+                self._ohne_hervorhebung()
+                return
+            if bezug.segmente is not None:
+                kennung = bezug.segmente.tobytes()
+                if kennung != self._hoverflaeche:
+                    self._ohne_hervorhebung()
+                    zeichne_kante_unter_zeiger(self.ansicht, bezug.segmente)
+                    self._hoverflaeche = kennung
+                    self.ansicht.render()
+                return
 
         punkte, dreiecke = self._gedrehtes_netz()
         zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(treffer[0], dtype=np.float64))
@@ -1835,6 +1863,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # der Hover alle Farben zurueck -- und loeschte damit die
         # Markierungen, bis etwas anderes sie neu malte.
         self._stelle_grundfarben_her()
+        zeichne_kante_unter_zeiger(self.ansicht, None)
         faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), FARBE_UNTER_ZEIGER)
         self._hoverflaeche = marke
         self.ansicht.render()
@@ -4659,8 +4688,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _messe_klick(self) -> None:
         """Ein Klick im Messmodus: ein Punkt oder ein Merkmal, je nach Art."""
-        from voxwerk.ui.messen import baue_kanten, messe_merkmal
-
         if "bauteil" not in self.ansicht.actors or self._system is None:
             self.statusBar().showMessage(
                 "Gemessen wird am Bauteil (Entwurfsraum oder Original), nicht am Ergebnis.",
@@ -4674,11 +4701,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ort = np.asarray(treffer[0], dtype=np.float64)
         punkte, dreiecke, zelle = self._flaeche_unter_klick(ort)
         wissen = self._flaechenwissen(punkte, dreiecke)
-        kennung = (id(punkte), len(dreiecke))
-        if getattr(self, "_kanten_fuer", None) != kennung:
-            self._kanten = baue_kanten(dreiecke, wissen.marken)
-            self._kanten_fuer = kennung
-        diagonale = float(np.linalg.norm(punkte.max(axis=0) - punkte.min(axis=0)))
         try:
             messung = messe_merkmal(
                 punkte,
@@ -4686,8 +4708,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 zelle,
                 ort,
                 wissen,
-                0.012 * diagonale,
-                self._kanten,
+                self._kantennaehe(punkte),
+                self._netzkanten(punkte, dreiecke),
                 laenge=self._einheiten.einheit("laenge"),  # Audit B27
             )
         except ValueError as fehler:
@@ -4888,16 +4910,54 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         werte = auswahl_aus_klick(self._system, ort, normale, art="ebene").werte
         klick = Klick(np.asarray(werte["punkt_mm"], float), np.asarray(werte["normale"], float))
-        fund = self._flaechenfund(ort)
-        if isinstance(fund, Zylinderfund):
-            rund = flaeche_aus_fund(self._system, fund).werte
+        bezug = self._bezug_unter(ort) if self._markierung == DREH else None
+        if bezug is not None:
+            achse = None if bezug.achse is None else self._system.richtung_zurueck(bezug.achse)
             klick = replace(
                 klick,
-                mitte_mm=np.asarray(rund["mittelpunkt_mm"], float),
-                achse=np.asarray(rund["achse"], float),
-                loch=fund.loch,
+                name=bezug.name,
+                mitte_mm=np.asarray(self._system.punkt_zurueck(bezug.punkt_mm), float),
+                achse=None if achse is None else np.asarray(achse, float),
             )
         self._symmetriefenster.nimm(klick)
+        self._ohne_hervorhebung()
+
+    def _bezug_unter(self, ort) -> Bezug | None:
+        """Was ein Klick an `ort` als Drehachse oder 0°-Punkt wählt (`ui/bezug.py`); `None`, wenn
+        das wartende Feld dort nichts findet."""
+        punkte, dreiecke, zelle = self._flaeche_unter_klick(ort)
+        wissen = self._flaechenwissen(punkte, dreiecke)
+        if self._scharfe_fuer is not wissen:
+            self._scharfe = scharfe_kanten(punkte, dreiecke, self._netzkanten(punkte, dreiecke))
+            self._scharfe_fuer = wissen
+        fenster = self._symmetriefenster
+        suche = (
+            achse_unter_klick
+            if fenster is not None and fenster.wartet_auf_achse()
+            else punkt_unter_klick
+        )
+        return suche(
+            punkte,
+            dreiecke,
+            zelle,
+            np.asarray(ort, dtype=np.float64),
+            wissen,
+            self._scharfe,
+            self._kantennaehe(punkte),
+        )
+
+    @staticmethod
+    def _kantennaehe(punkte: np.ndarray) -> float:
+        """So nah an einer Kante gilt ein Klick ihr und nicht der Fläche daneben."""
+        return 0.012 * float(np.linalg.norm(punkte.max(axis=0) - punkte.min(axis=0)))
+
+    def _netzkanten(self, punkte, dreiecke) -> Kanten:
+        """Die Bauteilkanten des gezeigten Netzes, einmal je Bauteil."""
+        kennung = (id(punkte), len(dreiecke))
+        if getattr(self, "_kanten_fuer", None) != kennung:
+            self._kanten = baue_kanten(dreiecke, self._flaechenwissen(punkte, dreiecke).marken)
+            self._kanten_fuer = kennung
+        return self._kanten
 
     def _drehsymmetrie_festlegen(self) -> None:
         """Aus der Liste: das Fenster mit der vorhandenen Drehsymmetrie."""

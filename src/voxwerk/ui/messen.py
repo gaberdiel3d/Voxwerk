@@ -67,7 +67,7 @@ class Messung:
     segmente: np.ndarray | None = None
     """Hervorgehobene Linien, Form `(k, 2, 3)`."""
     mitte: np.ndarray | None = None
-    """Bei einem runden Merkmal: der Mittelpunkt."""
+    """Bei einem runden Merkmal: der Mittelpunkt (auch bei einem Bogen)."""
     achse: np.ndarray | None = None
     """Bei einem runden Merkmal: die Achse (Einheitsvektor)."""
     radius_mm: float = 0.0
@@ -209,6 +209,8 @@ class Kanten:
     """Knotenpaare, Form `(k, 2)`."""
     paare: np.ndarray
     """Flächenpaar je Segment, Form `(k, 2)` (kleinere Nummer zuerst; `-1` für offenen Rand)."""
+    dreiecke: np.ndarray
+    """Die zwei Dreiecke an jedem Segment, Form `(k, 2)` (`-1` als zweites für offenen Rand)."""
 
 
 def baue_kanten(dreiecke: np.ndarray, marken: np.ndarray) -> Kanten:
@@ -221,7 +223,7 @@ def baue_kanten(dreiecke: np.ndarray, marken: np.ndarray) -> Kanten:
     if not len(dreiecke):
         # Ein leeres Netz hat keine Kanten; die Indizes unten liefen sonst ins Leere (Audit B27).
         leer = np.zeros((0, 2), dtype=np.int64)
-        return Kanten(segmente=leer, paare=leer.copy())
+        return Kanten(segmente=leer, paare=leer.copy(), dreiecke=leer.copy())
     kanten = np.concatenate([dreiecke[:, [0, 1]], dreiecke[:, [1, 2]], dreiecke[:, [2, 0]]])
     dreieck = np.tile(np.arange(len(dreiecke)), 3)
     schluessel = np.sort(kanten, axis=1)
@@ -240,7 +242,11 @@ def baue_kanten(dreiecke: np.ndarray, marken: np.ndarray) -> Kanten:
     erste = np.concatenate([marken[t[gepaart]], marken[t[rand]]])
     zweite = np.concatenate([marken[t[gepaart + 1]], np.full(rand.size, -1, dtype=np.int64)])
     paare = np.sort(np.stack([erste, zweite], axis=1), axis=1)
-    return Kanten(segmente=segmente, paare=paare)
+    an = np.stack(
+        [np.concatenate([t[gepaart], t[rand]]), np.concatenate([t[gepaart + 1], 0 * rand - 1])],
+        axis=1,
+    )
+    return Kanten(segmente=segmente, paare=paare, dreiecke=an)
 
 
 def _abstand_zu_segmenten(ort: np.ndarray, punkte: np.ndarray, segmente: np.ndarray) -> np.ndarray:
@@ -249,6 +255,17 @@ def _abstand_zu_segmenten(ort: np.ndarray, punkte: np.ndarray, segmente: np.ndar
     laenge2 = np.maximum(np.einsum("ij,ij->i", ab, ab), 1e-300)
     t = np.clip(np.einsum("ij,ij->i", ort - a, ab) / laenge2, 0.0, 1.0)
     return np.linalg.norm(a + t[:, None] * ab - ort, axis=1)
+
+
+def naechste_kante(
+    punkte: np.ndarray, kanten: Kanten, ort: np.ndarray, toleranz_mm: float
+) -> int | None:
+    """Die Nummer des Segments am nächsten bei `ort`; `None`, wenn keins nah genug liegt."""
+    if not len(kanten.segmente):
+        return None
+    abstand = _abstand_zu_segmenten(ort, punkte, kanten.segmente)
+    nummer = int(np.argmin(abstand))
+    return nummer if abstand[nummer] <= toleranz_mm else None
 
 
 def _kette(kanten: Kanten, nummer: int) -> np.ndarray:
@@ -267,9 +284,10 @@ def _kette(kanten: Kanten, nummer: int) -> np.ndarray:
     return gleiches[etikett[umgekehrt[:, 0]] == gesucht]
 
 
-def _kante(
+def kante_bei(
     punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray, einheit: eh.Einheit = MM
 ) -> Messung:
+    """Die Kante, zu der das Segment `nummer` gehört, mit Länge oder Durchmesser."""
     kette = _kette(kanten, nummer)
     seg = kanten.segmente[kette]
     ecken = np.unique(seg)
@@ -308,6 +326,8 @@ def _kante(
                 2.0 * radius,
                 ort,
                 segmente=segmente,
+                mitte=kreis_3d,
+                achse=achse,
             )
     return Messung("kante", f"l = {_l(laenge, einheit)}", laenge, ort, segmente=segmente)
 
@@ -388,9 +408,7 @@ def messe_merkmal(
     ort = np.asarray(ort, dtype=np.float64)
     if kanten is None:
         kanten = baue_kanten(dreiecke, wissen.marken)
-    if len(kanten.segmente):
-        abstand = _abstand_zu_segmenten(ort, punkte, kanten.segmente)
-        nummer = int(np.argmin(abstand))
-        if abstand[nummer] <= kantentoleranz_mm:
-            return _kante(punkte, kanten, nummer, ort, laenge)
+    nummer = naechste_kante(punkte, kanten, ort, kantentoleranz_mm)
+    if nummer is not None:
+        return kante_bei(punkte, kanten, nummer, ort, laenge)
     return _flaeche(punkte, dreiecke, int(zelle), ort, wissen, laenge)

@@ -605,18 +605,18 @@ KATALOG: dict[str, str] = {
     ),
     "Drehsymmetrie": "Cyclic symmetry",
     (
-        "Für runde Teile: Bohrung in der Mitte anklicken, danach den 0°-Punkt. Der Entwurf "
-        "wiederholt sich so oft um die Achse, wie du angibst."
+        "Für runde Teile: Bohrung oder etwas anderes Rundes anklicken, danach den 0°-Punkt. "
+        "Der Entwurf wiederholt sich so oft um die Achse, wie du angibst."
     ): (
-        "For round parts: click the hole in the center, then the 0° point. The design repeats "
-        "around the axis as many times as you set."
+        "For round parts: click the hole or another round feature, then the 0° point. "
+        "The design repeats around the axis as many times as you set."
     ),
     (
-        "Hier ist keine Bohrung und keine runde Außenfläche. Klicke die Bohrung in der Mitte an, "
-        "damit die Drehachse feststeht."
+        "Hier ist nichts Rundes. Die Drehachse geben eine Bohrung, eine runde Außenfläche, ein "
+        "Kegel oder eine runde Kante."
     ): (
-        "There is no hole and no round outer face here. Click the hole in the center to set the "
-        "axis."
+        "There is nothing round here. The axis comes from a hole, a round outer face, a cone or a "
+        "round edge."
     ),
     (
         "In so viele gleiche Abschnitte wird geteilt. Am besten so oft, wie sich die Bohrungen im "
@@ -721,6 +721,10 @@ KATALOG: dict[str, str] = {
     "Punkt": "Point",
     "Bohrung": "Hole",
     "Runde Außenfläche": "Round outer face",
+    "Kegel": "Cone",
+    "Runde Kante": "Round edge",
+    "Kante": "Edge",
+    "Ecke": "Corner",
     "festgelegt": "set",
     "Erste Fläche im Bild anklicken.": "Click the first face in the view.",
     "Zweite Fläche anklicken. Sie muss parallel zur ersten sein.": (
@@ -728,11 +732,15 @@ KATALOG: dict[str, str] = {
     ),
     "Ersten Punkt auf dem Bauteil anklicken.": "Click the first point on the part.",
     "Zweiten Punkt auf dem Bauteil anklicken.": "Click the second point on the part.",
-    "Bohrung in der Mitte anklicken. Eine runde Außenfläche geht auch.": (
-        "Click the hole in the center. A round outer face works too."
+    "Etwas Rundes anklicken, das um die Mitte liegt: Bohrung, runde Außenfläche, Kegel oder runde "
+    "Kante.": (
+        "Click something round that lies around the center: a hole, round outer face, cone or "
+        "round edge."
     ),
-    "Hier beginnt die Teilung: zum Beispiel eine Schraubenbohrung am Rand anklicken.": (
-        "The first sector starts here: for example, click a screw hole near the edge."
+    "Hier beginnt die Teilung: Bohrung, Kante, Ecke oder Fläche neben der Achse anklicken. Es "
+    "zählt ihre Mitte.": (
+        "The first sector starts here: click a hole, edge, corner or face next to the axis. Its "
+        "center counts."
     ),
     "Mit OK übernehmen. Ein Feld anklicken, um neu auszuwählen.": (
         "Apply with OK. Click a field to select again."

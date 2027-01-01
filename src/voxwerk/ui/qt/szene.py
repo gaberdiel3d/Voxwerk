@@ -876,6 +876,32 @@ def _zeichne_drehsymmetrie(ansicht, system, punkte: np.ndarray, angabe) -> int:
     return int(angabe.anzahl)
 
 
+def zeichne_kante_unter_zeiger(ansicht, segmente: np.ndarray | None) -> None:
+    """Hebt eine Kante `(k, 2, 3)` oder Ecke (ein Segment ohne Länge) hervor; `None`: weg."""
+    if "kante_unter_zeiger" in ansicht.actors:
+        ansicht.remove_actor("kante_unter_zeiger", render=False)
+    if segmente is None:
+        return
+    import pyvista as pv
+
+    segmente = np.asarray(segmente, dtype=np.float64)
+    gemeinsam = {
+        "name": "kante_unter_zeiger",
+        "color": FARBE_UNTER_ZEIGER,
+        "pickable": False,
+        "reset_camera": False,
+        "render": False,
+    }
+    if np.allclose(segmente[:, 0], segmente[:, 1]):
+        ansicht.add_points(
+            segmente[0, :1], point_size=16, render_points_as_spheres=True, **gemeinsam
+        )
+    else:
+        ansicht.add_mesh(
+            pv.line_segments_from_points(segmente.reshape(-1, 3)), line_width=7, **gemeinsam
+        )
+
+
 def zeichne_gewaehltes(
     ansicht, stellen: list[tuple[np.ndarray, str]], farbe: str = FARBE_SYMMETRIE
 ) -> None:
