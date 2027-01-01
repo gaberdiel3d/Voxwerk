@@ -15,16 +15,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from voxwerk.ui.flaechen import Flaechenwissen, finde_ebene, finde_kegel, finde_zylinder
-from voxwerk.ui.messen import GERADE, Kanten, kante_bei, naechste_kante
+from voxwerk.ui.messen import GERADE, Kanten, ecke_an, kante_bei, naechste_kante
 
 SCHARF_GRAD = 30.0
 """Erst ab diesem Knick zählt die Grenze zweier Flächen als Kante. Darunter liegen die Naht einer
 geteilten Bohrung und der glatte Übergang in eine Rundung; im Netz sind beide leicht geknickt.
 [A]"""
-
-ECKE_GRAD = 30.0
-"""Laufen zwei Kanten mit weniger Knick ineinander, ist dort keine Ecke: So liegen die Teilstücke
-eines Kreises im Netz aneinander. [A]"""
 
 
 @dataclass(frozen=True)
@@ -95,21 +91,6 @@ def achse_unter_klick(
     return _rund(punkte, dreiecke, zelle, wissen)
 
 
-def _ecke(punkte, kanten: Kanten, nummer: int, ort, toleranz_mm: float) -> Bezug | None:
-    knoten = kanten.segmente[nummer]
-    i = int(knoten[np.argmin(np.linalg.norm(punkte[knoten] - ort, axis=1))])
-    if np.linalg.norm(punkte[i] - ort) > toleranz_mm:
-        return None
-    an = kanten.segmente[np.any(kanten.segmente == i, axis=1)]
-    weg = punkte[np.where(an[:, 0] == i, an[:, 1], an[:, 0])] - punkte[i]
-    weg /= np.maximum(np.linalg.norm(weg, axis=1), 1e-300)[:, None]
-    if len(weg) < 2 or (
-        len(weg) == 2 and weg[0] @ weg[1] < -np.cos(np.radians(ECKE_GRAD))  # geradeaus weiter
-    ):
-        return None
-    return Bezug("Ecke", punkte[i], segmente=np.repeat(punkte[i][None], 2, axis=0)[None])
-
-
 def punkt_unter_klick(
     punkte: np.ndarray,
     dreiecke: np.ndarray,
@@ -124,9 +105,9 @@ def punkt_unter_klick(
     ort = np.asarray(ort, dtype=np.float64)
     nummer = naechste_kante(punkte, kanten, ort, toleranz_mm)
     if nummer is not None:
-        ecke = _ecke(punkte, kanten, nummer, ort, toleranz_mm)
+        ecke = ecke_an(punkte, kanten, nummer, ort, toleranz_mm)
         if ecke is not None:
-            return ecke
+            return Bezug("Ecke", ecke, segmente=np.repeat(ecke[None], 2, axis=0)[None])
         rund = _runde_kante(punkte, kanten, nummer, ort)
         if rund is not None:
             return rund

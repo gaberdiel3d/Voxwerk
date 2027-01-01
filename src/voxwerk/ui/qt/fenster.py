@@ -152,7 +152,14 @@ from voxwerk.ui.klick import (
 )
 from voxwerk.ui.lagerung import gleitachse
 from voxwerk.ui.materialwerte import weicht_ab
-from voxwerk.ui.messen import Kanten, baue_kanten, messe_merkmal
+from voxwerk.ui.messen import (
+    Kanten,
+    baue_kanten,
+    ecke_unter_klick,
+    kante_bei,
+    messe_merkmal,
+    naechste_kante,
+)
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.aktualisieren import Aktualisierer
@@ -180,6 +187,7 @@ from voxwerk.ui.qt.markierdialog import (
     benenne,
 )
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
+from voxwerk.ui.qt.messfenster import Messfenster
 from voxwerk.ui.qt.programmdialog import ProgrammDialog, programmlogo
 from voxwerk.ui.qt.resonanztafel import Bewegungstafel, Knicktafel, Resonanztafel, Schwinger
 from voxwerk.ui.qt.schieber import Schieber, menueknopf, nebeneinander
@@ -399,9 +407,8 @@ def _mit_beschriftung(zeichnen):
     def umhuellt(self, *argumente, **schluessel):
         ergebnis = zeichnen(self, *argumente, **schluessel)
         self._zeichne_beschriftung()
-        if self._messmodus is not None:
-            self._merkmale = []
-            self._zeichne_messung()
+        if self._messfenster is not None:
+            self._messfenster.leere()
         return ergebnis
 
     return umhuellt
@@ -412,6 +419,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     _messmodus: str | None = None
     """`Messen`, wenn das Messen an ist, sonst `None`."""
+    _messfenster: Messfenster | None = None
 
     def __init__(self, pfad: Path | None = None) -> None:
         super().__init__()
@@ -1838,7 +1846,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return self._achsdialog.wartet()
         if self._markierbild is not None:
             return self._auswahl is not None and self._markierbild.dialog.waehlt_flaechen()
-        return self._markierung != AUS
+        return self._markierung != AUS or self._messfenster is not None
 
     def _zeige_flaeche_unter_zeiger(self) -> None:
         """Färbt die Fläche unter dem Zeiger ein.
@@ -1869,16 +1877,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._ohne_hervorhebung()
                 return
             if bezug.segmente is not None:
-                kennung = bezug.segmente.tobytes()
-                if kennung != self._hoverflaeche:
-                    self._ohne_hervorhebung()
-                    zeichne_kante_unter_zeiger(self.ansicht, bezug.segmente)
-                    self._hoverflaeche = kennung
-                    self.ansicht.render()
+                self._kante_leuchtet(bezug.segmente)
                 return
 
         punkte, dreiecke = self._gedrehtes_netz()
-        zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(treffer[0], dtype=np.float64))
+        ort = np.asarray(treffer[0], dtype=np.float64)
+        if self._messfenster is not None and self._markierbild is None:
+            nah = self._kantennaehe(punkte)
+            ecke = ecke_unter_klick(punkte, self._scharfe_kanten(punkte, dreiecke), ort, nah)
+            if ecke is not None:
+                self._kante_leuchtet(np.repeat(ecke[None], 2, axis=0)[None])
+                return
+            kanten = self._netzkanten(punkte, dreiecke)
+            nummer = naechste_kante(punkte, kanten, ort, nah)
+            if nummer is not None:
+                self._kante_leuchtet(kante_bei(punkte, kanten, nummer, ort).segmente)
+                return
+        zelle = self._dreieck_zu(punkte, dreiecke, ort)
         wissen = self._flaechenwissen(punkte, dreiecke)
         marke = int(wissen.marken[zelle])
         if marke == self._hoverflaeche:
@@ -1895,6 +1910,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zeichne_kante_unter_zeiger(self.ansicht, None)
         faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), FARBE_UNTER_ZEIGER)
         self._hoverflaeche = marke
+        self.ansicht.render()
+
+    def _kante_leuchtet(self, segmente: np.ndarray) -> None:
+        """Unter dem Zeiger liegt eine Kante oder Ecke, die ein Klick wählt."""
+        from voxwerk.ui.qt.szene import zeichne_kante_unter_zeiger
+
+        kennung = segmente.tobytes()
+        if kennung == self._hoverflaeche:
+            return
+        self._ohne_hervorhebung()
+        zeichne_kante_unter_zeiger(self.ansicht, segmente)
+        self._hoverflaeche = kennung
         self.ansicht.render()
 
     # ----------------------------------------------------------------- #
@@ -4625,24 +4652,27 @@ class Hauptfenster(QtWidgets.QMainWindow):
         knopf = self._knoepfe.get("messen.messen")
         if knopf is not None:
             knopf.setChecked(neu is not None)
-        self._messung_zuruecksetzen()
+        alt, self._messfenster = self._messfenster, None
+        if alt is not None:
+            alt.close()
+            alt.deleteLater()
+            self._ohne_hervorhebung()
+            self._zeichne_messung()
         if neu is None:
             return
-        if self._markierung != AUS:
-            self._setze_markierung(
-                self._markierung, self._unterart
-            )  # noch einmal drücken schaltet ab
-        self.statusBar().showMessage(
-            uebersetze(
-                "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand."
-            ),
-            10000,
-        )
+        self._beende_markierung()
+        self.statusBar().clearMessage()  # was zu tun ist, steht im Fenster
+        fenster = Messfenster(self, self._zeichne_messung, self._einheiten.einheit("laenge"))
+        fenster.finished.connect(self._messfenster_zu)
+        self._messfenster = fenster
+        fenster.adjustSize()
+        lege_neben_bild(fenster, self)
+        fenster.show()
 
-    def _messung_zuruecksetzen(self) -> None:
-        """Die gemerkten Merkmale vergessen und die Anzeige leeren."""
-        self._merkmale: list = []
-        self._zeichne_messung()
+    def _messfenster_zu(self, *_ergebnis) -> None:
+        """Der Nutzer hat das Fenster geschlossen: Damit ist auch das Messen aus."""
+        if self._messfenster is not None:
+            self._setze_messmodus(self._messmodus)
 
     def _entferne_messung(self) -> None:
         for name in [n for n in list(self.ansicht.renderer.actors) if n.startswith("messung_")]:
@@ -4661,21 +4691,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _zeichne_messung(self) -> None:
-        """Zeigt die laufende Messung: Hervorhebung, Linien und Schrift in fester Größe.
+        """Zeigt die laufende Messung: Hervorhebung, die gemessene Linie, A und B.
 
-        Die Schrift ist ein Bildschirmtext (`add_point_labels`) und bleibt beim Zoomen gleich
-        groß; sie ist weiß auf dunklem Kasten, damit sie auf dem dunklen Grund lesbar ist
-        (Nutzer, 21.11.2026).
+        Die Werte stehen nur im Messfenster (Nutzer, 01.01.2027). A und B sind
+        Bildschirmtexte und bleiben beim Zoomen gleich groß; weiß auf dunklem Kasten sind sie auf
+        jedem Grund lesbar (Nutzer, 21.11.2026).
         """
         import pyvista as pv
 
-        from voxwerk.ui.messen import messe_zwischen
-
         self._entferne_messung()
-        merkmale = getattr(self, "_merkmale", [])
-        gemessen: list[tuple[str, np.ndarray]] = []
+        fenster = self._messfenster
+        merkmale = [] if fenster is None else fenster.merkmale()
+        paar = None if fenster is None else fenster.paar()
         gelb, hell = "#ffd23f", "#38d9ff"
 
+        # Mit B stehen die Buchstaben, wo der Abstand gemessen ist, nicht wo geklickt wurde.
+        enden = None if paar is None else paar.von_nach
         for nummer, m in enumerate(merkmale):
             if m.dreiecke:
                 punkte, dreiecke = self._gedrehtes_netz()
@@ -4690,22 +4721,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 )
             if m.segmente is not None:
                 self._linien_zeichnen(m.segmente, f"messung_kante_{nummer}", gelb)
-            gemessen.append((m.text, m.ort))
-        if len(merkmale) == 2:
-            paar = messe_zwischen(
-                merkmale[0], merkmale[1], laenge=self._einheiten.einheit("laenge")
-            )
-            if paar.segmente is not None:
-                self._linien_zeichnen(paar.segmente, "messung_paar", "#ff7a59")
-            gemessen = [(paar.text, paar.ort), *gemessen]
-            if merkmale[0].ist_rund and merkmale[1].ist_rund:
-                self.statusBar().showMessage(
-                    "l1: Abstand der Mitten, l2: kleinster Abstand von Kante zu Kante.", 12000
+            if m.art == "ecke":
+                self.ansicht.add_points(
+                    m.ort[None],
+                    color=gelb,
+                    point_size=14,
+                    render_points_as_spheres=True,
+                    name=f"messung_ecke_{nummer}",
+                    pickable=False,
+                    reset_camera=False,
                 )
-        for nummer, (text, ort) in enumerate(gemessen):
             self.ansicht.add_point_labels(
-                np.asarray([ort], dtype=np.float64),
-                [text],
+                (m.ort if enden is None else enden[nummer])[None],
+                ["AB"[nummer]],
                 name=f"messung_text_{nummer}",
                 font_size=14,
                 text_color="#ffffff",
@@ -4716,19 +4744,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 pickable=False,
                 reset_camera=False,
             )
+        if paar is not None and paar.segmente is not None:
+            self._linien_zeichnen(paar.segmente, "messung_paar", "#ff7a59")
         self.ansicht.render()
 
     def _messe_klick(self) -> None:
-        """Ein Klick im Messmodus: ein Punkt oder ein Merkmal, je nach Art."""
+        """Ein Klick im Messmodus: das Merkmal darunter geht ins wartende Feld."""
+        fenster = self._messfenster
+        if fenster is None:
+            return
         if "bauteil" not in self.ansicht.actors or self._system is None:
-            self.statusBar().showMessage(
-                "Gemessen wird am Bauteil (Entwurfsraum oder Original), nicht am Ergebnis.",
-                6000,
+            fenster.nimm(
+                None, "Gemessen wird am Bauteil (Entwurfsraum oder Original), nicht am Ergebnis."
             )
             return
         treffer = self._picke()
         if treffer is None:
-            self.statusBar().showMessage("Daneben: das Bauteil wurde nicht getroffen.", 4000)
+            fenster.leere()  # ein Klick neben das Bauteil hebt A und B auf
             return
         ort = np.asarray(treffer[0], dtype=np.float64)
         punkte, dreiecke, zelle = self._flaeche_unter_klick(ort)
@@ -4743,14 +4775,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._kantennaehe(punkte),
                 self._netzkanten(punkte, dreiecke),
                 laenge=self._einheiten.einheit("laenge"),  # Audit B27
+                scharfe=self._scharfe_kanten(punkte, dreiecke),
             )
         except ValueError as fehler:
-            self.statusBar().showMessage(f"Nicht messbar: {fehler}", 6000)
+            fenster.nimm(None, f"Nicht messbar: {fehler}")
             return
-        if len(self._merkmale) >= 2:
-            self._merkmale = []
-        self._merkmale.append(messung)
-        self._zeichne_messung()
+        fenster.nimm(messung)
 
     def _kamera_home(self) -> None:
         """Das ganze Bauteil in die Bildmitte, so groß wie es passt; die Blickrichtung bleibt."""
@@ -4975,9 +5005,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         das wartende Feld dort nichts findet."""
         punkte, dreiecke, zelle = self._flaeche_unter_klick(ort)
         wissen = self._flaechenwissen(punkte, dreiecke)
-        if self._scharfe_fuer is not wissen:
-            self._scharfe = scharfe_kanten(punkte, dreiecke, self._netzkanten(punkte, dreiecke))
-            self._scharfe_fuer = wissen
         fenster = self._symmetriefenster
         achse = self._achsdialog is not None or (fenster is not None and fenster.wartet_auf_achse())
         suche = achse_unter_klick if achse else punkt_unter_klick
@@ -4987,9 +5014,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
             zelle,
             np.asarray(ort, dtype=np.float64),
             wissen,
-            self._scharfe,
+            self._scharfe_kanten(punkte, dreiecke),
             self._kantennaehe(punkte),
         )
+
+    def _scharfe_kanten(self, punkte, dreiecke) -> Kanten:
+        """Die Kanten mit deutlichem Knick, einmal je Bauteil."""
+        wissen = self._flaechenwissen(punkte, dreiecke)
+        if self._scharfe is None or self._scharfe_fuer is not wissen:
+            self._scharfe = scharfe_kanten(punkte, dreiecke, self._netzkanten(punkte, dreiecke))
+            self._scharfe_fuer = wissen
+        return self._scharfe
 
     @staticmethod
     def _kantennaehe(punkte: np.ndarray) -> float:

@@ -15605,3 +15605,18 @@ Zugesagt vom Nutzer, damit das Auswählen überall gleich geht. Beschreibung im 
 - **Optimierung.** Keine; nichts gemessen.
 - **Richtigkeit.** `test_ui_bettfenster` (13 Tests), Bilder geprüft, 201 Testdateien grün (4477 bestanden). Vom Nutzer zum
   Einchecken freigegeben.
+
+## Messen mit zwei Auswahlfeldern (01.01.2027)
+
+Zugesagt vom Nutzer, letzter Schritt von „Auswählen überall gleich“. Beschreibung im Konzept bei „Flächen auswählen“.
+
+- **Analyse.** Neu sind das Fenster, Ecken als Auswahl, das Aufleuchten unter dem Zeiger und der Abstand. Nach den Handtests geändert
+  (Nutzer): im Bild nur A und B; jeder weitere Klick ist B; ein Klick daneben hebt beide auf; gemessen wird zum nächsten Punkt, nicht
+  zur angeklickten Stelle. Vorher maß das Programm zwischen verschiedenartigen Stellen die Klickpunkte. Bohrung und Zapfen auf
+  derselben Achse galten als „schneiden sich“; jetzt steht dort die Wandstärke. Im Netz ist ein Kreis ein Vieleck; die Enden rücken
+  auf den wirklichen Kreis. An anderen gewölbten Flächen (Kegel, Freiform) bleibt die Abweichung des Netzes.
+- **Aufräumen.** Die Merkmale liegen nur noch im Fenster; die Zeichen `l1`, `d`, `A` im Bild sind weg, ebenso der Abstand zweier
+  Klickpunkte. Das Finden einer Ecke steht einmal (`messen.ecke_an`), für Messen und Drehsymmetrie.
+- **Optimierung.** Zwei gewölbte Flächen mit je 20.000 Dreiecken: 3,6 s, mit Obergrenze in der Baumsuche 1,1 s.
+- **Richtigkeit.** `test_ui_messfenster`, `test_messen`, `test_ui_abstand` (gegen dichtes Abtasten an Zufallsformen), Bilder geprüft, 203 Testdateien grün
+  (4502 bestanden). Vom Nutzer zum Einchecken freigegeben.

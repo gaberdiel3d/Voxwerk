@@ -349,9 +349,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
             Befehl(
                 "messen.messen",
                 "Messen",
-                "Misst, was du anklickst: Fläche (A), Kante (l), Bohrung oder Zapfen (d, l). "
-                "Ein zweites Merkmal ergibt den Abstand, bei zwei Bohrungen l1 (Mitten) und "
-                "l2 (Kante zu Kante).",
+                "Misst, was du im Bild anklickst: Fläche, Kante, Ecke oder Bohrung. Zwei Stellen "
+                "ergeben ihren Abstand.",
                 "messen",
                 "_messmodus_umschalten",
                 schaltet=True,

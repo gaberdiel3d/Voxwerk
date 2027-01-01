@@ -210,10 +210,6 @@ def test_lage_zeigt_keinen_internen_schluessel(englisch) -> None:
     assert lagename_anzeige("Unterseite") == "Unterseite"
 
 
-def test_messung_schneiden_sich(englisch) -> None:
-    assert sprache.uebersetze(" (schneiden sich)") == " (intersect)"
-
-
 def test_ausnahmename_vor_der_meldung(englisch) -> None:
     """3.3: Die Rechenfäden schreiben `Typ: Meldung`; der Satz dahinter blieb deutsch."""
     text = sprache.uebersetze("ValueError: Es ist kein Bauteil geladen.")

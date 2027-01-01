@@ -2432,7 +2432,6 @@ KATALOG: dict[str, str] = {
         "smaller than E1, because the layers are joined to each other and not "
         "made in one piece."
     ),
-    " (schneiden sich)": " (intersect)",
     "1,7 * wirksamer Mindestdurchmesser, damit auch Wände ihn einhalten": (
         "1.7 * effective minimum diameter, so that walls also meet it"
     ),
@@ -2677,7 +2676,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Bauteil wird geladen ...": "Loading part ...",
     "Beschriftung": "Labels",
     "Brücken berücksichtigen": "Consider bridges",
-    "Daneben: das Bauteil wurde nicht getroffen.": "Missed: the part was not hit.",
     "Das Bauteil ließ sich nicht laden.": "The part could not be loaded.",
     "Die Aufgabe ist noch nicht vollständig und wäre nicht lesbar:": (
         "The task is not complete yet and could not be read:"
@@ -2731,9 +2729,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "Lage": "Orientation",
     "Längeneinheit": "Length unit",
-    "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand.": (
-        "Measure: click a face, edge or hole, a second feature for the distance."
-    ),
     "Mindestdicke berücksichtigen": "Consider minimum thickness",
     "Neu aus 3D-Modell": "New from 3D model",
     "Neustart trotz zu wenig Speicher (Windows lagert auf die Festplatte aus).": (
@@ -2791,9 +2786,6 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Wände je Seite": "Walls per side",
     "Wände je Seite; eine einzelne Wand trägt kaum (mindestens 2).": (
         "Walls per side; a single wall hardly carries (at least 2)."
-    ),
-    "l1: Abstand der Mitten, l2: kleinster Abstand von Kante zu Kante.": (
-        "l1: distance between centres, l2: smallest distance edge to edge."
     ),
     "Rechenzeit: noch nicht gemessen -- 'Kalibrieren' misst sie.": (
         "Computing time: not measured yet -- 'Calibrate' measures it."
@@ -3075,14 +3067,26 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "Messen": "Measure",
     (
-        "Misst, was du anklickst: Fläche (A), Kante (l), Bohrung oder Zapfen (d, "
-        "l). Ein zweites Merkmal ergibt den Abstand, bei zwei Bohrungen l1 "
-        "(Mitten) und l2 (Kante zu Kante)."
+        "Misst, was du im Bild anklickst: Fläche, Kante, Ecke oder Bohrung. Zwei Stellen "
+        "ergeben ihren Abstand."
     ): (
-        "Measures what you click: face (A), edge (l), hole or boss (d, l). A "
-        "second feature gives the distance, for two holes l1 (centres) and l2 "
-        "(edge to edge)."
+        "Measures what you click in the view: face, edge, corner or hole. Two places give "
+        "the distance between them."
     ),
+    "Fläche, Kante oder Ecke anklicken.": "Click a face, edge or corner.",
+    "Für einen Abstand eine zweite Stelle anklicken.": "Click a second place for a distance.",
+    "Jeder weitere Klick wählt B neu. Ein Klick neben das Bauteil hebt A und B auf.": (
+        "Every further click selects B again. A click beside the part clears A and B."
+    ),
+    "Abstand zur Achse": "Distance to the axis",
+    "Abstand zur Mitte": "Distance to the centre",
+    "Flächeninhalt": "Area",
+    "Durchmesser": "Diameter",
+    "Abstand der Flächen": "Distance between the faces",
+    "Abstand der Mitten": "Distance between the centres",
+    "Kleinster Abstand": "Smallest distance",
+    "Winkel der Achsen": "Angle between the axes",
+    "Abstand der Achsen": "Distance between the axes",
     "Neu": "New",
     "PROGRAMM": "PROGRAM",
     "RECHNEN": "CALCULATE",

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Voxwerk contributors
-"""Messen am Netz: Abstand zweier Punkte, Fläche, Kante, Bohrung und Zapfen, und zwei Merkmale.
+"""Messen am Netz: Ecke, Kante, Fläche, Bohrung und Zapfen, und der Abstand zweier davon.
 
 Die Rechnung steht hier, ohne Qt, damit sie sich an Körpern mit bekannten Maßen prüfen lässt
 (`tests/test_messen.py`). Das Fenster zeigt nur, was `Messung` sagt.
@@ -13,8 +13,9 @@ eines Loches in einer Ebene ist so eine Kette, ebenso die Kante eines Quaders. A
 weil dort das Flächenpaar wechselt. Passt eine geschlossene Kette auf einen Kreis, gibt es den
 Durchmesser.
 
-**Zwei runde Merkmale** (Bohrung, Zapfen, Kreiskante) geben zwei Werte (Nutzer, 21.11.2026): den
-Abstand der Mitten, gemessen zwischen den Achsen, und den kleinsten Abstand von Kante zu Kante.
+**Zwischen zwei Merkmalen** zählt der kürzeste Abstand, nicht die angeklickten Stellen (Nutzer,
+01.01.2027; `ui/abstand.py`). Runde Merkmale (Bohrung, Zapfen, Kreiskante) geben dazu den Abstand
+ihrer Mitte oder Achse (Nutzer, 21.11.2026).
 
 Zahlen mit Komma (Anzeige, wie überall im Programm).
 """
@@ -29,6 +30,7 @@ from scipy.sparse.csgraph import connected_components
 
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
+from voxwerk.ui.abstand import kuerzeste_verbindung
 from voxwerk.ui.flaechen import (
     KREIS_SAUBER,
     Flaechenwissen,
@@ -36,7 +38,6 @@ from voxwerk.ui.flaechen import (
     finde_ebene,
     finde_zylinder,
 )
-from voxwerk.ui.sprache import uebersetze
 
 MINDESTPUNKTE_KREIS = 8
 """Weniger Punkte ergeben keinen belastbaren Kreis (ein Sechseck ist kein Loch)."""
@@ -47,6 +48,16 @@ EBEN = 0.02
 GERADE = 0.01
 """Verhältnis zweiter zu erstem Singulärwert, unter dem eine Punktwolke als gerade gilt."""
 
+ECKE_GRAD = 30.0
+"""Laufen zwei Kanten mit weniger Knick ineinander, ist dort keine Ecke: So liegen die Teilstücke
+eines Kreises im Netz aneinander. [A]"""
+
+EPS_MM = 1e-6
+"""Kürzer ist kein Abstand mehr, die beiden Stellen berühren sich."""
+
+RUNDEN = 50
+"""Höchstens so oft rücken die Enden auf den Kreis nach; meist reichen wenige."""
+
 PARALLEL = 0.02
 """Betrag des Kreuzprodukts zweier Einheitsachsen, unter dem sie als parallel gelten."""
 
@@ -56,16 +67,23 @@ class Messung:
     """Was eine Messung zeigt: ein Text, ein Maß und was im Bild hervorgehoben wird."""
 
     art: str
-    """`abstand`, `flaeche`, `bohrung`, `zapfen`, `kante`, `kreiskante`, `bogen` oder `paar`."""
-    text: str
+    """`flaeche`, `bohrung`, `zapfen`, `kante`, `kreiskante`, `bogen`, `ecke` oder
+    `paar` (zwei Merkmale)."""
+    angaben: tuple[tuple[str, str], ...]
+    """Je Maß der Name in Worten und der Wert mit Einheit."""
     wert_mm: float
     """Das Hauptmaß: Abstand, Fläche in mm², Durchmesser oder Länge."""
     ort: np.ndarray
-    """Wo der Text steht."""
+    """Der angeklickte Punkt, bei einer Ecke sie selbst; dort steht A oder B."""
     dreiecke: tuple[int, ...] = ()
     """Die hervorgehobene Fläche, als Dreiecke des Netzes."""
+    ecken: np.ndarray | None = None
+    """Die Ecken dieser Dreiecke, Form `(k, 3, 3)`."""
     segmente: np.ndarray | None = None
     """Hervorgehobene Linien, Form `(k, 2, 3)`."""
+    von_nach: np.ndarray | None = None
+    """Bei einem Paar: wo die kürzeste Verbindung auf beiden liegt, Form `(2, 3)`; dort stehen dann
+    A und B."""
     mitte: np.ndarray | None = None
     """Bei einem runden Merkmal: der Mittelpunkt (auch bei einem Bogen)."""
     achse: np.ndarray | None = None
@@ -75,6 +93,12 @@ class Messung:
     """Bei einer Bohrung oder einem Zapfen: die Länge längs der Achse (Kreiskante: 0)."""
     normale: np.ndarray | None = None
     """Bei einer ebenen Fläche: die Normale."""
+
+    def form(self) -> np.ndarray:
+        """Dreiecke, Strecken oder ein Punkt, Form `(k, m, 3)` (`ui/abstand.py`)."""
+        if self.ecken is not None:
+            return self.ecken
+        return self.ort[None, None] if self.segmente is None else self.segmente
 
     @property
     def ist_rund(self) -> bool:
@@ -99,106 +123,113 @@ def _a(wert_mm2: float, laenge: eh.Einheit) -> str:
     return eh.formatiere_flaeche(wert_mm2, laenge, 1 if laenge.faktor == 1.0 else 3)
 
 
-def messe_abstand(a: np.ndarray, b: np.ndarray, laenge: eh.Einheit = MM) -> Messung:
-    """Der Abstand zweier Punkte, dazu die Anteile je Achse."""
-    a = np.asarray(a, dtype=np.float64)
-    b = np.asarray(b, dtype=np.float64)
-    d = b - a
-    betrag = float(np.linalg.norm(d))
-    text = f"l = {_l(betrag, laenge)}"
+def messe_zwischen(a: Messung, b: Messung, laenge: eh.Einheit = MM) -> Messung:
+    """Der kürzeste Abstand zweier Merkmale, nicht der Abstand der angeklickten Stellen.
+
+    Dazu kommt bei Rundem der Abstand der Mitten oder Achsen (`_zur_mitte`). Zwei parallele ebene
+    Flächen geben ihren Abstand senkrecht dazu, auch wenn sie versetzt liegen.
+    """
+    if _parallel(a.normale, b.normale):
+        weg = float((b.ort - a.ort) @ a.normale)
+        if abs(weg) > EPS_MM:
+            linie = np.stack([a.ort, a.ort + a.normale * weg])
+            return Messung(
+                "paar",
+                (("Abstand der Flächen", _l(abs(weg), laenge)),),
+                abs(weg),
+                linie.mean(axis=0),
+                segmente=linie[None],
+            )
+    mitten = _zur_mitte(a, b)
+    linie = _auf_die_rundung(a, b, kuerzeste_verbindung(a.form(), b.form()))
+    masse = [*mitten, ("Kleinster Abstand", linie)]
+    angaben = [(name, _l(float(np.linalg.norm(z[1] - z[0])), laenge)) for name, z in masse]
+    if a.ist_rund and b.ist_rund and not _parallel(a.achse, b.achse):
+        winkel = np.degrees(np.arcsin(min(1.0, np.linalg.norm(np.cross(a.achse, b.achse)))))
+        angaben.insert(0, ("Winkel der Achsen", f"{_zahl(float(winkel), 1)}°"))
     return Messung(
-        art="abstand",
-        text=text,
-        wert_mm=betrag,
-        ort=0.5 * (a + b),
-        segmente=np.stack([a, b])[None],
+        "paar",
+        tuple(angaben),
+        float(np.linalg.norm(masse[0][1][1] - masse[0][1][0])),
+        linie.mean(axis=0),
+        segmente=np.stack([z for _name, z in masse]),
+        von_nach=linie if np.linalg.norm(linie[1] - linie[0]) > EPS_MM else None,
     )
 
 
-def messe_zwischen(a: Messung, b: Messung, laenge: eh.Einheit = MM) -> Messung:
-    """Der Abstand zweier Merkmale.
+def _parallel(a: np.ndarray | None, b: np.ndarray | None) -> bool:
+    return a is not None and b is not None and bool(np.linalg.norm(np.cross(a, b)) < PARALLEL)
 
-    Zwei runde Merkmale geben **zwei Werte**: den Abstand der Mitten (zwischen den Achsen) und
-    den kleinsten Abstand von Kante zu Kante. Zwei parallele ebene Flächen geben ihren Abstand.
-    Alles andere: der Abstand der beiden Textorte.
+
+def _zur_mitte(a: Messung, b: Messung) -> list[tuple[str, np.ndarray]]:
+    """Was man an Rundem außerdem wissen will: Abstand der Mitten, der Achsen oder zur Mitte.
+
+    Leer, wenn es dort nichts zu messen gibt, etwa von einer Bohrung zur Fläche, in der sie sitzt.
     """
     if a.ist_rund and b.ist_rund:
-        return _zwischen_rund(a, b, laenge)
-    if (
-        a.normale is not None
-        and b.normale is not None
-        and np.linalg.norm(np.cross(a.normale, b.normale)) < PARALLEL
-    ):
-        abstand = abs(float((b.ort - a.ort) @ a.normale))
-        return Messung(
-            "paar",
-            f"l = {_l(abstand, laenge)}",
-            abstand,
-            0.5 * (a.ort + b.ort),
-            segmente=np.stack([a.ort, a.ort + a.normale * float((b.ort - a.ort) @ a.normale)])[
-                None
-            ],
-        )
-    p = messe_abstand(a.ort, b.ort, laenge)
-    return Messung(
-        "paar",
-        p.text,
-        p.wert_mm,
-        p.ort,
-        segmente=p.segmente,
-    )
+        kreuz, weg = np.cross(a.achse, b.achse), b.mitte - a.mitte
+        if np.linalg.norm(kreuz) < PARALLEL:
+            # Was längs der Achse versetzt ist, zählt für den Mittenabstand nicht.
+            quer = weg - (weg @ a.achse) * a.achse
+            return [("Abstand der Mitten", np.stack([a.mitte, a.mitte + quer]))]
+        # Geneigte oder windschiefe Achsen: das gemeinsame Lot der beiden Geraden.
+        s = np.linalg.det(np.stack([weg, b.achse, kreuz])) / (kreuz @ kreuz)
+        t = np.linalg.det(np.stack([weg, a.achse, kreuz])) / (kreuz @ kreuz)
+        return [("Abstand der Achsen", np.stack([a.mitte + s * a.achse, b.mitte + t * b.achse]))]
+    if b.mitte is None:
+        a, b = b, a
+    if b.mitte is None or b.achse is None or a.mitte is not None:
+        return []
+    lang = b.laenge_mm > 0.0
+    name = "Abstand zur Achse" if lang else "Abstand zur Mitte"
+    if a.art == "flaeche":
+        if a.normale is None or abs(float(a.normale @ b.achse)) > PARALLEL:
+            return []
+        linie = np.stack([b.mitte, b.mitte + ((a.ort - b.mitte) @ a.normale) * a.normale])
+    elif lang:
+        # Die Achse so weit verlängert, wie `a` reicht: gemessen wird quer zu ihr.
+        hoehen = np.append((a.form().reshape(-1, 3) - b.mitte) @ b.achse, 0.0)
+        ende = b.mitte + np.outer([hoehen.min() - 1.0, hoehen.max() + 1.0], b.achse)
+        linie = np.stack(kuerzeste_verbindung(ende[None], a.form()))
+    else:
+        linie = np.stack(kuerzeste_verbindung(b.mitte[None, None], a.form()))
+    return [(name, linie)] if np.linalg.norm(linie[1] - linie[0]) > EPS_MM else []
 
 
-def _zwischen_rund(a: Messung, b: Messung, laenge: eh.Einheit = MM) -> Messung:
-    achse_a, achse_b = np.asarray(a.achse), np.asarray(b.achse)
-    verbindung = np.asarray(b.mitte) - np.asarray(a.mitte)
-    kreuz = np.cross(achse_a, achse_b)
-    if np.linalg.norm(kreuz) < PARALLEL:
-        # Achsen parallel: Abstand senkrecht zur Achse; was längs der Achse versetzt ist, zählt
-        # für den Mittenabstand nicht.
-        achse = achse_a
-        axial = float(verbindung @ achse)
-        quer = verbindung - axial * achse
-        mittenabstand = float(np.linalg.norm(quer))
-        spalt_radial = mittenabstand - a.radius_mm - b.radius_mm
-        spalt_axial = max(0.0, abs(axial) - 0.5 * (a.laenge_mm + b.laenge_mm))
-        kante = float(np.hypot(max(spalt_radial, 0.0), spalt_axial))
-        punkt_a = np.asarray(a.mitte) + (quer / mittenabstand * a.radius_mm if mittenabstand else 0)
-        punkt_b = (
-            np.asarray(b.mitte)
-            - axial * achse
-            - (quer / mittenabstand * b.radius_mm if mittenabstand else 0)
-        )
-        zeilen = [
-            f"l1 = {_l(mittenabstand, laenge)}",
-            f"l2 = {_l(kante, laenge)}"
-            + (uebersetze(" (schneiden sich)") if spalt_radial < 0 and spalt_axial == 0 else ""),
-        ]
-        segmente = np.stack(
-            [
-                np.stack([np.asarray(a.mitte), np.asarray(a.mitte) + quer]),
-                np.stack([punkt_a, punkt_b + axial * achse]),
-            ]
-        )
-        return Messung(
-            "paar",
-            "\n".join(zeilen),
-            mittenabstand,
-            0.5 * (np.asarray(a.mitte) + np.asarray(b.mitte)),
-            segmente=segmente,
-        )
-    # Achsen geneigt oder windschief: kleinster Abstand der beiden Geraden und der Winkel.
-    n = kreuz / np.linalg.norm(kreuz)
-    achsabstand = abs(float(verbindung @ n))
-    winkel = float(np.degrees(np.arcsin(min(1.0, np.linalg.norm(kreuz)))))
-    text = f"α = {_zahl(winkel, 1)}°\nl = {_l(achsabstand, laenge)}"
-    return Messung(
-        "paar",
-        text,
-        achsabstand,
-        0.5 * (np.asarray(a.mitte) + np.asarray(b.mitte)),
-        segmente=np.stack([np.asarray(a.mitte), np.asarray(b.mitte)])[None],
-    )
+def _auf_die_rundung(a: Messung, b: Messung, paar) -> np.ndarray:
+    """Im Netz ist Rundes ein Vieleck; hier rücken die Enden auf den wirklichen Kreis.
+
+    Abwechselnd sucht jedes Ende den nächsten Punkt zum anderen, bis sich nichts mehr bewegt.
+    """
+    linie = np.stack(paar)
+    if (a.mitte is None and b.mitte is None) or np.linalg.norm(linie[1] - linie[0]) <= EPS_MM:
+        return linie
+    for _ in range(RUNDEN):
+        neu = np.stack([_naechster(linie[1], a), _naechster(linie[0], b)])
+        fertig = np.abs(neu - linie).max() < EPS_MM
+        linie = neu
+        if fertig:
+            break
+    return linie
+
+
+def _naechster(p: np.ndarray, m: Messung) -> np.ndarray:
+    """Der Punkt auf `m`, der `p` am nächsten liegt; auf Rundem der auf dem wirklichen Kreis."""
+    im_netz = kuerzeste_verbindung(p[None, None], m.form())[1]
+    if m.mitte is None or m.achse is None:
+        return im_netz
+    hoehe = float((p - m.mitte) @ m.achse)
+    quer = p - m.mitte - hoehe * m.achse
+    if np.linalg.norm(quer) <= EPS_MM:
+        return im_netz
+    hoehe = float(np.clip(hoehe, -0.5 * m.laenge_mm, 0.5 * m.laenge_mm))
+    aussen = quer / np.linalg.norm(quer)
+    rund = m.mitte + hoehe * m.achse + 0.5 * m.wert_mm * aussen
+    # Nur, wo die Fläche oder der Bogen auch ist: Dort liegt das Netz fast genau darunter.
+    rest = rund - kuerzeste_verbindung(rund[None, None], m.form())[1]
+    radial = abs(float(rest @ aussen))
+    neben = float(np.linalg.norm(rest - (rest @ aussen) * aussen))
+    return rund if neben <= 0.3 * radial + EPS_MM else im_netz
 
 
 @dataclass(frozen=True)
@@ -284,6 +315,38 @@ def _kette(kanten: Kanten, nummer: int) -> np.ndarray:
     return gleiches[etikett[umgekehrt[:, 0]] == gesucht]
 
 
+def ecke_an(
+    punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray, toleranz_mm: float
+) -> np.ndarray | None:
+    """Die Ecke am näheren Ende des Segments `nummer`; `None`, wenn sie zu weit vom Klick liegt oder
+    die Kante dort nur weiterläuft."""
+    knoten = kanten.segmente[nummer]
+    i = int(knoten[np.argmin(np.linalg.norm(punkte[knoten] - ort, axis=1))])
+    if np.linalg.norm(punkte[i] - ort) > toleranz_mm:
+        return None
+    an = kanten.segmente[np.any(kanten.segmente == i, axis=1)]
+    weg = punkte[np.where(an[:, 0] == i, an[:, 1], an[:, 0])] - punkte[i]
+    weg /= np.maximum(np.linalg.norm(weg, axis=1), 1e-300)[:, None]
+    if len(weg) < 2 or (
+        len(weg) == 2 and weg[0] @ weg[1] < -np.cos(np.radians(ECKE_GRAD))  # geradeaus weiter
+    ):
+        return None
+    return punkte[i]
+
+
+def ecke_unter_klick(
+    punkte: np.ndarray, scharfe: Kanten, ort: np.ndarray, toleranz_mm: float
+) -> np.ndarray | None:
+    """Die Ecke, die ein Klick beim Messen wählt. An kurzen Kanten nur das äußere Viertel, sonst
+    ließe sich die Kante selbst nicht anklicken."""
+    nummer = naechste_kante(punkte, scharfe, ort, toleranz_mm)
+    if nummer is None:
+        return None
+    weg = np.diff(punkte[scharfe.segmente[_kette(scharfe, nummer)]], axis=1)
+    lang = float(np.linalg.norm(weg, axis=2).sum())
+    return ecke_an(punkte, scharfe, nummer, ort, min(toleranz_mm, 0.25 * lang))
+
+
 def kante_bei(
     punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray, einheit: eh.Einheit = MM
 ) -> Messung:
@@ -300,8 +363,9 @@ def kante_bei(
     mitte = p.mean(axis=0)
     _u, s, vt = np.linalg.svd(p - mitte, full_matrices=False)
 
+    lang = ("Länge", _l(laenge, einheit))
     if len(p) >= 2 and s[0] > 0 and (len(s) < 2 or s[1] / s[0] < GERADE):
-        return Messung("kante", f"l = {_l(laenge, einheit)}", laenge, ort, segmente=segmente)
+        return Messung("kante", (lang,), laenge, ort, segmente=segmente)
     ebene = len(s) == 3 and s[2] / s[0] < EBEN
     if ebene and len(p) >= MINDESTPUNKTE_KREIS:
         zwei_d = (p - mitte) @ vt[:2].T
@@ -312,9 +376,9 @@ def kante_bei(
             if geschlossen:
                 return Messung(
                     "kreiskante",
-                    f"d = {_l(2 * radius, einheit)}",
+                    (("Durchmesser", _l(2 * radius, einheit)),),
                     2.0 * radius,
-                    kreis_3d,
+                    ort,
                     segmente=segmente,
                     mitte=kreis_3d,
                     achse=achse,
@@ -322,14 +386,14 @@ def kante_bei(
                 )
             return Messung(
                 "bogen",
-                f"r = {_l(radius, einheit)}, l = {_l(laenge, einheit)}",
+                (("Radius", _l(radius, einheit)), lang),
                 2.0 * radius,
                 ort,
                 segmente=segmente,
                 mitte=kreis_3d,
                 achse=achse,
             )
-    return Messung("kante", f"l = {_l(laenge, einheit)}", laenge, ort, segmente=segmente)
+    return Messung("kante", (lang,), laenge, ort, segmente=segmente)
 
 
 def _flaeche(
@@ -350,14 +414,17 @@ def _flaeche(
         z = None
     if z is not None:
         was = "bohrung" if z.loch else "zapfen"
-        text = f"d = {_l(2 * z.radius_mm, laenge)}, l = {_l(z.laenge_mm, laenge)}"
         achse = np.asarray(z.achse, dtype=np.float64)
         return Messung(
             was,
-            text,
+            (
+                ("Durchmesser", _l(2 * z.radius_mm, laenge)),
+                ("Länge", _l(z.laenge_mm, laenge)),
+            ),
             2.0 * z.radius_mm,
             ort,
             dreiecke=tuple(gebiet),
+            ecken=ecken,
             mitte=np.asarray(z.mittelpunkt_mm, dtype=np.float64),
             achse=achse / np.linalg.norm(achse),
             radius_mm=float(z.radius_mm),
@@ -365,18 +432,16 @@ def _flaeche(
         )
     try:
         e = finde_ebene(punkte, dreiecke, zelle, wissen=wissen)
-        text = f"A = {_a(inhalt, laenge)}"
         normale = np.asarray(e.normale, dtype=np.float64)
-        mitte = np.asarray(e.mittelpunkt_mm, dtype=np.float64)
     except ValueError:
-        text = f"A = {_a(inhalt, laenge)}"
-        normale, mitte = None, None
+        normale = None
     return Messung(
         "flaeche",
-        text,
+        (("Flächeninhalt", _a(inhalt, laenge)),),
         inhalt,
-        mitte if mitte is not None else ort,
+        ort,
         dreiecke=tuple(gebiet),
+        ecken=ecken,
         normale=normale,
     )
 
@@ -390,14 +455,17 @@ def messe_merkmal(
     kantentoleranz_mm: float,
     kanten: Kanten | None = None,
     laenge: eh.Einheit = MM,
+    scharfe: Kanten | None = None,
 ) -> Messung:
-    """Das Merkmal unter dem Klick: eine Kante, wenn eine nah genug liegt, sonst die Fläche.
+    """Das Merkmal unter dem Klick: eine Ecke oder Kante, wenn eine nah genug liegt, sonst die
+    Fläche.
 
     Args:
         zelle: Das getroffene Dreieck.
         ort: Der getroffene Punkt.
         kantentoleranz_mm: Bis zu diesem Abstand zu einer Bauteilkante gilt der Klick als Kante.
         kanten: Die vorab gerechneten Kanten des Netzes; ohne Angabe werden sie hier gebaut.
+        scharfe: Nur die scharfen Kanten (`bezug.scharfe_kanten`); ohne Angabe gibt es keine Ecken.
 
     Returns:
         Bei einer Bohrung oder Kreiskante den Durchmesser, bei einer Fläche den Inhalt, bei
@@ -406,6 +474,10 @@ def messe_merkmal(
     punkte = np.asarray(punkte, dtype=np.float64)
     dreiecke = np.asarray(dreiecke, dtype=np.int64)
     ort = np.asarray(ort, dtype=np.float64)
+    if scharfe is not None:
+        ecke = ecke_unter_klick(punkte, scharfe, ort, kantentoleranz_mm)
+        if ecke is not None:
+            return Messung("ecke", (), 0.0, ecke)
     if kanten is None:
         kanten = baue_kanten(dreiecke, wissen.marken)
     nummer = naechste_kante(punkte, kanten, ort, kantentoleranz_mm)
