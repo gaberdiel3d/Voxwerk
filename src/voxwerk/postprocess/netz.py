@@ -74,8 +74,9 @@ eingeblendet (darunter ungeglättet). Erprobungswert [A], siehe `glaette_feld`."
 
 ORTSSCHWELLE_AB_VOXEL = 1.5
 """Über dieser Filterbreite gilt die örtliche Schwelle (`_mit_ortsschwelle`), bis dahin der reine
-Gauß-Filter. Gemessen (31.12.2026): Bis 1,5 riss an vier Teilen nichts, und die örtliche Schwelle
-gab dem Fontblock dort fünf Startinseln statt keiner."""
+Gauß-Filter. Gemessen (31.12.2026): Bis 1,5 riss an vier Teilen nichts (am U-Halter nur mit
+Streben, 02.01.2027: ohne sie neun Verbindungen), und die örtliche Schwelle gab
+dem Fontblock dort fünf Startinseln statt keiner."""
 
 ORTSSCHWELLE_RUNDEN = 2
 """So oft wird die örtliche Schwelle nachgeführt. Gemessen bei Breite 3: Nach einer Runde rissen

@@ -646,8 +646,15 @@ def _streben_nachoptimieren(
     protokoll: list[dict] = []
     befund = None
     for runde in range(STREBEN_RUNDEN + 1):
+        # Ohne Rückfall auf schwächere Glättung: Was hier reißt, verbinden die Streben (U-Halter,
+        # 02.01.2027: mit Rückfall keine statt 9 Streben, 107 statt 0 zu dünne Stellen).
         vorab = fertiges_netz(
-            dichte, aufgabe, None, glaettungsschritte=glaettung, feldglaettung_voxel=feldglaettung
+            dichte,
+            aufgabe,
+            None,
+            glaettungsschritte=glaettung,
+            feldglaettung_voxel=feldglaettung,
+            rueckfall=False,
         )
         inseln = startinseln_am_netz(vorab.netz, gitter, aufgabe.drucker.schichthoehe_mm, winkel)
         inseln, in_bohrung = ohne_bohrungen(inseln, bohrungen)

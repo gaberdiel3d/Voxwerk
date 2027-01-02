@@ -289,6 +289,7 @@ def fertiges_netz(
     glaettungsschritte: int = GLAETTUNGSSCHRITTE,
     feldglaettung_voxel: float = FELDGLAETTUNG_VOXEL,
     zonen_exakt=None,
+    rueckfall: bool = True,
     melde=None,
 ) -> Fertigstellung:
     """Dichtefeld -> Schwellenkorrektur -> Netz -> CAD-Boolean.
@@ -305,6 +306,8 @@ def fertiges_netz(
         zonen_exakt: ``(geschuetzt, ausgespart, ersatz)`` aus
             `cad_koerper.zonen_fuer_netz` -- die geschuetzten Bereiche als exakte
             Koerper aus dem STEP. Ohne Angabe werden die Voxelzonen eingesetzt.
+        rueckfall: Schwächer glätten, wenn eine Verbindung reißt. Die Strebensuche schaltet ihn
+            ab: Die Streben schließen die Risse selbst, und mit Rückfall findet sie keine Inseln.
         melde: Für Zwischenstände; `None` schweigt.
 
     Returns:
@@ -327,7 +330,8 @@ def fertiges_netz(
 
     dichte = glaette_feld(roh, aufgabe.gitter, feldglaettung_voxel, auflage=auflage)
     stand = _schwelle_und_hohlraeume(dichte, aufgabe, ziel, glaettungsschritte)
-    risse = gerissen(stand.dichte, stand.schwelle) if feldglaettung_voxel > 0.0 else 0
+    pruefen = rueckfall and feldglaettung_voxel > 0.0
+    risse = gerissen(stand.dichte, stand.schwelle) if pruefen else 0
     # Reißt trotzdem etwas, das ganze Feld schwächer glätten.
     for schwaecher in GLAETTUNG_RUECKFALL_VOXEL:
         if not risse:

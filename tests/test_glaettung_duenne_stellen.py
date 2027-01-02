@@ -128,7 +128,7 @@ class TestGerisseneVerbindungen:
 
 class TestImFertigstellen:
     @staticmethod
-    def _lauf(monkeypatch, breite: float, reisst_bis: float):
+    def _lauf(monkeypatch, breite: float, reisst_bis: float, **mehr):
         """Fertigstellen, bei dem über der Breite `reisst_bis` immer zwei Verbindungen reißen."""
         from tests.test_fertigstellen import aufgabe, verlaufendes_feld
         from voxwerk.postprocess import fertigstellen
@@ -147,7 +147,7 @@ class TestImFertigstellen:
             lambda *_: 2 if breiten[-1] > reisst_bis else 0,
         )
         a = aufgabe()
-        f = fertigstellen.fertiges_netz(verlaufendes_feld(a), a, feldglaettung_voxel=breite)
+        f = fertigstellen.fertiges_netz(verlaufendes_feld(a), a, feldglaettung_voxel=breite, **mehr)
         return f, breiten
 
     def test_bei_einem_riss_wird_schwaecher_geglaettet_und_gesagt(self, monkeypatch):
@@ -163,6 +163,38 @@ class TestImFertigstellen:
         f, breiten = self._lauf(monkeypatch, 3.0, 0.0)
         assert breiten == [3.0, 1.5, 1.0, 0.5]
         assert any("2 dünne Verbindung" in w and "gerissen" in w for w in f.warnungen)
+
+    def test_ohne_rueckfall_bleibt_die_eingestellte_breite(self, monkeypatch):
+        f, breiten = self._lauf(monkeypatch, 1.5, 1.0, rueckfall=False)
+        assert breiten == [1.5]
+        assert not any("schwächer geglättet" in w for w in f.warnungen)
+
+    def test_die_strebensuche_glaettet_ohne_rueckfall(self, monkeypatch, tmp_path):
+        """U-Halter, 02.01.2027: Mit Rückfall verschwanden die Inseln und mit ihnen die Streben."""
+        from types import SimpleNamespace
+
+        from tests.test_fertigstellen import aufgabe, verlaufendes_feld
+        from voxwerk import projekt
+
+        class Genug(Exception):
+            pass
+
+        gesehen: dict = {}
+
+        def netz(*_, **k):
+            gesehen.update(k)
+            raise Genug
+
+        monkeypatch.setattr(projekt, "fertiges_netz", netz)
+        monkeypatch.setattr(projekt, "_strebenvorgabe", lambda _a: (45.0, 2.0))
+        a = aufgabe()
+        entwurf = SimpleNamespace(
+            x=np.ones(1), dichte=verlaufendes_feld(a), iterationen=5, umschaltung=None
+        )
+        with pytest.raises(Genug):
+            projekt._streben_nachoptimieren(a, entwurf, None, tmp_path, 10, 1.5, print)
+        assert gesehen["rueckfall"] is False
+        assert gesehen["feldglaettung_voxel"] == 1.5
 
     def test_ohne_riss_gibt_es_keinen_satz_dazu(self):
         from tests.test_fertigstellen import aufgabe, verlaufendes_feld

@@ -15678,3 +15678,60 @@ Knicken steht nicht darin, dafür gibt es die eigene Ansicht.
 Lasten bleibt das Bild grau (am Wandwinkel viel, weil die ganze Anlagefläche ein Lager ist).
 
 **Tests.** 204 Testdateien (alle Fenstertests und die betroffenen), 4541 bestanden.
+
+## Gesamtprüfung vor 0.13.0 (01./02.01.2027, Stand f3cd943)
+
+Volle Suite (352 Testdateien, vier Bahnen) mit Eichsatz gegen CalculiX (32 von 32): 7537 bestanden, 0 gescheitert,
+6 übersprungen (3 gelten für Drehungen um die eigene Achse nicht, 2 nur außerhalb von Windows, 1 braucht PARDISO).
+Dauer zusammen 30 min. *Offen vor dem Release:* Zeiten neu messen, Linux, README, Versionsnummer, Installer, Beschreibung.
+
+### Zeiten vor 0.13.0 (02.01.2027, Stand f3cd943)
+
+Gleiche Eingaben und gleiches Messskript wie am 28.12.2026, je ein Lauf, nacheinander, Knopfdruck bis Ergebnis:
+
+| Phase (s) | Halter1 0.12.0 / 28.12. / jetzt | Fontblock 0.12.0 / 28.12. / jetzt | U-Halter 0.12.0 / 28.12. / jetzt |
+|---|---|---|---|
+| Aufbau, jetzt mit Vorprüfung | 10 / 11 / 52 | 8 / 8 / 23 | 11 / 12 / 52 |
+| Optimierung | 1398 / 1037 / 1047 | 725 / 567 / 586 | 1274 / 980 / 946 |
+| Nachbearbeitung | 358 / 226 / 409 | 597 / 482 / 462 | 233 / 212 / 154 |
+| Festigkeit | 143 / 106 / 82 | 68 / 58 / 56 | 183 / 156 / 113 |
+| Nachweis | 86 / 80 / 109 | 127 / 119 / 140 | 234 / 356 / 303 |
+| **Gesamt** | **1995 / 1460 / 1699** | **1526 / 1234 / 1267** | **1934 / 1716 / 1569** |
+| Speicher zugesagt, Spitze (GB) | 7,7 / 7,3 / 6,5 | 7,3 / 7,4 / 7,0 | 9,5 / 9,2 / 8,8 |
+
+Die Optimierung endet an allen dreien mit derselben Nachgiebigkeit wie am 28.12. (100,7733 / 53,1544 / 1680,0285 N*mm).
+Halter1 braucht länger, weil die Strebensuche 30 statt 14 Iterationen in 2 statt 1 Runde rechnete.
+
+**Befund am U-Halter, offen.** Statt 9 Streben keine, dafür 107 zu dünne Stellen (252 mm², vorher 0), Auslastung am Netz
+1,064 statt 0,956 (Netzstreuung nicht getrennt), Masse 325,1 statt 337,3 g (das ungenutzte Lager fällt weg, gewollt).
+*Ursache, gemessen:* Das Netz, an dem die Strebenrunden nach Inseln suchen (`projekt.py`, `vorab = fertiges_netz(...)`), nimmt seit
+1191719 den Rückfall auf schwächere Glättung. Am Entwurf ohne Streben reißen bei Breite 1,5 neun Verbindungen, bei 1,0 vier,
+bei 0,5 keine; also Breite 0,5, keine Inseln, keine Streben, und das ganze Teil bleibt schwach geglättet. Mit den Streben
+vom 28.12. reißt bei 1,5 nichts. Der Modulkommentar „bis 1,5 riss an vier Teilen nichts“ gilt am U-Halter nur mit Streben.
+*Vermutet:* Auch die anderen Streben am Halter1 (4 statt 6) kommen daher. *Vorschlag:* beim Suchen der Inseln ohne
+Rückfall glätten, den Rückfall nur für das fertige Netz behalten. Danach U-Halter und Halter1 neu rechnen.
+Die Zeiten von Halter1 und U-Halter oben gelten nach der Korrektur nicht mehr, siehe nächster Abschnitt.
+
+### Strebensuche glättet ohne Rückfall (02.01.2027)
+
+Zusage des Nutzers. `fertiges_netz(..., rueckfall=False)` beim Suchen der Startinseln (`projekt._streben_nachoptimieren`); das
+fertige Netz behält den Rückfall. Konzept, „Glättung des Feldes“, um diesen Satz ergänzt.
+
+**Analyse.** *Gemessen*, dieselben Eingaben, mit Fehler / behoben (28.12.):
+
+| | U-Halter | Halter1 |
+|---|---|---|
+| Streben (Runden) | 0 / 9 (1), 28.12.: 9 (1) | 4 (2) / 6 (1), 28.12.: 6 (1) |
+| zu dünne Stellen | 107 / 0 (0) | 5 / 5 (5) |
+| Auslastung am Netz | 1,064 / 0,944 (0,956) | 2,042 / 1,827 (1,819) |
+| Masse | 325,1 / 325,7 g (337,3 mit ungenutztem Lager) | 78,9 / 78,9 g (78,9) |
+| Urteil | beanstandet / **bestanden** | beanstandet, auch ungekürzt (1,079) |
+| Gesamtzeit | 1569 / 1724 s (1716) | 1699 / 1449 s (1460) |
+| Phasen behoben (Aufbau, Optimierung, Nachbearbeitung, Festigkeit, Nachweis) | 55, 985, 194, 114, 377 s | 48, 1014, 221, 81, 85 s |
+| Speicher zugesagt, Spitze | 8,7 GB | 6,6 GB |
+
+Damit ist auch die Vermutung zum Halter1 bestätigt. Fontblock nicht neu gerechnet: Strebenzahl, Nachgiebigkeit und Masse
+waren dort schon gleich dem 28.12. *Frühere Befunde:* Läufe zwischen 1191719 und dieser Korrektur können zu wenige Streben haben.
+**Aufräumen.** Nichts. **Optimierung.** Keine. **Richtigkeit.** Zwei neue Tests (`test_glaettung_duenne_stellen.py`), vorher rot.
+52 betroffene Testdateien grün; ruff sauber. Volle Suite danach nicht gelaufen.
+Lehre: Ein Vergleich mit abgeschalteten Strebenrunden prüft die Strebenrunden nicht.
