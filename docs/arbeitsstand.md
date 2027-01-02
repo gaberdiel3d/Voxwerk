@@ -15758,3 +15758,8 @@ Unter X11 mit nachgelegten Systembibliotheken; ohne sie meldet das Startskript, 
   Netz 0,127 / 0,131 (Netzstreuung), C-Feinkern in beiden. 446 und 590 s, gleichzeitig gerechnet, nicht vergleichbar.
 - Nicht geprüft: Neuinstallation ohne vorhandenes Voxwerk, Update über den Knopf im Programm (geht erst nach der Veröffentlichung).
 - README berichtigt: Die Festigkeit ist seit dem 19.11.2026 keine Bedingung der Optimierung mehr. Notizen: `docs/release_0.13.0.md`.
+- **Veröffentlicht am 02.01.2027** vom Nutzer (Tag v0.13.0 auf 4c10033). Prüfsummen beider Dateien gleich denen in `dist/`; die installierte
+  Fassung findet, lädt und prüft das Setup. Der Discord-Beitrag kam, der deutsche Teil ohne den letzten Punkt: GitHub liefert die
+  Beschreibung mit `\r\n`, und die Action zählt das `\r` bei ihrer Grenze von 2800 Zeichen mit. Behoben:
+  Beitrag ergänzt, die Action entfernt das `\r` vorher (mit dem echten Text geprobt: beide Sprachen vollständig; wirkt erst nach dem
+  Hochladen). Offen: Überblick und Anleitungen auf Discord für 0.13.0, Entwurf liegt dem Nutzer vor.

@@ -47,7 +47,9 @@ jobs:
 
           tag = os.environ["TAG"]
           titel = os.environ.get("TITEL") or f"Voxwerk {tag.lstrip('v')}"
-          notizen = os.environ.get("NOTIZEN", "").strip()
+          # GitHub liefert Zeilenenden als \r\n; das \r zaehlte bei der Laenge mit und schnitt das
+          # Ende ab (0.13.0, 02.01.2027).
+          notizen = os.environ.get("NOTIZEN", "").replace("\r", "").strip()
           rolle = os.environ["ROLLE"]
 
 

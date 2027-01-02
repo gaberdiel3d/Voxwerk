@@ -4,7 +4,7 @@
 
 **Neu: Leichter bauen, mit klarer Antwort**
 - **So leicht wie möglich:** Voxwerk sucht das leichteste Bauteil, das deinen Sicherheitsfaktor und deine
-  Verformungsgrenze noch einhält. Die Suche rechnet mehrere Läufe und dauert entsprechend länger.
+  Verformungsgrenze noch einhält. Das dauert mehrere Läufe.
 - **Ansicht „Bruchgefahr“:** zeigt, wo das Bauteil zuerst brechen würde, und den rechnerischen Sicherheitsfaktor.
 - **Prüfung vor dem Lauf:** Voxwerk sagt dir gleich am Anfang, wenn das Bauteil auch ohne Gewichtsreduktion nicht hält.
 - **Hinweis auf kippende Bohrungen:** Du erfährst, wenn sich eine belastete Bohrung unter Last schief stellt.
@@ -26,7 +26,7 @@
 - Namen und Ergebnisordner richten sich nach der Sprache des Programms.
 
 **Schneller und sparsamer**
-- An drei Testteilen war der ganze Lauf 11 bis 27 % kürzer als mit 0.12.0, die neue Prüfung vor dem Lauf schon mitgerechnet.
+- An drei Testteilen war der ganze Lauf 11 bis 27 % kürzer als mit 0.12.0.
 - Dabei brauchte Voxwerk 0,3 bis 1,1 GB weniger Arbeitsspeicher. Die Speicherwarnung schätzt jetzt genauer.
 
 **Behoben**
@@ -48,7 +48,7 @@
 
 **New: lighter parts with a clear answer**
 - **As light as possible:** Voxwerk searches for the lightest part that still keeps your safety factor and deformation
-  limit. The search calculates several runs, so it takes longer.
+  limit. This takes several runs.
 - **“Failure risk” view:** shows where the part would break first and its calculated safety factor.
 - **Check before the run:** Voxwerk tells you right at the start if the part does not hold even without any weight
   reduction.
@@ -70,7 +70,7 @@
 - Names and result folders follow the program language.
 
 **Faster and leaner**
-- On three test parts, the whole run was 11 to 27 % shorter than with 0.12.0, including the new check before the run.
+- On three test parts, the whole run was 11 to 27 % shorter than with 0.12.0.
 - Voxwerk needed 0.3 to 1.1 GB less memory on them. The memory warning is now more accurate.
 
 **Fixed**
