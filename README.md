@@ -47,22 +47,26 @@ Voxwerk is built around both problems.
 ## Features
 
 - **STEP or STL in.** Click faces and holes to set mounts, forces and areas to keep (bolt faces, holes,
-  countersinks). Ctrl+click puts one definition on several faces at once.
+  countersinks). One definition can cover several faces at once.
 - **Anisotropic material.** Stiffness and strength depend on the print direction, so the weak bond
   between layers is part of the calculation.
-- **Strength, not just stiffness.** Strength is a constraint during the optimization. Afterwards the
-  finished part is checked again, and if it does not hold, Voxwerk tells you which weight reduction does.
-  It never quietly changes your target.
+- **Strength, not just stiffness.** Before the run, Voxwerk checks whether the part holds at all without any
+  weight reduction. Afterwards it checks the finished part, and if that does not hold, it tells you which
+  weight reduction does. It never quietly changes your target.
+- **As light as possible.** Instead of a fixed weight reduction, Voxwerk can search for the lightest part
+  that still keeps your safety factor and deformation limit.
+- **Failure risk view.** Shows where the part would break first and its calculated safety factor.
 - **Overhang control.** A slicer-style overhang angle (measured from horizontal, like Bambu Studio,
   PrusaSlicer and OrcaSlicer) keeps the result printable with little or no support.
 - **Minimum thickness** from your nozzle and wall settings, so struts stay printable.
 - **Print orientation suggestion.** Give it the orientations you would consider; it ranks them by how
   much load the layer bonds have to carry.
 - **Multiple load cases**, with forces, pressure, torsion, moments, gravity, acceleration and point masses
-  such as a motor or battery. A load can also act in both directions.
+  such as a motor or battery. A load can act in both directions or swing through a range of angles.
 - **Fixtures in words**: bolted tight, rotates on a bolt (the bolt only pushes) or slides on the face.
-- **Deformation, resonance and buckling** of the finished part, and an optional deformation limit for the
-  optimization.
+- **Deformation, resonance and buckling** of the finished part. The optimization can also limit deformation,
+  for each force separately if you like, and keep frequency ranges free of resonance.
+- **Symmetry**: mirror planes, or a pattern that repeats around an axis, for example for wheels and knobs.
 - **39 material profiles**: Bambu Lab and Polymaker filaments from their datasheets (PLA, PETG, ABS, ASA,
   PA, PET, PPS, including CF/GF), plus generic profiles. Your own profiles can be added.
 - **Export** as one watertight STL, or as STEP with the protected areas as exact CAD geometry.
@@ -104,17 +108,16 @@ PC has. Making Voxwerk faster and less memory-hungry is one of my main goals for
 
 These are plans, not promises, and there are no fixed dates.
 
-- **Faster and leaner calculation** *(in progress)*: less memory per element, and finer voxels
-  only where the part needs them (thin walls, holes, load areas).
+- **Faster and leaner calculation** *(in progress)*: shorter runs and less memory per element.
 - **Faster strength check** on the finished mesh.
 - **Isotropic mode**: isotropic materials such as metals can already be calculated today; this mode will
   be developed further.
 - **Infill**: today the part is calculated as solid, so print it at or near 100 % infill. Later the infill
   density will be part of the calculation, with material values that depend on it.
-- **More load types**: enforced displacement, bolt preload, and a minimum natural frequency
-  (for parts near motors that must not resonate).
-- **Assemblies**: several parts that pass loads to each other, and you choose which ones get optimized.
-- **Smoother export**: choose the smoothing, up to smooth CAD surfaces instead of triangles.
+- **More load types**: enforced displacement.
+- **Assemblies**: several parts that pass loads to each other, including bolted joints, and you choose which
+  ones get optimized.
+- **Smoother export**: smooth CAD surfaces instead of triangles.
 
 ## Installation (Windows 10/11, 64-bit)
 
@@ -147,7 +150,7 @@ Download **`Voxwerk-Setup-<version>-linux.sh`** from the
 [Releases page](https://github.com/gaberdiel3d/Voxwerk/releases/latest) and run it in a terminal:
 
 ```bash
-bash Voxwerk-Setup-0.12.0-linux.sh
+bash Voxwerk-Setup-0.13.0-linux.sh
 ```
 
 No root rights are needed. Everything goes to `~/.local/share/voxwerk`, and Voxwerk appears in your

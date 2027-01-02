@@ -15733,5 +15733,17 @@ fertige Netz behält den Rückfall. Konzept, „Glättung des Feldes“, um dies
 Damit ist auch die Vermutung zum Halter1 bestätigt. Fontblock nicht neu gerechnet: Strebenzahl, Nachgiebigkeit und Masse
 waren dort schon gleich dem 28.12. *Frühere Befunde:* Läufe zwischen 1191719 und dieser Korrektur können zu wenige Streben haben.
 **Aufräumen.** Nichts. **Optimierung.** Keine. **Richtigkeit.** Zwei neue Tests (`test_glaettung_duenne_stellen.py`), vorher rot.
-52 betroffene Testdateien grün; ruff sauber. Volle Suite danach nicht gelaufen.
+52 betroffene Testdateien grün; ruff sauber. Volle Suite danach: nächster Abschnitt.
 Lehre: Ein Vergleich mit abgeschalteten Strebenrunden prüft die Strebenrunden nicht.
+
+### Gesamtprüfung Windows und Linux (02.01.2027, Stand 190014c)
+
+**Windows:** 352 Testdateien und Eichsatz gegen CalculiX (32 von 32): 7539 bestanden, 0 gescheitert, 6 übersprungen, 32 min.
+**Linux** (WSL, Ubuntu 24.04, Umgebung der installierten 0.12.0, Quellen aus dem Arbeitsstand): 7498 bestanden, 45 übersprungen
+(CalculiX-Eichsatz, reine Windows-Tests, nicht eingecheckte Beispiele), 2 gescheitert, 16 min. Beide aus
+`test_aktualisierung.py`: Sie setzten stillschweigend voraus, nicht in einer installierten Umgebung zu laufen. In einer eigenen
+Umgebung alle bestanden; die Tests legen das jetzt selbst fest.
+**Fenster unter Linux:** Projekt mit Ergebnis geöffnet, alle Reiter und Ansichten samt „Failure risk“, unter Wayland und X11 ohne Ausnahme.
+Unter X11 mit nachgelegten Systembibliotheken; ohne sie meldet das Startskript, was zu installieren ist.
+**Ganzer Lauf unter Linux:** Motorhalter mit Knicken vollständig, 420 s (Fenstertest gleichzeitig, nicht vergleichbar).
+*Nicht geprüft:* echter Linux-Desktop, neues Setup für 0.13.0.

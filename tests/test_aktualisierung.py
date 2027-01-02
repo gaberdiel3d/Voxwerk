@@ -281,6 +281,7 @@ class TestOberflaeche:
         assert texte.index("Nach &Updates suchen ...") < texte.index("Schlie&ssen")
 
     def test_aus_dem_quellcode_keine_abfrage_beim_start(self, fenster, monkeypatch):
+        monkeypatch.setattr(akt, "installationsordner", lambda: None)
         gestellt = []
         monkeypatch.setattr(
             "PySide6.QtCore.QTimer.singleShot", lambda *a: gestellt.append(a), raising=False
@@ -324,6 +325,7 @@ class TestOberflaeche:
     def test_neuere_fassung_oeffnet_den_dialog(self, fenster, monkeypatch):
         from voxwerk.ui.qt import aktualisieren
 
+        monkeypatch.setattr(akt, "installationsordner", lambda: None)
         gezeigt = []
 
         def exec_(dialog):

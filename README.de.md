@@ -47,24 +47,31 @@ voller Überhänge verschwindet unter Stützmaterial. Voxwerk ist um beide Probl
 ## Funktionen
 
 - **STEP oder STL einlesen.** Per Klick auf Flächen und Bohrungen legst du Lager, Kräfte und Bereiche fest,
-  die erhalten bleiben (Schraubenauflagen, Bohrungen, Senkungen). Mit Strg+Klick gilt eine Angabe für
-  mehrere Flächen zugleich.
+  die erhalten bleiben (Schraubenauflagen, Bohrungen, Senkungen). Eine Angabe kann für mehrere Flächen
+  zugleich gelten.
 - **Anisotropes Material.** Steifigkeit und Festigkeit hängen von der Druckrichtung ab, die schwache
   Verbindung zwischen den Schichten ist also Teil der Rechnung.
-- **Festigkeit, nicht nur Steifigkeit.** Die Festigkeit ist während der Optimierung eine Bedingung.
-  Danach wird das fertige Bauteil noch einmal geprüft. Hält es nicht, sagt dir Voxwerk, bei welcher
-  Gewichtsreduktion es hält. Dein Ziel ändert es nie stillschweigend.
+- **Festigkeit, nicht nur Steifigkeit.** Vor dem Lauf prüft Voxwerk, ob das Bauteil ohne
+  Gewichtsreduktion überhaupt hält. Danach prüft es das fertige Bauteil. Hält das nicht, sagt dir Voxwerk,
+  bei welcher Gewichtsreduktion es hält. Dein Ziel ändert es nie stillschweigend.
+- **So leicht wie möglich.** Statt einer festen Gewichtsreduktion kann Voxwerk das leichteste Bauteil
+  suchen, das deinen Sicherheitsfaktor und deine Verformungsgrenze noch einhält.
+- **Ansicht „Bruchgefahr“.** Zeigt, wo das Bauteil zuerst brechen würde, und den rechnerischen
+  Sicherheitsfaktor.
 - **Überhangkontrolle.** Ein Überhangwinkel wie im Slicer (von der Waagerechten gemessen, wie in Bambu
   Studio, PrusaSlicer und OrcaSlicer) hält das Ergebnis mit wenig oder ganz ohne Stützmaterial druckbar.
 - **Mindestdicke** aus deinen Düsen- und Wandeinstellungen, damit Streben druckbar bleiben.
 - **Vorschlag für die Drucklage.** Du nennst die Lagen, die für dich in Frage kommen, und Voxwerk ordnet
   sie danach, wie viel Last die Schichtverbindungen tragen müssen.
 - **Mehrere Lastfälle** mit Kräften, Druck, Torsion, Momenten, Schwerkraft, Beschleunigung und Punktmassen
-  wie einem Motor oder Akku. Eine Last kann auch in beide Richtungen wirken.
+  wie einem Motor oder Akku. Eine Last kann in beide Richtungen wirken oder einen Winkelbereich
+  überstreichen.
 - **Lager in Worten**: fest verschraubt, drehbar auf Bolzen (der Bolzen drückt nur) oder gleitend auf der
   Fläche.
-- **Verformung, Resonanz und Knicken** des fertigen Bauteils, dazu auf Wunsch eine Verformungsgrenze für
-  die Optimierung.
+- **Verformung, Resonanz und Knicken** des fertigen Bauteils. Die Optimierung kann auch die Verformung
+  begrenzen, auf Wunsch für jede Kraft einzeln, und Frequenzbereiche von Resonanz freihalten.
+- **Symmetrie**: Spiegelebenen oder eine Form, die sich um eine Achse wiederholt, zum Beispiel für Räder
+  und Knäufe.
 - **39 Materialprofile**: Filamente von Bambu Lab und Polymaker nach ihren Datenblättern (PLA, PETG, ABS,
   ASA, PA, PET, PPS, auch mit CF/GF), dazu allgemeine Profile. Eigene Profile lassen sich ergänzen.
 - **Export** als eine wasserdichte STL oder als STEP, mit den geschützten Bereichen als exakter
@@ -111,17 +118,16 @@ wichtigsten Ziele für die nächsten Updates.
 
 Das sind Pläne, keine Versprechen, und es gibt keine festen Termine.
 
-- **Schnellere und sparsamere Rechnung** *(in Arbeit)*: weniger Speicher je Element und feinere
-  Voxel nur dort, wo das Bauteil sie braucht (dünne Wände, Bohrungen, Lasteinleitungen).
+- **Schnellere und sparsamere Rechnung** *(in Arbeit)*: kürzere Läufe und weniger Speicher je Element.
 - **Schnellere Festigkeitsprüfung** am fertigen Netz.
 - **Isotroper Modus**: Isotrope Werkstoffe wie Metalle lassen sich schon heute rechnen; dieser Modus wird
   weiterentwickelt.
 - **Infill**: Heute wird das Bauteil als voll gerechnet, drucke es also mit 100 % oder fast 100 % Infill.
   Später geht die Infill-Dichte in die Rechnung ein, mit Materialwerten, die von ihr abhängen.
-- **Weitere Lastarten**: vorgegebene Verschiebung, Schraubenvorspannung und eine
-  Mindest-Eigenfrequenz (für Teile in der Nähe von Motoren, die nicht in Resonanz geraten dürfen).
-- **Baugruppen**: mehrere Teile, die Lasten aneinander weitergeben, und du wählst, welche optimiert werden.
-- **Glatterer Export**: Glättung wählbar, bis hin zu glatten CAD-Flächen statt Dreiecken.
+- **Weitere Lastarten**: vorgegebene Verschiebung.
+- **Baugruppen**: mehrere Teile, die Lasten aneinander weitergeben, auch verschraubte, und du wählst, welche
+  optimiert werden.
+- **Glatterer Export**: glatte CAD-Flächen statt Dreiecken.
 
 ## Installation (Windows 10/11, 64 Bit)
 
@@ -157,7 +163,7 @@ Lade **`Voxwerk-Setup-<Version>-linux.sh`** von der
 Terminal:
 
 ```bash
-bash Voxwerk-Setup-0.12.0-linux.sh
+bash Voxwerk-Setup-0.13.0-linux.sh
 ```
 
 Root-Rechte sind nicht nötig. Alles landet in `~/.local/share/voxwerk`, und Voxwerk erscheint in deinem
