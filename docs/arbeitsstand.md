@@ -15762,4 +15762,4 @@ Unter X11 mit nachgelegten Systembibliotheken; ohne sie meldet das Startskript, 
   Fassung findet, lädt und prüft das Setup. Der Discord-Beitrag kam, der deutsche Teil ohne den letzten Punkt: GitHub liefert die
   Beschreibung mit `\r\n`, und die Action zählt das `\r` bei ihrer Grenze von 2800 Zeichen mit. Behoben:
   Beitrag ergänzt, die Action entfernt das `\r` vorher (mit dem echten Text geprobt: beide Sprachen vollständig; wirkt erst nach dem
-  Hochladen). Offen: Überblick und Anleitungen auf Discord für 0.13.0, Entwurf liegt dem Nutzer vor.
+  Hochladen). Überblick und Anleitungen auf Discord am 02.01.2027 auf 0.13.0 gebracht.
