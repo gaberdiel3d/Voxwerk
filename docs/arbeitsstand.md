@@ -15747,3 +15747,14 @@ Umgebung alle bestanden; die Tests legen das jetzt selbst fest.
 Unter X11 mit nachgelegten Systembibliotheken; ohne sie meldet das Startskript, was zu installieren ist.
 **Ganzer Lauf unter Linux:** Motorhalter mit Knicken vollständig, 420 s (Fenstertest gleichzeitig, nicht vergleichbar).
 *Nicht geprüft:* echter Linux-Desktop, neues Setup für 0.13.0.
+
+### Release 0.13.0 vorbereitet (02.01.2027)
+
+- Setups aus 44c0bba: `dist/Voxwerk-Setup-0.13.0.exe` (3.157.183 Byte, SHA-256 ba607110…) und `-linux.sh` (1.495.298 Byte, 325bfd05…).
+- **Windows** still über 0.12.0 installiert: Rückgabe 0 nach 33 s, Version 0.13.0, Programm startet danach, Spracheinstellung unberührt.
+- **Linux** (WSL, Ubuntu 24.04) über 0.12.0: Rückgabe 0 nach 8 s, Version 0.13.0; fehlende X11-Bibliotheken werden genannt.
+- **Mit den installierten Fassungen:** Projekt mit Ergebnis und alle Ansichten samt „Bruchgefahr“ ohne Ausnahme. Ganzer Lauf am Motorhalter mit
+  Knicken und drei Resonanzfrequenzen, Windows / Linux: Masse 32,414 g in beiden, Verformung 0,148 mm in beiden, 141,3 / 141,2 Hz, Auslastung am
+  Netz 0,127 / 0,131 (Netzstreuung), C-Feinkern in beiden. 446 und 590 s, gleichzeitig gerechnet, nicht vergleichbar.
+- Nicht geprüft: Neuinstallation ohne vorhandenes Voxwerk, Update über den Knopf im Programm (geht erst nach der Veröffentlichung).
+- README berichtigt: Die Festigkeit ist seit dem 19.11.2026 keine Bedingung der Optimierung mehr. Notizen: `docs/release_0.13.0.md`.
